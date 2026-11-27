@@ -50,8 +50,10 @@ import top.wkbin.taixu.ui.components.StatusBadge
 import top.wkbin.taixu.ui.developer.LocalizedText as Text
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.wkbin.taixu.ui.theme.semanticColors
 /**
  * 独立的无线 ADB 与日志抓取工作台页面。
  *
@@ -95,19 +97,14 @@ fun AdbLogcatScreen(
         topBar = { RuntimeTopBar("无线 ADB 与日志抓取", onBack) },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(innerPadding)).verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding))
+                .runtimeListScrollEffects().verticalScroll(rememberScrollState())
                 .padding(runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom))),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
             // ── 1. 连接状态与概览 ──────────────────────────────────────────
             RuntimeCard(Modifier.fillMaxWidth()) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     IconTile(
                         icon = RuntimeIconName.Terminal,
                         color = if (connected != null) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant,
@@ -143,7 +140,7 @@ fun AdbLogcatScreen(
                             EmbeddedAdbManager.ConnectionState.Disconnected -> "未就绪"
                         },
                         color = when (adbState) {
-                            is EmbeddedAdbManager.ConnectionState.Connected -> RuntimeTheme.colorScheme.secondary
+                            is EmbeddedAdbManager.ConnectionState.Connected -> semanticColors().success
                             is EmbeddedAdbManager.ConnectionState.Failed -> RuntimeTheme.colorScheme.error
                             else -> RuntimeTheme.colorScheme.primary
                         },

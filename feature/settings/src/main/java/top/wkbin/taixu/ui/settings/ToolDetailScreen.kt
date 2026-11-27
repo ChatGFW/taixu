@@ -66,6 +66,7 @@ import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.miuix.*
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
+import top.wkbin.taixu.ui.theme.semanticColors
 /**
  * 太墟 · 插件配置详情页 (Tool Detail & Configuration Screen)
  *
@@ -135,116 +136,115 @@ internal fun LocalToolDetailContent(
             return@RuntimeSettingsScaffold
         }
 
-        item {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // ── 错误提示 / AI 自愈入口 ──
-                if (tool.state == ToolState.FAILED.name || state.error != null) {
-                    SettingsDetailCard(
+        // ── 错误提示 / AI 自愈入口 ──
+        if (tool.state == ToolState.FAILED.name || state.error != null) {
+            item(key = "error-healing") {
+                SettingsDetailCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = RuntimeTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                ) {
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = RuntimeTheme.colorScheme.errorContainer.copy(alpha = 0.35f),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                RuntimeIcon(
-                                    name = RuntimeIconName.Brain,
-                                    modifier = Modifier.size(24.dp),
-                                    tint = RuntimeTheme.colorScheme.error,
+                            RuntimeIcon(
+                                name = RuntimeIconName.Brain,
+                                modifier = Modifier.size(24.dp),
+                                tint = RuntimeTheme.colorScheme.error,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "工具安装/环境自检未通过",
+                                    style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = RuntimeTheme.colorScheme.error,
                                 )
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "工具安装/环境自检未通过",
-                                        style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                                        color = RuntimeTheme.colorScheme.error,
-                                    )
-                                    Text(
-                                        text = state.error ?: "可呼叫太墟 Agent 在 PRoot 沙箱内自主排查与自愈",
-                                        style = RuntimeTheme.typography.bodySmall,
-                                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.width(8.dp))
-                            Button(
-                                onClick = {
-                                    onStartAiHealing(
-                                        tool.id,
-                                        tool.name,
-                                        state.error?.let { listOf(it) } ?: emptyList(),
-                                    )
-                                },
-                                shape = RuntimeTheme.shapes.medium,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text("呼叫自愈", fontWeight = FontWeight.Medium, style = RuntimeTheme.typography.labelMedium)
+                                Text(
+                                    text = state.error ?: "可呼叫太墟 Agent 在 PRoot 沙箱内自主排查与自愈",
+                                    style = RuntimeTheme.typography.bodySmall,
+                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Button(
+                            onClick = {
+                                onStartAiHealing(
+                                    tool.id,
+                                    tool.name,
+                                    state.error?.let { listOf(it) } ?: emptyList(),
+                                )
+                            },
+                            shape = RuntimeTheme.shapes.medium,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        ) { Text("呼叫自愈", fontWeight = FontWeight.Medium, style = RuntimeTheme.typography.labelMedium) }
                     }
                 }
+            }
+        }
 
-                // ── 1. 工具概览卡片 ──
-                ToolOverviewCard(
-                    tool = tool,
-                    manifest = manifest,
-                    gatewayRunning = state.gatewayRunning,
-                    gatewayOperating = state.gatewayOperating,
+        // ── 1. 工具概览卡片 ──
+        item(key = "overview") { ToolOverviewCard(tool, manifest, state.gatewayRunning, state.gatewayOperating) }
+
+        // ── 2. 网关/服务管理（仅 Web 类工具） ──
+        if (state.isWebService) {
+            item(key = "gateway") {
+                GatewayManagementCard(
+                    running = state.gatewayRunning,
+                    operating = state.gatewayOperating,
+                    port = state.servicePort,
+                    onStart = { viewModel?.startGateway() },
+                    onStop = { viewModel?.stopGateway() },
                 )
+            }
+            if (!hasSelfManagedLoopbackPanel(manifest)) {
+                item(key = "service-browser") { ServiceBrowserButton(state.servicePort, state.gatewayRunning) }
+            }
+            item(key = "service-logs") {
+                ServiceLogsCard(
+                    logs = state.serviceLogs,
+                    running = state.gatewayRunning,
+                    onClear = { viewModel?.clearServiceLogs() },
+                    onCopy = { text ->
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("service_logs", text))
+                        Toast.makeText(context, "控制台日志已复制", Toast.LENGTH_SHORT).show()
+                    },
+                )
+            }
+        }
 
-                // ── 2. 网关/服务管理（仅 Web 类工具） ──
-                if (state.isWebService) {
-                    GatewayManagementCard(
-                        running = state.gatewayRunning,
-                        operating = state.gatewayOperating,
-                        port = state.servicePort,
-                        onStart = { viewModel?.startGateway() },
-                        onStop = { viewModel?.stopGateway() },
-                    )
+        // ── 3. 模型配置（仅 AI 类工具：AI Agent / Coding Agent，非 AI 的纯开发工具不需要模型注入） ──
+        if (tool.category == "AI_AGENT" || tool.category == "CODING_AGENT") {
+            item(key = "model-apply") {
+                ModelApplyCard(
+                    toolName = tool.name,
+                    models = state.models,
+                    appliedModelId = state.appliedModelId,
+                    applying = state.applyingModel,
+                    onApply = { arg0 -> viewModel?.applyModel(arg0) },
+                )
+            }
+        }
 
-                    if (!hasSelfManagedLoopbackPanel(manifest)) ServiceBrowserButton(state.servicePort, state.gatewayRunning)
-                    ServiceLogsCard(
-                        logs = state.serviceLogs,
-                        running = state.gatewayRunning,
-                        onClear = { viewModel?.clearServiceLogs() },
-                        onCopy = { text ->
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            clipboard?.setPrimaryClip(ClipData.newPlainText("service_logs", text))
-                            Toast.makeText(context, "控制台日志已复制", Toast.LENGTH_SHORT).show()
-                        },
-                    )
-                }
-
-                // ── 3. 模型配置（仅 AI 类工具：AI Agent / Coding Agent，非 AI 的纯开发工具不需要模型注入） ──
-                if (tool.category == "AI_AGENT" || tool.category == "CODING_AGENT") {
-                    ModelApplyCard(
-                        toolName = tool.name,
-                        models = state.models,
-                        appliedModelId = state.appliedModelId,
-                        applying = state.applyingModel,
-                        onApply = { arg0 -> viewModel?.applyModel(arg0) },
-                    )
-                }
-
-                // ── 4. 自启动配置 ──
-                if (state.isWebService) {
-                    AutoStartCard(
-                        enabled = state.autoStartEnabled,
-                        toolName = tool.name,
-                        onToggle = { arg0 -> viewModel?.toggleAutoStart(arg0) },
-                    )
-                }
-
-                // ── 5. 带 Token 访问链接（仅 Web 类工具，支持局域网 IP / 0.0.0.0 / 127.0.0.1） ──
-                if (state.isWebService) {
-                    if (hasSelfManagedLoopbackPanel(manifest)) SelfManagedServiceAccessCard(state.servicePort, state.gatewayRunning, hasAuthenticatedServicePanel(manifest), { onOpenPluginPage(toolId) }) else AccessLinkCard(
+        // ── 4. 自启动配置 ──
+        if (state.isWebService) {
+            item(key = "auto-start") {
+                AutoStartCard(state.autoStartEnabled, tool.name, onToggle = { arg0 -> viewModel?.toggleAutoStart(arg0) })
+            }
+            // ── 5. 带 Token 访问链接（仅 Web 类工具，支持局域网 IP / 0.0.0.0 / 127.0.0.1） ──
+            item(key = "access-link") {
+                if (hasSelfManagedLoopbackPanel(manifest)) {
+                    SelfManagedServiceAccessCard(state.servicePort, state.gatewayRunning, hasAuthenticatedServicePanel(manifest), { onOpenPluginPage(toolId) })
+                } else {
+                    AccessLinkCard(
                         state = state,
                         running = state.gatewayRunning,
                         onGenerate = { viewModel?.generateToken() },
@@ -255,33 +255,33 @@ internal fun LocalToolDetailContent(
                             Toast.makeText(context, "链接已复制", Toast.LENGTH_SHORT).show()
                         },
                     )
-                    if (!hasSelfManagedLoopbackPanel(manifest)) RuntimeCard(Modifier.fillMaxWidth()) {
-                        Text(
-                            stringResource(SettingsR.string.web_tool_service_scope),
-                            style = RuntimeTheme.typography.bodySmall,
-                        )
+                }
+            }
+            if (!hasSelfManagedLoopbackPanel(manifest)) {
+                item(key = "service-scope") {
+                    RuntimeCard(Modifier.fillMaxWidth()) {
+                        Text(stringResource(SettingsR.string.web_tool_service_scope), style = RuntimeTheme.typography.bodySmall)
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = { onOpenPluginPage(toolId) },
-                            enabled = state.gatewayRunning,
-                        ) { Text(stringResource(SettingsR.string.web_tool_service_open)) }
+                        OutlinedButton(onClick = { onOpenPluginPage(toolId) }, enabled = state.gatewayRunning) {
+                            Text(stringResource(SettingsR.string.web_tool_service_open))
+                        }
                     }
                 }
-
-                // ── 6. 工具元信息面板 ──
-                if (manifest != null) {
-                    ToolMetadataCard(tool = tool, manifest = manifest)
-                }
-
-                // ── 7. 操作区 ──
-                ToolActionsCard(
-                    isInstalled = tool.state == ToolState.INSTALLED.name || tool.state == ToolState.UPDATE_AVAILABLE.name,
-                    onLaunchTerminal = { onLaunchTerminal(toolId) },
-                    onUninstall = { showUninstallConfirm = true },
-                )
-
-                Spacer(Modifier.height(16.dp))
             }
+        }
+
+        // ── 6. 工具元信息面板 ──
+        if (manifest != null) {
+            item(key = "metadata") { ToolMetadataCard(tool = tool, manifest = manifest) }
+        }
+
+        // ── 7. 操作区 ──
+        item(key = "actions") {
+            ToolActionsCard(
+                isInstalled = tool.state == ToolState.INSTALLED.name || tool.state == ToolState.UPDATE_AVAILABLE.name,
+                onLaunchTerminal = { onLaunchTerminal(toolId) },
+                onUninstall = { showUninstallConfirm = true },
+            )
         }
     }
 }
@@ -579,13 +579,13 @@ private fun ServiceLogsCard(
 
         Spacer(Modifier.height(8.dp))
 
-        Surface(
+        val sem = semanticColors()
+        RuntimeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(180.dp),
-            shape = RuntimeTheme.shapes.small,
-            color = Color(0xFF14171A),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2A2E33)),
+            containerColor = sem.terminalSurface,
+            contentPadding = PaddingValues(0.dp),
         ) {
             if (logs.isEmpty()) {
                 Box(
@@ -598,7 +598,7 @@ private fun ServiceLogsCard(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 11.sp,
                         ),
-                        color = Color(0xFF71767B),
+                        color = sem.terminalText.copy(alpha = 0.6f),
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                     )
                 }
@@ -612,11 +612,11 @@ private fun ServiceLogsCard(
                 ) {
                     logs.forEach { line ->
                         val textColor = when {
-                            line.contains("[TaiXu]") -> Color(0xFF00B4D8)
-                            line.contains("error", ignoreCase = true) || line.contains("fail", ignoreCase = true) || line.contains("ERR", ignoreCase = true) -> Color(0xFFFF6B6B)
-                            line.contains("warn", ignoreCase = true) -> Color(0xFFFFD166)
-                            line.contains("http://", ignoreCase = true) || line.contains("https://", ignoreCase = true) -> Color(0xFF06D6A0)
-                            else -> Color(0xFFE0E0E0)
+                            line.contains("[TaiXu]") -> sem.info
+                            line.contains("error", ignoreCase = true) || line.contains("fail", ignoreCase = true) || line.contains("ERR", ignoreCase = true) -> RuntimeTheme.colorScheme.error
+                            line.contains("warn", ignoreCase = true) -> sem.warning
+                            line.contains("http://", ignoreCase = true) || line.contains("https://", ignoreCase = true) -> sem.success
+                            else -> sem.terminalText
                         }
                         Text(
                             text = line,

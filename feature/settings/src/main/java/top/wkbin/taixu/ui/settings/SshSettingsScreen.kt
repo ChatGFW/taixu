@@ -42,6 +42,7 @@ import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeSwitch
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeSettingsScaffold
@@ -110,7 +111,7 @@ fun SshSettingsScreen(
         }
 
         item {
-            SectionLabel("服务状态")
+            RuntimeSectionTitle("服务状态")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Server,
@@ -147,7 +148,7 @@ fun SshSettingsScreen(
         }
 
         item {
-            SectionLabel("登录认证")
+            RuntimeSectionTitle("登录认证")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Admin,
@@ -182,7 +183,7 @@ fun SshSettingsScreen(
         }
 
         item {
-            SectionLabel("连接")
+            RuntimeSectionTitle("连接")
             SettingsDetailCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
@@ -221,7 +222,7 @@ fun SshSettingsScreen(
         }
 
         item {
-            SectionLabel("网络配置")
+            RuntimeSectionTitle("网络配置")
             SettingsGroup {
                 val portValue = portText.toIntOrNull()
                 val portValid = portValue != null && portValue in 1024..65535
@@ -237,7 +238,7 @@ fun SshSettingsScreen(
         }
 
         item {
-            SectionLabel("公钥登录（可选）")
+            RuntimeSectionTitle("公钥登录（可选）")
             SettingsDetailCard(
                 modifier = Modifier.fillMaxWidth(),
                 containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
@@ -275,10 +276,10 @@ fun SshSettingsScreen(
 
         if (logs.isNotEmpty()) {
             item {
-                SectionLabel("最近日志")
+                RuntimeSectionTitle("最近日志")
                 SettingsDetailCard(
                     modifier = Modifier.fillMaxWidth(),
-                    containerColor = RuntimeTheme.colorScheme.surfaceContainerLowest,
+                    containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
                     borderColor = Color.Transparent,
                 ) {
                     Text(
@@ -290,16 +291,6 @@ fun SshSettingsScreen(
             }
         }
     }
-}
-
-@Composable
-private fun SectionLabel(text: String) {
-    Text(
-        text = text,
-        style = RuntimeTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-        color = RuntimeTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-    )
 }
 
 private fun copyText(context: Context, text: String, toast: String) {

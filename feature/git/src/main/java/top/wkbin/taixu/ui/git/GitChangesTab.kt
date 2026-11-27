@@ -8,9 +8,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,15 +25,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.git.R
+import top.wkbin.taixu.ui.components.RuntimeActionRow
+import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
+import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
+import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.StatusBadge
+import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.miuix.*
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 // ----------------------------------------------------------------------
 // 改动页签：选文件暂存 → AI/手写 message → 提交
@@ -67,9 +76,10 @@ internal fun ChangesTab(
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth(),
-            contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 6.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .fillMaxWidth()
+                .runtimeListScrollEffects(),
+            contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (state.changes.isEmpty()) {
                 item {
@@ -82,40 +92,26 @@ internal fun ChangesTab(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
+                        RuntimeSectionTitle(
                             stringResource(R.string.fgit_staged_count, stagedCount, state.changes.distinctBy { it.path }.size),
-                            style = RuntimeTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f),
                         )
                         if (unstaged.isNotEmpty()) {
-                            Surface(
+                            RuntimeFilledTonalButton(
                                 onClick = onStageAll,
                                 enabled = !state.busy,
-                                color = RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                shape = RuntimeTheme.shapes.chip,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             ) {
-                                Text(
-                                    stringResource(R.string.fgit_stage_all),
-                                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = RuntimeTheme.colorScheme.primary,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
+                                Text(stringResource(R.string.fgit_stage_all), maxLines = 1)
                             }
                         }
                         if (stagedCount > 0 && conflicts.isEmpty()) {
-                            Surface(
+                            RuntimeTextButton(
                                 onClick = onUnstageAll,
                                 enabled = !state.busy,
-                                color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                                shape = RuntimeTheme.shapes.chip,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                             ) {
-                                Text(
-                                    stringResource(R.string.fgit_unstage_all),
-                                    style = RuntimeTheme.typography.labelMedium,
-                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                )
+                                Text(stringResource(R.string.fgit_unstage_all), maxLines = 1)
                             }
                         }
                     }
@@ -127,11 +123,7 @@ internal fun ChangesTab(
                 ).forEach { (title, changes) ->
                     if (changes.isNotEmpty()) {
                         item(key = title) {
-                            Text(
-                                stringResource(title),
-                                style = RuntimeTheme.typography.titleSmall,
-                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp),
-                            )
+                            RuntimeSectionTitle(stringResource(title))
                         }
                         items(changes, key = { "$title:${it.path}" }) { change ->
                             ChangeRow(
@@ -148,97 +140,63 @@ internal fun ChangesTab(
         }
 
         // 底部提交栏：message 输入 + AI 生成 + 提交按钮
-        Surface(
-            color = RuntimeTheme.colorScheme.surfaceContainerLow,
-            shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
-            modifier = Modifier.fillMaxWidth(),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 16.dp, 16.dp, 0.dp, 0.dp)
+                .padding(runtimeContentPadding(top = 12.dp, bottom = 12.dp)),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RuntimeFilledTextField(
-                        value = message,
-                        onValueChange = onMessageChange,
-                        placeholder = { Text(stringResource(R.string.fgit_message_placeholder), style = RuntimeTheme.typography.bodySmall) },
-                        textStyle = RuntimeTheme.typography.bodySmall,
-                        minLines = 1,
-                        maxLines = 4,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (state.operation == GitOperation.AI_MESSAGE) {
-                        RuntimeCircularProgressIndicator(Modifier.size(22.dp))
-                    } else {
-                        val aiColor = gitAiColor()
-                        Surface(
-                            onClick = onGenerateMessage,
-                            enabled = !state.busy && state.changes.isNotEmpty(),
-                            color = aiColor.copy(alpha = 0.12f),
-                            shape = RuntimeTheme.shapes.small,
-                            modifier = Modifier.minimumInteractiveComponentSize(),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                RuntimeIcon(RuntimeIconName.Sparkles, Modifier.size(15.dp), aiColor)
-                                Text(
-                                    stringResource(R.string.fgit_ai_message),
-                                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = aiColor,
-                                )
-                            }
-                        }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RuntimeFilledTextField(
+                    value = message,
+                    onValueChange = onMessageChange,
+                    placeholder = { Text(stringResource(R.string.fgit_message_placeholder), style = RuntimeTheme.typography.bodySmall) },
+                    textStyle = RuntimeTheme.typography.bodySmall,
+                    minLines = 1,
+                    maxLines = 4,
+                    modifier = Modifier.weight(1f),
+                )
+                if (state.operation == GitOperation.AI_MESSAGE) {
+                    RuntimeCircularProgressIndicator(Modifier.size(22.dp))
+                } else {
+                    RuntimeFilledTonalButton(
+                        onClick = onGenerateMessage,
+                        enabled = !state.busy && state.changes.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        RuntimeIcon(RuntimeIconName.Sparkles, Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(stringResource(R.string.fgit_ai_message), maxLines = 1)
                     }
                 }
-                val commitColor = gitSuccessColor()
-                val pushColor = gitInfoColor()
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        onClick = { onCommit(message) },
-                        enabled = canCommit,
-                        shape = RuntimeTheme.shapes.small,
-                        color = if (canCommit) commitColor.copy(alpha = 0.16f) else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.weight(1f).minimumInteractiveComponentSize(),
-                    ) {
-                        Text(
-                            text = if (state.operation == GitOperation.COMMIT) {
-                                stringResource(R.string.fgit_committing)
-                            } else {
-                                stringResource(
-                                    if (stagedCount > 0) R.string.fgit_commit_n else R.string.fgit_commit_no_staged,
-                                    stagedCount,
-                                )
-                            },
-                            style = RuntimeTheme.typography.labelLarge,
-                            color = if (canCommit) commitColor else RuntimeTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.padding(vertical = 10.dp),
-                        )
-                    }
-                    // 提交并推送：commit 成功后立即 push（省一次点击）
-                    Surface(
-                        onClick = { onCommitAndPush(message) },
-                        enabled = canCommit,
-                        shape = RuntimeTheme.shapes.small,
-                        color = if (canCommit) pushColor.copy(alpha = 0.14f) else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                        modifier = Modifier.minimumInteractiveComponentSize(),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(15.dp), if (canCommit) pushColor else RuntimeTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                stringResource(R.string.fgit_commit_push),
-                                style = RuntimeTheme.typography.labelLarge,
-                                color = if (canCommit) pushColor else RuntimeTheme.colorScheme.onSurfaceVariant,
+            }
+            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                RuntimeButton(
+                    onClick = { onCommit(message) },
+                    enabled = canCommit,
+                ) {
+                    Text(
+                        text = if (state.operation == GitOperation.COMMIT) {
+                            stringResource(R.string.fgit_committing)
+                        } else {
+                            stringResource(
+                                if (stagedCount > 0) R.string.fgit_commit_n else R.string.fgit_commit_no_staged,
+                                stagedCount,
                             )
-                        }
-                    }
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // 提交并推送：commit 成功后立即 push（省一次点击）
+                RuntimeFilledTonalButton(
+                    onClick = { onCommitAndPush(message) },
+                    enabled = canCommit,
+                ) {
+                    RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.fgit_commit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }

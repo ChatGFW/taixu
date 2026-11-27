@@ -75,7 +75,7 @@ internal fun ChatTopBar(
     ) {
         // 手机页：去掉左侧抽屉按钮，避免与虚拟屏手势抢触控。
         if (phoneChrome) {
-            Spacer(Modifier.width(48.dp))
+            Spacer(Modifier.width(40.dp))
         } else if (!LocalRuntimeWidthClass.current.hasPersistentNavigation) {
             RuntimeFloatingToolbar {
                 RuntimeIconButton(onClick = onOpenSessions, modifier = Modifier.size(40.dp),
@@ -83,7 +83,7 @@ internal fun ChatTopBar(
                     RuntimeIcon(RuntimeIconName.Menu, Modifier.size(22.dp))
                 }
             }
-        } else Spacer(Modifier.width(48.dp))
+        } else Spacer(Modifier.width(40.dp))
         // 分身 / 手机切换占用两侧操作之间的空间。
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
             if (surface != null) {

@@ -27,10 +27,7 @@ val LocalRuntimeChromeBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
 fun rememberRuntimeBackdrop(): LayerBackdrop? {
     if (!isRuntimeShaderSupported()) return null
     val surface = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop {
-        drawRect(surface)
-        drawContent()
-    }
+    return rememberLayerBackdrop(backgroundColor = surface)
 }
 
 /** Records the scrolling content so bars layered above it can blur it. */

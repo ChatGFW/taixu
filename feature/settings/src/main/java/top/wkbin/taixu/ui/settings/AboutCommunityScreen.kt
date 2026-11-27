@@ -35,6 +35,7 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton as OutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeSettingsScaffold
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.components.previewOrNull
@@ -149,12 +150,7 @@ fun AboutCommunityScreen(
         title = "关于与社区", onBack = onBack,
     ) {
         item {
-            Text(
-                text = "应用版本与更新",
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            RuntimeSectionTitle("应用版本与更新")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Update,
@@ -200,12 +196,7 @@ fun AboutCommunityScreen(
         }
 
         item {
-            Text(
-                text = "官方社区与开源",
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            RuntimeSectionTitle("官方社区与开源")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Github,

@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +32,12 @@ import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeSearchBar
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 
 import top.wkbin.taixu.harness.bot.market.GroupTeamTemplates
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 @Composable
 internal fun MarketList(
@@ -61,6 +63,7 @@ internal fun MarketList(
         }
     }
     LazyColumn(
+        modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -69,11 +72,10 @@ internal fun MarketList(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                RuntimeFilledTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.fbot_market_search)) },
-                    singleLine = true,
+                RuntimeSearchBar(
+                    query = query,
+                    onQueryChange = { query = it },
+                    placeholder = stringResource(R.string.fbot_market_search),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Row(
@@ -97,7 +99,7 @@ internal fun MarketList(
                 }
             }
         }
-        if (templates.isNotEmpty()) item { Text(stringResource(R.string.fbot_market_team_templates), style = RuntimeTheme.typography.titleSmall) }
+        if (templates.isNotEmpty()) item { RuntimeSectionTitle(stringResource(R.string.fbot_market_team_templates)) }
         items(templates, key = { "team:${it.id}" }) { template ->
             RuntimeCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -110,7 +112,7 @@ internal fun MarketList(
                 }
             }
         }
-        if (filtered.isNotEmpty()) item { Text(stringResource(R.string.fbot_market_individual_members), style = RuntimeTheme.typography.titleSmall) }
+        if (filtered.isNotEmpty()) item { RuntimeSectionTitle(stringResource(R.string.fbot_market_individual_members)) }
         if (filtered.isEmpty() && templates.isEmpty()) {
             item {
                 EmptyPanel(

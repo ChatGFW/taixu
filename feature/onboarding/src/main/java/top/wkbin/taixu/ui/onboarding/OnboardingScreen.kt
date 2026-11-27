@@ -90,7 +90,7 @@ fun OnboardingScreen(
                         RuntimeIcon(RuntimeIconName.Back, Modifier.size(24.dp))
                     }
                 } else {
-                    Box(Modifier.size(48.dp))
+                    Box(Modifier.size(40.dp))
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     repeat(5) { index ->

@@ -55,8 +55,11 @@ import android.widget.Toast
 import top.wkbin.taixu.runtime.RootfsUpdateInfo
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.wkbin.taixu.ui.theme.semanticColors
 
 @Composable
 internal fun LocalDeveloperScreen(
@@ -112,14 +115,11 @@ internal fun LocalDeveloperScreen(
         topBar = { RuntimeTopBar("开发者控制台", onBack) },
     ) { innerPadding ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(innerPadding)).verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding))
+                .runtimeListScrollEffects().verticalScroll(rememberScrollState())
                 .padding(runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom))),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
-            Spacer(Modifier.height(4.dp))
-
             RuntimeControlCard(
                 state = runtimeState,
                 rootfsVersion = rootfsVersion,
@@ -438,15 +438,14 @@ internal fun LocalDeveloperScreen(
                 }
                 commandResult?.let { result ->
                     Spacer(Modifier.height(14.dp))
+                    val sem = semanticColors()
                     Column(
-                        Modifier.fillMaxWidth().clip(RuntimeTheme.shapes.medium).background(Color(0xFF080D16)).padding(14.dp),
+                        Modifier.fillMaxWidth().squircleBackground(sem.terminalSurface, 16.dp).padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text("exit ${result.exitCode}  •  ${result.durationMs} ms", style = RuntimeTheme.typography.labelMedium, color = if (result.exitCode == 0) Color(0xFF83EDC9) else Color(0xFFFFA2AE))
-                        Text(result.stdout.ifBlank { "(no stdout)" }, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = Color(0xFFD9E2F1))
-                        if (result.stderr.isNotBlank()) {
-                            Text(result.stderr, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = Color(0xFFFFA2AE))
-                        }
+                        Text("exit ${result.exitCode}  •  ${result.durationMs} ms", style = RuntimeTheme.typography.labelMedium, color = if (result.exitCode == 0) sem.success else RuntimeTheme.colorScheme.error)
+                        Text(result.stdout.ifBlank { "(no stdout)" }, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = sem.terminalText)
+                        if (result.stderr.isNotBlank()) { Text(result.stderr, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = RuntimeTheme.colorScheme.error) }
                     }
                 }
             }

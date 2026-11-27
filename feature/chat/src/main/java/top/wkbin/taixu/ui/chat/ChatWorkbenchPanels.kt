@@ -154,7 +154,7 @@ internal fun BranchBrowserSheet(
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 16.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item(key = "branch_sheet_title") {
@@ -201,9 +201,6 @@ internal fun BranchBrowserSheet(
                     }
                 }
             }
-            item(key = "branch_sheet_bottom_spacer") {
-                Spacer(Modifier.height(32.dp))
-            }
         }
     }
 }
@@ -235,8 +232,8 @@ private fun BranchCard(branch: ConversationBranch, enabled: Boolean, onClick: ()
         ConversationBranchKind.HISTORY -> RuntimeTheme.colorScheme.secondary
     }
     RuntimeCard(
-        containerColor = if (branch.isCurrent) tint.copy(alpha = 0.10f) else RuntimeTheme.colorScheme.surfaceContainerLow,
-        borderColor = if (branch.isCurrent) tint.copy(alpha = 0.55f) else Color.Transparent,
+        containerColor = if (branch.isCurrent) tint.copy(alpha = 0.10f) else RuntimeTheme.colorScheme.surfaceContainerHigh,
+        borderColor = if (branch.isCurrent) tint else Color.Transparent,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
         onClick = if (enabled && !branch.isCurrent) onClick else null,
     ) {

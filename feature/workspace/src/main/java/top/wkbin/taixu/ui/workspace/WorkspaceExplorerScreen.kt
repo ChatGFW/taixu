@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -32,7 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +63,8 @@ import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
+import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -193,37 +198,29 @@ fun WorkspaceExplorerScreen(
         },
     ) { padding ->
         val topInset = padding.calculateTopPadding()
+        val density = LocalDensity.current
+        var chromeTotalPx by remember { mutableIntStateOf(0) }
+        val contentTopPad = if (chromeTotalPx > 0) with(density) { chromeTotalPx.toDp() } else topInset + 48.dp
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .then(runtimeScrollViewport(padding)),
         ) {
-            // 列表从 y=0 铺满，contentPadding.top 含顶栏+面包屑占位；上滑后条目可进磨砂后方。
-            val chromePad = 48.dp + when {
-                sharedStorageAccessLimited && message != null -> 96.dp
-                sharedStorageAccessLimited || message != null -> 52.dp
-                else -> 0.dp
-            }
             when {
                 loading && fileItems.isEmpty() -> Box(
-                    Modifier.fillMaxSize().padding(top = topInset + chromePad),
+                    Modifier.fillMaxSize().padding(top = contentTopPad),
                     contentAlignment = Alignment.Center,
-                ) {
-                    CircularProgressIndicator(Modifier.size(36.dp), color = RuntimeTheme.colorScheme.primary)
-                }
+                ) { CircularProgressIndicator(Modifier.size(36.dp), color = RuntimeTheme.colorScheme.primary) }
                 fileItems.isEmpty() -> EmptyPanel(
                     icon = RuntimeIconName.Folder,
                     title = stringResource(R.string.workspace_empty_directory),
                     description = stringResource(R.string.workspace_empty_directory_hint),
-                    modifier = Modifier.padding(top = topInset + chromePad).padding(24.dp),
+                    modifier = Modifier.padding(top = contentTopPad).padding(24.dp),
                 )
                 else -> Box(Modifier.fillMaxSize()) {
                     LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                            top = topInset + chromePad,
-                            bottom = padding.calculateBottomPadding(),
-                        ),
+                        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
+                        contentPadding = runtimeContentPadding(top = contentTopPad, bottom = padding.calculateBottomPadding()),
                     ) {
                         if (currentPath.isNotBlank()) {
                             item {
@@ -268,6 +265,7 @@ fun WorkspaceExplorerScreen(
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { chromeTotalPx = it.height }
                     .padding(top = topInset)
                     .background(RuntimeTheme.colorScheme.background),
             ) {

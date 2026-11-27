@@ -87,9 +87,9 @@ internal fun SkillsAndMcpSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // 头部标题与统计
             Row(
@@ -161,10 +161,8 @@ internal fun SkillsAndMcpSheet(
                             items(allSkills.size, key = { allSkills[it].id }) { index ->
                                 val skill = allSkills[index]
                                 val isPinned = skill.id in pinnedMentionIds || skill.name.lowercase() in pinnedMentionIds
-                                RuntimeCard(
-                                    containerColor = if (skill.isEnabled) RuntimeTheme.colorScheme.surfaceContainerHigh
-                                    else RuntimeTheme.colorScheme.surfaceContainer,
-                                    shape = RuntimeTheme.shapes.large, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                                top.wkbin.taixu.ui.components.RuntimeSheetCard(
+                                    containerColor = if (skill.isEnabled) RuntimeTheme.colorScheme.surfaceContainerHigh else null,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
@@ -183,19 +181,10 @@ internal fun SkillsAndMcpSheet(
                                                     ),
                                                     color = RuntimeTheme.colorScheme.onSurface,
                                                 )
-                                                Surface(
-                                                    color = RuntimeTheme.colorScheme.secondaryContainer,
-                                                    shape = RuntimeTheme.shapes.small,
-                                                ) {
-                                                    Text(
-                                                        text = skill.category,
-                                                        style = RuntimeTheme.typography.labelMedium.copy(
-                                                            fontWeight = FontWeight.Medium,
-                                                        ),
-                                                        color = RuntimeTheme.colorScheme.onSecondaryContainer,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                    )
-                                                }
+                                                top.wkbin.taixu.ui.components.StatusBadge(
+                                                    text = skill.category,
+                                                    color = RuntimeTheme.colorScheme.secondary,
+                                                )
                                             }
                                             if (skill.description.isNotBlank()) {
                                                 Text(

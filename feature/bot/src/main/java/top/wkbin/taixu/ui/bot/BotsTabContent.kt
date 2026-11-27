@@ -37,6 +37,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.StatusBadge
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 @Composable
 internal fun BotList(
@@ -55,6 +56,7 @@ internal fun BotList(
         if (memberIds == null) bots else bots.filter { it.id in memberIds }
     }
     LazyColumn(
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -150,6 +152,7 @@ internal fun GroupList(
     onDeleteGroup: (GroupChat) -> Unit,
 ) {
     LazyColumn(
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = 96.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

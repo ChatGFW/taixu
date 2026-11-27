@@ -87,7 +87,7 @@ internal fun ThemePalettePicker(
         }
         Text(stringResource(if (dynamicColor) R.string.appearance_palette_wallpaper_hint else R.string.appearance_palette_manual_hint),
             style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp))
+            modifier = Modifier.padding(horizontal = 4.dp))
         // miuix ColorPalette / ColorPicker：选中色映射到最近预设色板 ID。
         val seed = remember(palette.colorId) { themePaletteSeed(palette.colorId) }
         var draft by remember(seed) { mutableStateOf(seed) }
@@ -96,19 +96,18 @@ internal fun ThemePalettePicker(
             onDynamicColor(false)
             onColor(nearestThemePaletteId(color))
         }
-        Text("精细调色", style = RuntimeTheme.typography.titleSmall,
-            modifier = Modifier.padding(horizontal = 16.dp))
+        RuntimeSectionTitle("精细调色")
         RuntimeColorPalette(
             color = draft,
             onColorChanged = ::applyNearest,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
         RuntimeColorPicker(
             color = draft,
             onColorChanged = ::applyNearest,
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
         )
-        top.yukonga.miuix.kmp.basic.Card {
+        RuntimeCard(modifier = Modifier.fillMaxWidth(), containerColor = runtimeCardColor(), contentPadding = PaddingValues(0.dp)) {
             PersonalizationToggle(
                 icon = RuntimeIconName.Image,
                 title = stringResource(R.string.personal_wallpaper_color),

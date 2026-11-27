@@ -31,14 +31,18 @@ import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
-import top.wkbin.taixu.ui.components.RuntimeFilterChip
+import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeSegmentedControl
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 
 @Composable
 fun BotsScreen(
@@ -116,53 +120,60 @@ fun BotsScreen(
                 .then(runtimeScrollViewport(padding))
                 .padding(bottom = padding.calculateBottomPadding()),
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = padding.calculateTopPadding())
                     .padding(runtimeContentPadding(top = RuntimeSpacing.pageTop)),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                listOf(
-                    R.string.fbot_tab_bots to RuntimeIconName.Bot,
-                    R.string.fbot_tab_groups to RuntimeIconName.Chat,
-                    R.string.fbot_tab_market to RuntimeIconName.Extension,
-                ).forEachIndexed { index, (label, icon) ->
-                    RuntimeFilterChip(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        label = { Text(stringResource(label)) },
-                        leadingIcon = { RuntimeIcon(icon, Modifier.size(16.dp)) },
-                        modifier = Modifier.weight(1f),
-                    )
+                RuntimeSegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.fbot_tab_bots),
+                        stringResource(R.string.fbot_tab_groups),
+                        stringResource(R.string.fbot_tab_market),
+                    ),
+                    selectedIndex = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (tab == TAB_GROUPS) {
+                    RuntimeFilledTonalButton(
+                        onClick = { selectedTemplateId = null; showTeamTemplates = true },
+                        enabled = !uiState.busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        RuntimeIcon(RuntimeIconName.Extension, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.fbot_team_import))
+                    }
                 }
             }
-            if (tab == TAB_GROUPS) RuntimeTextButton(onClick = { selectedTemplateId = null; showTeamTemplates = true }, enabled = !uiState.busy) {
-                Text(stringResource(R.string.fbot_team_import))
-            }
-            when (tab) {
-                TAB_BOTS -> BotList(
-                    bots = bots,
-                    modelProfiles = modelProfiles,
-                    memberGroups = memberGroups,
-                    selectedGroupId = selectedMemberGroupId,
-                    onSelectGroup = { selectedMemberGroupId = it },
-                    onManageGroups = { showManageGroups = true },
-                    onOpenBot = onOpenBot,
-                )
-                TAB_GROUPS -> GroupList(
-                    groups = groups,
-                    adminName = { id -> bots.firstOrNull { it.id == id }?.name.orEmpty() },
-                    onOpenGroup = onOpenGroup,
-                    onDeleteGroup = { pendingDeleteGroup = it },
-                )
-                else -> MarketList(
-                    items = marketItems,
-                    installedNames = bots.map { it.name }.toSet(),
-                    installingId = uiState.installingId,
-                    onInstall = viewModel::installMarketBot,
-                    onImportTeam = { selectedTemplateId = it; showTeamTemplates = true },
-                )
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    TAB_BOTS -> BotList(
+                        bots = bots,
+                        modelProfiles = modelProfiles,
+                        memberGroups = memberGroups,
+                        selectedGroupId = selectedMemberGroupId,
+                        onSelectGroup = { selectedMemberGroupId = it },
+                        onManageGroups = { showManageGroups = true },
+                        onOpenBot = onOpenBot,
+                    )
+                    TAB_GROUPS -> GroupList(
+                        groups = groups,
+                        adminName = { id -> bots.firstOrNull { it.id == id }?.name.orEmpty() },
+                        onOpenGroup = onOpenGroup,
+                        onDeleteGroup = { pendingDeleteGroup = it },
+                    )
+                    else -> MarketList(
+                        items = marketItems,
+                        installedNames = bots.map { it.name }.toSet(),
+                        installingId = uiState.installingId,
+                        onInstall = viewModel::installMarketBot,
+                        onImportTeam = { selectedTemplateId = it; showTeamTemplates = true },
+                    )
+                }
             }
         }
     }

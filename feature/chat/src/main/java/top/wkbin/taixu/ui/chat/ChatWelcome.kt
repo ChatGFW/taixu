@@ -136,17 +136,22 @@ internal fun EmptyChatGuidance(
                 )
                 RuntimeCard(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RuntimeTheme.shapes.chip,
+                    shape = RuntimeTheme.shapes.medium,
                     containerColor = chatBackdropSurface(),
                     contentPadding = PaddingValues(0.dp),
                 ) {
-                    quickCommands.forEach { cmd ->
+                    quickCommands.forEachIndexed { index, cmd ->
+                        if (index > 0) {
+                            top.wkbin.taixu.ui.miuix.HorizontalDivider(
+                                modifier = Modifier.padding(horizontal = 14.dp),
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = 44.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable { onSelectCommand(cmd) }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(

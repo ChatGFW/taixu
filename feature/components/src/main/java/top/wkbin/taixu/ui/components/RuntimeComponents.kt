@@ -24,7 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,8 +95,7 @@ fun TaiXuBrandBadge(size: Dp = 38.dp) {
     Box(
         modifier = Modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.22f))
-            .background(Color.White)
+            .squircleBackground(Color.White, size * 0.22f)
             .padding(size * 0.10f),
         contentAlignment = Alignment.Center,
     ) {
@@ -367,11 +366,9 @@ fun CodeBlockRow(
             style = RuntimeTheme.typography.labelSmall,
             color = RuntimeTheme.colorScheme.onSurfaceVariant,
         )
-        val shape = RoundedCornerShape(8.dp)
         val codeModifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f))
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f), 8.dp)
             .padding(horizontal = 10.dp, vertical = 6.dp)
         Box(modifier = codeModifier) {
             Text(

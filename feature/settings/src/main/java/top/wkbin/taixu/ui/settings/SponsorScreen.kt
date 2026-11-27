@@ -134,12 +134,7 @@ fun SponsorScreen(
 
         // 赞助方式
         item {
-            Text(
-                text = "赞助方式",
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            top.wkbin.taixu.ui.components.RuntimeSectionTitle("赞助方式")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Sponsor,
@@ -164,12 +159,7 @@ fun SponsorScreen(
 
         // 回馈与鸣谢
         item {
-            Text(
-                text = "回馈与鸣谢",
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            top.wkbin.taixu.ui.components.RuntimeSectionTitle("回馈与鸣谢")
             SettingsGroup {
                 when (val s = sponsorState) {
                     SponsorListUiState.Loading -> {

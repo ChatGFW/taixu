@@ -23,21 +23,23 @@ fun RuntimeTopBar(
     color: Color? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val backdrop = LocalRuntimeChromeBackdrop.current
+    val useGlassButtons = backdrop != null
     GlassTopAppBar(
         modifier = modifier,
         title = title,
         progressiveBlur = true,
-        backdrop = LocalRuntimeChromeBackdrop.current,
+        backdrop = backdrop,
         bandBrush = GlassTopAppBarDefaults.bandBrush(color ?: RuntimeTheme.colorScheme.surface),
         buttonSize = 40.dp,
         navigationIcon = {
-            CompositionLocalProvider(LocalRuntimeGlassTopBar provides true) {
+            CompositionLocalProvider(LocalRuntimeGlassTopBar provides useGlassButtons) {
                 RuntimeIconButton(onClick = onBack, contentDescription = stringResource(R.string.components_back)) {
                     RuntimeIcon(RuntimeIconName.Back, Modifier.size(24.dp))
                 }
             }
         },
-        actions = { CompositionLocalProvider(LocalRuntimeGlassTopBar provides true) { actions() } },
+        actions = { CompositionLocalProvider(LocalRuntimeGlassTopBar provides useGlassButtons) { actions() } },
         scrollBehavior = scrollBehavior,
     )
 }

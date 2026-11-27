@@ -92,8 +92,12 @@ import top.wkbin.taixu.ui.components.distroIconFor
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.wkbin.taixu.ui.miuix.*
+import androidx.compose.foundation.lazy.LazyColumn
 import top.wkbin.taixu.ui.miuix.TopAppBarDefaults
 import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
@@ -233,98 +237,67 @@ internal fun LocalHomeScreen(
             )
         },
     ) { innerPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(innerPadding))
-                // padding 在 verticalScroll 之前：顶/底 inset 属于可滚内容，上滑后能进磨砂后方。
-                .padding(
-                    runtimeContentPadding(
-                        top = RuntimeSpacing.pageTop + innerPadding.calculateTopPadding(),
-                        bottom = RuntimeSpacing.pageBottom + innerPadding.calculateBottomPadding(),
-                    ),
-                )
-                .verticalScroll(rememberScrollState()),
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding))
+                .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
+            contentPadding = runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
             // 1. 运行时引擎主状态卡片 (Status Banner)
-            RuntimeEngineStatusCard(
-                state = state,
-                metrics = metrics,
-                installedDistros = installedDistros,
-                activeDistroId = activeDistroId,
-                switchingDistro = switchingDistro,
-                modeStatus = modeStatus,
-                onSwitchDistro = { arg0 -> viewModel?.switchDistro(arg0) },
-                onInitialize = { viewModel?.initializeRuntime() },
-                onCancel = { viewModel?.cancelInitialization() },
-                onOpenTerminal = onOpenTerminal,
-                onOpenModeSettings = { onNavigate(MainDestination.Settings) },
-            )
-
-            // 2. 运行与开发环境体检自愈中心 (TaiXu Doctor & Auto-Fix)
-            EnvironmentDoctorCard(
-                report = doctorReport,
-                isChecking = isCheckingDoctor,
-                isRepairing = isRepairing,
-                repairProgress = repairProgress,
-                runtimeReady = state is RuntimeState.Ready,
-                onStartAutoRepair = {
-                    if (doctorReport?.items?.any { it.id == "host_all_files_access" && it.status != DoctorStatus.HEALTHY } == true) {
-                        requestAllFilesAccess()
-                    }
-                    viewModel?.startAutoRepair()
-                },
-                onCancelRepair = { viewModel?.cancelAutoRepair() },
-                onRequestAllFilesAccess = requestAllFilesAccess,
-                onOpenToolCenter = onOpenToolCenter,
-            )
-
-            HomeRemoteServersSection(onOpen = onOpenRemoteHome)
-            androidx.compose.foundation.layout.FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                maxItemsInEachRow = 2,
-            ) {
-                // 内存指标
-                ResourceMetricCard(
-                    modifier = Modifier
-                        .weight(1f)
-                        .widthIn(min = 144.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)),
-                    title = stringResource(R.string.home_memory),
-                    primaryValue = "${metrics.memoryUsedMb} MB",
-                    secondaryValue = stringResource(R.string.home_memory_total, metrics.memoryTotalMb),
-                    progress = (metrics.memoryUsagePercent / 100f).coerceIn(0f, 1f),
-                    progressText = stringResource(R.string.home_memory_used, metrics.memoryUsagePercent),
-                    extraInfo = stringResource(R.string.home_app_heap, metrics.appHeapUsedMb),
-                    accentColor = RuntimeTheme.colorScheme.primary,
-                    icon = RuntimeIconName.Cpu,
-                )
-
-                // 存储指标
-                ResourceMetricCard(
-                    modifier = Modifier.weight(1f).widthIn(min = 144.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)),
-                    title = stringResource(R.string.home_storage),
-                    primaryValue = "${metrics.storageUsedGb} GB",
-                    secondaryValue = stringResource(R.string.home_storage_total, metrics.storageTotalGb),
-                    progress = (metrics.storageUsagePercent / 100f).coerceIn(0f, 1f),
-                    progressText = stringResource(R.string.home_storage_used, metrics.storageUsagePercent),
-                    extraInfo = stringResource(R.string.home_device_storage_note),
-                    accentColor = RuntimeTheme.colorScheme.secondary,
-                    icon = RuntimeIconName.Storage,
-                    onClick = onOpenStorageUsage,
+            item(key = "engine-status") {
+                RuntimeEngineStatusCard(
+                    state = state, metrics = metrics, installedDistros = installedDistros,
+                    activeDistroId = activeDistroId, switchingDistro = switchingDistro, modeStatus = modeStatus,
+                    onSwitchDistro = { viewModel?.switchDistro(it) }, onInitialize = { viewModel?.initializeRuntime() },
+                    onCancel = { viewModel?.cancelInitialization() }, onOpenTerminal = onOpenTerminal,
+                    onOpenModeSettings = { onNavigate(MainDestination.Settings) },
                 )
             }
-
+            // 2. 运行与开发环境体检自愈中心 (TaiXu Doctor & Auto-Fix)
+            item(key = "doctor") {
+                EnvironmentDoctorCard(
+                    report = doctorReport, isChecking = isCheckingDoctor, isRepairing = isRepairing,
+                    repairProgress = repairProgress, runtimeReady = state is RuntimeState.Ready,
+                    onStartAutoRepair = {
+                        if (doctorReport?.items?.any { it.id == "host_all_files_access" && it.status != DoctorStatus.HEALTHY } == true) requestAllFilesAccess()
+                        viewModel?.startAutoRepair()
+                    },
+                    onCancelRepair = { viewModel?.cancelAutoRepair() },
+                    onRequestAllFilesAccess = requestAllFilesAccess, onOpenToolCenter = onOpenToolCenter,
+                )
+            }
+            item(key = "remote") { HomeRemoteServersSection(onOpen = onOpenRemoteHome) }
+            item(key = "metrics") {
+                androidx.compose.foundation.layout.FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    maxItemsInEachRow = 2,
+                ) {
+                    val metricModifier = Modifier.weight(1f).widthIn(min = 144.dp * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f))
+                    ResourceMetricCard(
+                        modifier = metricModifier, title = stringResource(R.string.home_memory),
+                        primaryValue = "${metrics.memoryUsedMb} MB", secondaryValue = stringResource(R.string.home_memory_total, metrics.memoryTotalMb),
+                        progress = (metrics.memoryUsagePercent / 100f).coerceIn(0f, 1f),
+                        progressText = stringResource(R.string.home_memory_used, metrics.memoryUsagePercent),
+                        extraInfo = stringResource(R.string.home_app_heap, metrics.appHeapUsedMb),
+                        accentColor = RuntimeTheme.colorScheme.primary, icon = RuntimeIconName.Cpu,
+                    )
+                    ResourceMetricCard(
+                        modifier = metricModifier, title = stringResource(R.string.home_storage),
+                        primaryValue = "${metrics.storageUsedGb} GB", secondaryValue = stringResource(R.string.home_storage_total, metrics.storageTotalGb),
+                        progress = (metrics.storageUsagePercent / 100f).coerceIn(0f, 1f),
+                        progressText = stringResource(R.string.home_storage_used, metrics.storageUsagePercent),
+                        extraInfo = stringResource(R.string.home_device_storage_note),
+                        accentColor = RuntimeTheme.colorScheme.secondary, icon = RuntimeIconName.Storage,
+                        onClick = onOpenStorageUsage,
+                    )
+                }
+            }
             // 3. WebChat 电脑大屏协作卡片 (Dashboard Bridge Card)
-            WebChatDashboardCard(
-                status = webChatStatus,
-                onToggle = { arg0 -> viewModel?.toggleWebChat(arg0) },
-            )
-
+            item(key = "webchat") { WebChatDashboardCard(status = webChatStatus, onToggle = { viewModel?.toggleWebChat(it) }) }
             // 4. 运行环境与规格详情（低频信息，默认折叠）
-            SystemSpecsCard(metrics = metrics, modeStatus = modeStatus)
+            item(key = "specs") { SystemSpecsCard(metrics = metrics, modeStatus = modeStatus) }
         }
     }
 }
@@ -633,8 +606,7 @@ private fun DoctorItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RuntimeTheme.shapes.small)
-            .background(RuntimeTheme.colorScheme.surfaceContainerLow)
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 12.dp)
             .then(
                 if (isAllFilesIssue) Modifier.clickable { onRequestAllFilesAccess() }
                 else Modifier

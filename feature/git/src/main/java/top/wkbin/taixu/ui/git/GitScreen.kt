@@ -44,23 +44,30 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.feature.git.R
+import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
+import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
+import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimePullToRefresh
+import top.wkbin.taixu.ui.components.RuntimeScrollableTabRow
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.StatusBadge
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.*
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 /**
  * 分支管理（参考 MGit）：
@@ -103,7 +110,7 @@ fun GitScreen(
 
     // Scaffold 提供顶栏毛玻璃；不透明背景避免转场期间下层 ChatScreen 透出。
     Scaffold(
-        containerColor = RuntimeTheme.colorScheme.background,
+        containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
                 title = stringResource(R.string.fgit_title),
@@ -131,7 +138,10 @@ fun GitScreen(
             ),
         ) {
         when {
-            state.loading && state.overview == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            state.loading && state.overview == null -> Box(
+                Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+                contentAlignment = Alignment.Center,
+            ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     RuntimeCircularProgressIndicator(Modifier.size(26.dp))
                     Text(
@@ -142,98 +152,105 @@ fun GitScreen(
                 }
             }
 
-            !state.isRepository -> NotARepoContent()
+            !state.isRepository -> Box(
+                Modifier.fillMaxSize().padding(top = padding.calculateTopPadding()),
+            ) { NotARepoContent() }
 
-            else -> {
-                val overview = state.overview
-                if (overview != null) {
-                    RepoHeaderCard(
-                        overview = overview,
-                        busy = state.busy,
-                        operation = state.operation,
-                        progress = state.progress,
-                        onPull = { viewModel?.pull() },
-                        onPush = { viewModel?.loadPushPreview { preview -> pushPreview = preview } },
-                    )
-                }
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding()),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(runtimeContentPadding(top = RuntimeSpacing.pageTop)),
+                    verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
+                ) {
+                    state.overview?.let { overview ->
+                        RepoHeaderCard(
+                            overview = overview,
+                            busy = state.busy,
+                            operation = state.operation,
+                            progress = state.progress,
+                            onPull = { viewModel?.pull() },
+                            onPush = { viewModel?.loadPushPreview { preview -> pushPreview = preview } },
+                        )
+                    }
 
-                // 浅克隆提示：--depth 1 导入的仓库只有最近 1 个提交，需补全历史才能看到完整提交树
-                if (state.isShallow) {
-                    ShallowRepoCard(
-                        busy = state.busy,
-                        operation = state.operation,
-                        progress = state.progress,
-                        onUnshallow = { viewModel?.unshallow() },
-                    )
-                }
+                    // 浅克隆提示：--depth 1 导入的仓库只有最近 1 个提交，需补全历史才能看到完整提交树
+                    if (state.isShallow) {
+                        ShallowRepoCard(
+                            busy = state.busy,
+                            operation = state.operation,
+                            progress = state.progress,
+                            onUnshallow = { viewModel?.unshallow() },
+                        )
+                    }
 
-                state.error?.let { errorText ->
-                    RuntimeCard(
-                        containerColor = RuntimeTheme.colorScheme.errorContainer,
-                        contentPadding = PaddingValues(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 4.dp),
-                    ) {
-                        Text(
-                            errorText,
-                            style = RuntimeTheme.typography.bodySmall,
-                            color = RuntimeTheme.colorScheme.onErrorContainer,
+                    state.error?.let { errorText ->
+                        top.wkbin.taixu.ui.components.NoticeBanner(
+                            text = errorText,
+                            isError = true,
                         )
                     }
                 }
 
-                top.wkbin.taixu.ui.components.RuntimeSegmentedControl(
-                options = listOf(
-                    if (state.overview == null || state.overview!!.localBranches.isEmpty()) {
-                                    stringResource(R.string.fgit_tab_branches)
-                                } else {
-                                    stringResource(R.string.fgit_tab_branches_count, state.overview!!.localBranches.size)
-                                },
-                    stringResource(R.string.fgit_tab_commits),
-                    if (state.changes.isEmpty()) {
-                                    stringResource(R.string.fgit_tab_changes)
-                                } else {
-                                    stringResource(R.string.fgit_tab_changes_count, state.changes.size)
-                                },
-                    if (state.tags.isEmpty()) {
-                                    stringResource(R.string.fgit_tab_tags)
-                                } else {
-                                    stringResource(R.string.fgit_tab_tags_count, state.tags.size)
-                                },
-                ),
-                selectedIndex = selectedTab,
-                onSelect = { selectedTab = it },
-            )
+                RuntimeScrollableTabRow(
+                    options = listOf(
+                        if (state.overview == null || state.overview!!.localBranches.isEmpty()) {
+                            stringResource(R.string.fgit_tab_branches)
+                        } else {
+                            stringResource(R.string.fgit_tab_branches_count, state.overview!!.localBranches.size)
+                        },
+                        stringResource(R.string.fgit_tab_commits),
+                        if (state.changes.isEmpty()) {
+                            stringResource(R.string.fgit_tab_changes)
+                        } else {
+                            stringResource(R.string.fgit_tab_changes_count, state.changes.size)
+                        },
+                        if (state.tags.isEmpty()) {
+                            stringResource(R.string.fgit_tab_tags)
+                        } else {
+                            stringResource(R.string.fgit_tab_tags_count, state.tags.size)
+                        },
+                    ),
+                    selectedIndex = selectedTab,
+                    onSelect = { selectedTab = it },
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp),
+                    contentPadding = runtimeContentPadding(),
+                )
 
-                when (selectedTab) {
-                    0 -> BranchesTab(
-                        state = state,
-                        onCheckout = { arg0 -> viewModel?.checkout(arg0) },
-                        onDelete = { deleteTarget = it },
-                        onCreate = { showCreateBranch = true },
-                    )
-                    1 -> CommitsTab(
-                        state = state,
-                        onToggleDetail = { arg0 -> viewModel?.loadCommitDetail(arg0) },
-                    )
-                    2 -> ChangesTab(
-                        state = state,
-                        onToggleStage = { arg0 -> viewModel?.stageFile(arg0) },
-                        onStageAll = { viewModel?.stageAll() },
-                        onUnstageAll = { viewModel?.unstageAll() },
-                        onDiscard = { discardTarget = it },
-                        loadDiff = { change -> viewModel?.readChangeDiff(change) ?: GitChangeDiff("", false) },
-                        onCommit = { arg0 -> viewModel?.commit(arg0) },
-                        onCommitAndPush = { arg0 -> viewModel?.commitAndPush(arg0) },
-                        onGenerateMessage = { viewModel?.generateCommitMessage() },
-                        onMessageChange = { arg0 -> viewModel?.updateCommitMessageDraft(arg0) },
-                    )
-                    else -> TagsTab(
-                        state = state,
-                        onCreate = { showCreateTag = true },
-                        onDelete = { deleteTagTarget = it },
-                    )
+                Box(Modifier.weight(1f).fillMaxWidth()) {
+                    when (selectedTab) {
+                        0 -> BranchesTab(
+                            state = state,
+                            onCheckout = { arg0 -> viewModel?.checkout(arg0) },
+                            onDelete = { deleteTarget = it },
+                            onCreate = { showCreateBranch = true },
+                        )
+                        1 -> CommitsTab(
+                            state = state,
+                            onToggleDetail = { arg0 -> viewModel?.loadCommitDetail(arg0) },
+                        )
+                        2 -> ChangesTab(
+                            state = state,
+                            onToggleStage = { arg0 -> viewModel?.stageFile(arg0) },
+                            onStageAll = { viewModel?.stageAll() },
+                            onUnstageAll = { viewModel?.unstageAll() },
+                            onDiscard = { discardTarget = it },
+                            loadDiff = { change -> viewModel?.readChangeDiff(change) ?: GitChangeDiff("", false) },
+                            onCommit = { arg0 -> viewModel?.commit(arg0) },
+                            onCommitAndPush = { arg0 -> viewModel?.commitAndPush(arg0) },
+                            onGenerateMessage = { viewModel?.generateCommitMessage() },
+                            onMessageChange = { arg0 -> viewModel?.updateCommitMessageDraft(arg0) },
+                        )
+                        else -> TagsTab(
+                            state = state,
+                            onCreate = { showCreateTag = true },
+                            onDelete = { deleteTagTarget = it },
+                        )
+                    }
                 }
             }
         }
@@ -370,24 +387,17 @@ fun GitScreen(
     }
 }
 // ----------------------------------------------------------------------
-// 仓库语义颜色辅助函数（深浅主题自适应，符合 MD3 对比度规范）
+// 仓库语义颜色辅助函数（统一读取主题谐调后的语义色板）
 // ----------------------------------------------------------------------
 
 @Composable
-internal fun gitSuccessColor(): Color {
-    val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
-    return if (isDark) Color(0xFF81C784) else Color(0xFF2E7D32)
-}
+internal fun gitSuccessColor(): Color = semanticColors().success
+
 @Composable
-internal fun gitInfoColor(): Color {
-    val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
-    return if (isDark) Color(0xFF90CAF9) else Color(0xFF1976D2)
-}
+internal fun gitInfoColor(): Color = semanticColors().info
+
 @Composable
-internal fun gitWarningColor(): Color {
-    val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
-    return if (isDark) Color(0xFFFFB74D) else Color(0xFFE65100)
-}
+internal fun gitWarningColor(): Color = semanticColors().warning
 
 @Composable
 internal fun gitAiColor(): Color = RuntimeTheme.colorScheme.tertiary
@@ -408,9 +418,7 @@ private fun RepoHeaderCard(
     RuntimeCard(
         containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
         contentPadding = PaddingValues(14.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -488,56 +496,24 @@ private fun RepoHeaderCard(
                 }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ActionChip(
-                    icon = RuntimeIconName.Download,
-                    label = stringResource(R.string.fgit_pull),
-                    enabled = !busy && overview.remoteUrl.isNotBlank(),
-                    tint = gitInfoColor(),
+            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                RuntimeFilledTonalButton(
                     onClick = onPull,
-                    modifier = Modifier.weight(1f),
-                )
-                ActionChip(
-                    icon = RuntimeIconName.ArrowUp,
-                    label = stringResource(R.string.fgit_push),
                     enabled = !busy && overview.remoteUrl.isNotBlank(),
-                    tint = gitSuccessColor(),
+                ) {
+                    RuntimeIcon(RuntimeIconName.Download, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.fgit_pull), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                RuntimeButton(
                     onClick = onPush,
-                    modifier = Modifier.weight(1f),
-                )
+                    enabled = !busy && overview.remoteUrl.isNotBlank(),
+                ) {
+                    RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.fgit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun ActionChip(
-    icon: RuntimeIconName,
-    label: String,
-    enabled: Boolean,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RuntimeTheme.shapes.small,
-        color = if (enabled) tint.copy(alpha = 0.12f) else RuntimeTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.minimumInteractiveComponentSize(),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            RuntimeIcon(icon, Modifier.size(15.dp), if (enabled) tint else RuntimeTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                label,
-                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (enabled) tint else RuntimeTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }
@@ -556,12 +532,10 @@ private fun ShallowRepoCard(
     val inProgress = busy && operation == GitOperation.UNSHALLOW
     val warningColor = gitWarningColor()
     RuntimeCard(
-        containerColor = warningColor.copy(alpha = 0.10f),
-        borderColor = warningColor.copy(alpha = 0.4f),
-        contentPadding = PaddingValues(12.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp),
+        containerColor = semanticColors().warningContainer.copy(alpha = 0.45f),
+        borderColor = warningColor,
+        contentPadding = PaddingValues(14.dp),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
@@ -576,20 +550,14 @@ private fun ShallowRepoCard(
                     color = warningColor,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
+                RuntimeFilledTonalButton(
                     onClick = onUnshallow,
                     enabled = !busy,
-                    color = if (busy) RuntimeTheme.colorScheme.surfaceContainerHigh else warningColor.copy(alpha = 0.16f),
-                    shape = RuntimeTheme.shapes.chip,
-                    modifier = Modifier.minimumInteractiveComponentSize(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
                     Text(
-                        text = stringResource(
-                            if (inProgress) R.string.fgit_unshallow_running else R.string.fgit_unshallow,
-                        ),
-                        style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = if (busy) RuntimeTheme.colorScheme.onSurfaceVariant else warningColor,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        text = stringResource(if (inProgress) R.string.fgit_unshallow_running else R.string.fgit_unshallow),
+                        maxLines = 1,
                     )
                 }
             }
@@ -629,39 +597,27 @@ private fun BranchesTab(
 ) {
     val overview = state.overview ?: return
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                RuntimeSectionTitle(
                     stringResource(R.string.fgit_local_branches, overview.localBranches.size),
-                    style = RuntimeTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
+                RuntimeFilledTonalButton(
                     onClick = onCreate,
                     enabled = !state.busy,
-                    color = RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    shape = RuntimeTheme.shapes.chip,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Plus, Modifier.size(13.dp), RuntimeTheme.colorScheme.onSurface)
-                        Text(
-                            stringResource(R.string.fgit_new_branch),
-                            style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = RuntimeTheme.colorScheme.primary,
-                        )
-                    }
+                    RuntimeIcon(RuntimeIconName.Plus, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.fgit_new_branch), maxLines = 1)
                 }
             }
         }
@@ -681,11 +637,9 @@ private fun BranchesTab(
 
         if (overview.remoteBranches.isNotEmpty()) {
             item {
-                Text(
+                RuntimeSectionTitle(
                     stringResource(R.string.fgit_remote_branches, overview.remoteBranches.size),
-                    style = RuntimeTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(top = 10.dp, bottom = 2.dp),
+                    modifier = Modifier.padding(top = 6.dp),
                 )
             }
             items(overview.remoteBranches, key = { it.fullName }) { branch ->
@@ -717,9 +671,9 @@ private fun BranchRow(
         RuntimeTheme.colorScheme.tertiary
     }
     RuntimeCard(
-        containerColor = if (branch.isCurrent) tint.copy(alpha = 0.10f) else RuntimeTheme.colorScheme.surfaceContainerLow,
-        borderColor = if (branch.isCurrent) tint.copy(alpha = 0.55f) else Color.Transparent,
-        contentPadding = PaddingValues(10.dp),
+        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        borderColor = if (branch.isCurrent) tint else Color.Transparent,
+        contentPadding = PaddingValues(12.dp),
         onClick = if (!busy && !branch.isCurrent) onCheckout else null,
     ) {
         Row(
@@ -784,8 +738,8 @@ private fun CommitsTab(
         return
     }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 32.dp),
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
+        contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
     ) {
         items(state.commits, key = { it.hash }) { row ->
             var expanded by rememberSaveable(row.hash) { mutableStateOf(false) }
@@ -837,39 +791,27 @@ private fun TagsTab(
     onDelete: (String) -> Unit,
 ) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 2.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
+                RuntimeSectionTitle(
                     stringResource(R.string.fgit_tags_title, state.tags.size),
-                    style = RuntimeTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                Surface(
+                RuntimeFilledTonalButton(
                     onClick = onCreate,
                     enabled = !state.busy,
-                    color = RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f),
-                    shape = RuntimeTheme.shapes.chip,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Plus, Modifier.size(13.dp), RuntimeTheme.colorScheme.onSurface)
-                        Text(
-                            stringResource(R.string.fgit_new_tag),
-                            style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = RuntimeTheme.colorScheme.primary,
-                        )
-                    }
+                    RuntimeIcon(RuntimeIconName.Plus, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.fgit_new_tag), maxLines = 1)
                 }
             }
         }

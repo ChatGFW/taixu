@@ -48,6 +48,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconButton as IconButton
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton as OutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 /**
  * 二级子页 3：系统保活与开发者诊断
@@ -102,12 +103,7 @@ fun SystemDevSettingsScreen(
 
     PersonalizationScaffold(stringResource(R.string.personal_diagnostics_title), onBack) {
         item {
-            Text(
-                text = "进程保活与唤醒",
-                style = RuntimeTheme.typography.titleSmall,
-                color = RuntimeTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
-            )
+            RuntimeSectionTitle("进程保活与唤醒")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Shield,
@@ -146,12 +142,7 @@ fun SystemDevSettingsScreen(
         }
 
         item {
-            Text(
-                text = "Android 系统调试与日志",
-                style = RuntimeTheme.typography.titleSmall,
-                color = RuntimeTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
-            )
+            RuntimeSectionTitle("Android 系统调试与日志")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Terminal,
@@ -163,12 +154,7 @@ fun SystemDevSettingsScreen(
         }
 
         item {
-            Text(
-                text = "太墟自定义迭代与实验",
-                style = RuntimeTheme.typography.titleSmall,
-                color = RuntimeTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
-            )
+            RuntimeSectionTitle("太墟自定义迭代与实验")
             SettingsGroup {
                 SettingsRow(
                     icon = RuntimeIconName.Code,
@@ -186,12 +172,7 @@ fun SystemDevSettingsScreen(
         }
 
         item {
-            Text(
-                text = "开发者调试与控制台",
-                style = RuntimeTheme.typography.titleSmall,
-                color = RuntimeTheme.colorScheme.primary,
-                modifier = Modifier.padding(start = 16.dp, bottom = 12.dp),
-            )
+            RuntimeSectionTitle("开发者调试与控制台")
             SettingsGroup {
                 DeveloperAccessSettings(developer, { viewModel?.setDeveloperMode(it) }, onOpenDeveloper, hostControls = viewModel != null)
                 ToggleRow(

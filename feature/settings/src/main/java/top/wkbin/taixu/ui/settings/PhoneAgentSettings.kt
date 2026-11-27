@@ -2,15 +2,10 @@ package top.wkbin.taixu.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,18 +28,17 @@ import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
 import top.wkbin.taixu.core.tools.AgentModelConnectionTester
+import top.wkbin.taixu.ui.components.NoticeBanner
+import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeSettingsScaffold
 import top.wkbin.taixu.ui.components.RuntimeTextButton
-import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
-import top.wkbin.taixu.ui.components.runtimeContentPadding
-import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
-import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
@@ -105,85 +99,75 @@ fun PhoneAgentSettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val testing by viewModel?.testing?.collectAsStateWithLifecycle() ?: previewStateOf(false)
 
-    Scaffold(
-        containerColor = RuntimeTheme.colorScheme.background,
-        topBar = { RuntimeTopBar("手机操作模型", onBack) },
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(padding))
-                .verticalScroll(rememberScrollState())
-                .padding(runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom))),
-            verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
-        ) {
+    RuntimeSettingsScaffold(title = "手机操作模型", onBack = onBack) {
+        item(key = "intro") {
             Text(
                 "可选。填了就用这里的专用接口看画面、点击、滑动和输入；留空时 virtual_screen_task 自动用当前聊天主模型代跑（需支持看图）。两边凭证互不影响。",
                 style = RuntimeTheme.typography.bodyMedium,
                 color = RuntimeTheme.colorScheme.onSurfaceVariant,
             )
-            SettingsGroup {
-                Column(
-                    Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+        }
+        item(key = "fields") {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                RuntimeFilledTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    labelText = resolveLegacyString("接口地址"),
+                    placeholder = { Text("https://open.bigmodel.cn/api/paas/v4") },
+                    supportingText = { Text("智谱开放平台用上面这个地址") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                RuntimeFilledTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    labelText = resolveLegacyString("模型名"),
+                    placeholder = { Text("autoglm-phone") },
+                    supportingText = { Text("智谱的手机操作模型名是 autoglm-phone") },
+                    singleLine = true,
+                )
+                RuntimeFilledTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    labelText = resolveLegacyString("API 密钥"),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    singleLine = true,
+                )
+            }
+        }
+        item(key = "actions") {
+            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                RuntimeOutlinedButton(
+                    onClick = { viewModel?.test(baseUrl, model, apiKey) { message = it } },
+                    enabled = !testing,
                 ) {
-                    RuntimeFilledTextField(
-                        value = baseUrl,
-                        onValueChange = { baseUrl = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        labelText = resolveLegacyString("接口地址"),
-                        placeholder = { Text("https://open.bigmodel.cn/api/paas/v4") },
-                        supportingText = { Text("智谱开放平台用上面这个地址") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    )
-                    RuntimeFilledTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        labelText = resolveLegacyString("模型名"),
-                        placeholder = { Text("autoglm-phone") },
-                        supportingText = { Text("智谱的手机操作模型名是 autoglm-phone") },
-                        singleLine = true,
-                    )
-                    RuntimeFilledTextField(
-                        value = apiKey,
-                        onValueChange = { apiKey = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        labelText = resolveLegacyString("API 密钥"),
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        singleLine = true,
-                    )
-                }
-            }
-            RuntimeOutlinedButton(
-                onClick = { viewModel?.test(baseUrl, model, apiKey) { message = it } },
-                enabled = !testing,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                if (testing) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RuntimeCircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Text("正在测试…")
-                    }
-                } else {
-                    Text("测试连接")
-                }
-            }
-            RuntimeButton(
-                onClick = {
-                    val error = phoneAgentConfigError(baseUrl, model, apiKey)
-                    if (error != null) {
-                        message = error
+                    if (testing) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RuntimeCircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Text("正在测试…")
+                        }
                     } else {
-                        viewModel?.save(PhoneAgentEndpoint(baseUrl.trim(), model.trim(), apiKey.trim()))
-                        message = "已保存。聊天主模型不会用到这里。"
+                        Text("测试连接")
                     }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = 12.dp),
-            ) { Text("保存") }
+                }
+                RuntimeButton(
+                    onClick = {
+                        val error = phoneAgentConfigError(baseUrl, model, apiKey)
+                        if (error != null) {
+                            message = error
+                        } else {
+                            viewModel?.save(PhoneAgentEndpoint(baseUrl.trim(), model.trim(), apiKey.trim()))
+                            message = "已保存。聊天主模型不会用到这里。"
+                        }
+                    },
+                ) { Text("保存") }
+            }
+        }
+        item(key = "clear") {
             RuntimeTextButton(
                 onClick = {
                     baseUrl = ""
@@ -194,8 +178,10 @@ fun PhoneAgentSettingsScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("清除") }
-            message?.let {
-                Text(it, style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+        }
+        message?.let { notice ->
+            item(key = "message") {
+                NoticeBanner(text = notice, isError = phoneAgentConfigError(baseUrl, model, apiKey) == notice)
             }
         }
     }

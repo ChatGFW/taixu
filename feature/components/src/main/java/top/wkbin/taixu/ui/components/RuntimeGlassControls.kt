@@ -48,7 +48,7 @@ val CapsuleShape: Shape = CircleShape
 // 1. RuntimeSegmentedControl（药丸分段选择器）
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** 标签式分段选择器，使用当前工具栏背景或玻璃组件的静态材质。 */
+/** 标签式分段选择器：玻璃场景走 GlassSegmentedTabRow，无背景或禁用时走 Miuix TabRowWithContour 保持轮廓一致。 */
 @Composable
 fun RuntimeSegmentedControl(
     options: List<String>,
@@ -57,31 +57,45 @@ fun RuntimeSegmentedControl(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    if (options.isEmpty()) return
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
     val backdrop = LocalRuntimeChromeBackdrop.current
     if (enabled && backdrop != null) {
         top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow(
             tabs = options,
-            selectedIndex = selectedIndex,
+            selectedIndex = safeIndex,
             onSelect = onSelect,
             backdrop = backdrop,
             modifier = modifier,
         )
-    } else if (enabled) {
-        top.yukonga.miuix.kmp.glass.GlassTabRow(
-            tabs = options,
-            selectedIndex = selectedIndex,
-            onSelect = onSelect,
-            backdrop = null,
-            modifier = modifier,
-        )
     } else {
-        top.yukonga.miuix.kmp.basic.TabRow(
+        top.yukonga.miuix.kmp.basic.TabRowWithContour(
             tabs = options,
-            selectedTabIndex = selectedIndex,
-            onTabSelected = {},
+            selectedTabIndex = safeIndex,
+            onTabSelected = { if (enabled) onSelect(it) },
             modifier = modifier,
         )
     }
+}
+
+/** 可横向滚动的多页签胶囊行（Miuix 0.9.5-rc02 GlassScrollableTabRow），适合 4 个及以上易挤压的页签。 */
+@Composable
+fun RuntimeScrollableTabRow(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
+) {
+    if (options.isEmpty()) return
+    top.yukonga.miuix.kmp.glass.GlassScrollableTabRow(
+        tabs = options,
+        selectedIndex = selectedIndex.coerceIn(0, options.lastIndex),
+        onSelect = onSelect,
+        backdrop = LocalRuntimeChromeBackdrop.current,
+        modifier = modifier,
+        contentPadding = contentPadding,
+    )
 }
 
 // ═══════════════════════════════════════════════════════════════════════════

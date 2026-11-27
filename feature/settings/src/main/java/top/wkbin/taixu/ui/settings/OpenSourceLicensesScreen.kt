@@ -109,12 +109,7 @@ private fun OpenSourceLicenseListScreen(
         onBack = onBack,
     ) {
         item {
-            Text(
-                text = stringResource(R.string.settings_oss_section_app),
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            top.wkbin.taixu.ui.components.RuntimeSectionTitle(stringResource(R.string.settings_oss_section_app))
             SettingsGroup {
                 val app = bundledLicenses.first()
                 SettingsRow(
@@ -127,12 +122,7 @@ private fun OpenSourceLicenseListScreen(
         }
 
         item {
-            Text(
-                text = stringResource(R.string.settings_oss_section_third_party),
-                style = RuntimeTheme.typography.labelLarge,
-                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-            )
+            top.wkbin.taixu.ui.components.RuntimeSectionTitle(stringResource(R.string.settings_oss_section_third_party))
             SettingsGroup {
                 bundledLicenses.drop(1).forEach { entry ->
                     SettingsRow(

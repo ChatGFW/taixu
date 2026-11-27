@@ -208,11 +208,11 @@ private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Mo
     val colors = RuntimeTheme.colorScheme
     val accent = action.highlighted
     val contentColor = if (accent) colors.onTertiaryContainer else colors.onSurface
-    RuntimeCard(
+    RuntimeSheetCard(
         modifier = modifier,
-        containerColor = if (accent) colors.tertiaryContainer else colors.surfaceContainerLow,
+        containerColor = if (accent) colors.tertiaryContainer else null,
         onClick = action.onClick,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 36.dp),

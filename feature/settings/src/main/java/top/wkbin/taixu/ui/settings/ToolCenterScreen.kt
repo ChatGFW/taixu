@@ -66,6 +66,7 @@ import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.*
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
@@ -154,9 +155,7 @@ internal fun LocalToolCenterContent(
             topAppBarScrollBehavior = scrollBehavior,
         ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(innerPadding)),
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding)).runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
             contentPadding = runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {

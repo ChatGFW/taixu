@@ -67,6 +67,7 @@ import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.*
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
@@ -138,12 +139,12 @@ fun McpSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(runtimeScrollViewport(padding)),
+                .then(runtimeScrollViewport(padding))
+                .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
             contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
             item {
-                Spacer(Modifier.height(4.dp))
                 McpClientSettingsSection()
             }
             item {
@@ -220,9 +221,6 @@ fun McpSettingsScreen(
                     state = (viewModel?.agentServerState?.collectAsStateWithLifecycle() ?: previewStateOf(AgentServerState())).value,
                     viewModel = viewModel,
                 )
-            }
-            item {
-                Spacer(Modifier.height(24.dp))
             }
         }
         }

@@ -47,18 +47,18 @@ fun RuntimeSelectionSheet(
     ) {
         // 底 inset / ime 由 ModalBottomSheet 统一处理，这里只留内容边距。
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 16.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(title, style = RuntimeTheme.typography.headlineSmall)
                     if (!subtitle.isNullOrBlank()) Text(subtitle, style = RuntimeTheme.typography.bodyMedium,
                         color = RuntimeTheme.colorScheme.onSurfaceVariant)
                 }
                 RuntimeIconButton(onDismissRequest, enabled = dismissEnabled, contentDescription = stringResource(R.string.components_close)) {
-                    RuntimeIcon(RuntimeIconName.Close)
+                    RuntimeIcon(RuntimeIconName.Close, Modifier.size(20.dp))
                 }
             }
             Column(Modifier.fillMaxWidth().weight(1f, fill = false),

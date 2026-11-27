@@ -3,8 +3,6 @@ package top.wkbin.taixu.ui.settings.search
 import top.wkbin.taixu.ui.miuix.*
 import androidx.compose.runtime.*
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,7 +23,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -38,15 +35,19 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.wkbin.taixu.ui.components.RuntimeCard
+import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.RuntimeExpandableSearchBar
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 /**
  * 太墟 · 全局功能与设置选项搜索页面
  */
@@ -108,7 +109,8 @@ fun SettingsSearchScreen(
             ) {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxSize(),
+                    .fillMaxSize()
+                    .runtimeListScrollEffects(),
                 contentPadding = runtimeScrollContentPadding(
                     PaddingValues(bottom = padding.calculateBottomPadding()),
                     runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
@@ -118,56 +120,29 @@ fun SettingsSearchScreen(
                 if (searchQuery.isBlank()) {
                     // 空输入状态：展示热门搜索推荐标签
                     item {
-                        Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                            Text(
-                                text = "热门快捷检索",
-                                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 8.dp, start = 2.dp),
-                            )
+                        Column(modifier = Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            RuntimeSectionTitle("热门快捷检索")
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 SettingsSearchRegistry.popularTags.forEach { tag ->
-                                    Surface(
-                                        color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.6f),
-                                        shape = RuntimeTheme.shapes.chip,
-                                        modifier = Modifier.clickable {
-                                            searchQuery = tag
+                                    RuntimeFilterChip(
+                                        selected = false,
+                                        onClick = { searchQuery = tag },
+                                        leadingIcon = {
+                                            RuntimeIcon(name = RuntimeIconName.Search, modifier = Modifier.size(14.dp))
                                         },
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        ) {
-                                            RuntimeIcon(
-                                                name = RuntimeIconName.Search,
-                                                modifier = Modifier.size(12.dp),
-                                                tint = RuntimeTheme.colorScheme.onSurface,
-                                            )
-                                            Text(
-                                                text = tag,
-                                                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                                color = RuntimeTheme.colorScheme.onSurface,
-                                            )
-                                        }
-                                    }
+                                        label = { Text(tag) },
+                                    )
                                 }
                             }
                         }
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "全局所有功能选项 (${SettingsSearchRegistry.allItems.size})",
-                            style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 2.dp, start = 2.dp),
-                        )
+                        RuntimeSectionTitle("全局所有功能选项 (${SettingsSearchRegistry.allItems.size})")
                     }
 
                     // 展示全部功能条目
@@ -197,8 +172,7 @@ fun SettingsSearchScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(56.dp)
-                                        .clip(RuntimeTheme.shapes.medium)
-                                        .background(RuntimeTheme.colorScheme.surfaceContainerHighest),
+                                        .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHighest, 16.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     RuntimeIcon(
@@ -260,7 +234,7 @@ private fun SearchResultCard(
     highlightQuery: String = "",
     modifier: Modifier = Modifier,
 ) {
-    val categoryColor = item.category.themeColor
+    val categoryColor = item.category.tintColor()
     val iconBg = categoryColor.copy(alpha = 0.12f)
     val primaryColor = RuntimeTheme.colorScheme.primary
     val titleTextColor = RuntimeTheme.colorScheme.onSurface
@@ -311,8 +285,7 @@ private fun SearchResultCard(
             Box(
                 modifier = Modifier
                     .size(36.dp)
-                    .clip(RuntimeTheme.shapes.small)
-                    .background(iconBg),
+                    .squircleBackground(iconBg, 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 RuntimeIcon(item.icon, Modifier.size(18.dp), tint = categoryColor)

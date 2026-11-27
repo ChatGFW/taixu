@@ -43,6 +43,7 @@ import top.wkbin.taixu.runtime.ApkImportSource
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.runtime.WorkspaceProject
 import top.wkbin.taixu.template.InstalledProjectTemplate
+import top.wkbin.taixu.ui.components.IconTile
 import top.wkbin.taixu.ui.components.MainDestination
 import top.wkbin.taixu.ui.components.NoticeBanner
 import top.wkbin.taixu.ui.components.RuntimeCard
@@ -56,6 +57,7 @@ import top.wkbin.taixu.ui.components.SectionHeader
 import top.wkbin.taixu.ui.components.SpotlightGuideOverlay
 import top.wkbin.taixu.ui.components.rememberSpotlightAnchor
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 /**
@@ -184,7 +186,8 @@ internal fun LocalWorkspaceScreen(
             androidx.compose.foundation.lazy.grid.LazyVerticalGrid(columns = androidx.compose.foundation.lazy.grid.GridCells.Adaptive(340.dp),
                 modifier = Modifier
                     .fillMaxSize()
-                    .then(runtimeScrollViewport(padding)),
+                    .then(runtimeScrollViewport(padding))
+                    .runtimeListScrollEffects(),
                 contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
                 verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap), horizontalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
             ) {
@@ -219,19 +222,7 @@ internal fun LocalWorkspaceScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(RuntimeTheme.colorScheme.primaryContainer),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                RuntimeIcon(
-                                    RuntimeIconName.Folder,
-                                    Modifier.size(20.dp),
-                                    tint = RuntimeTheme.colorScheme.onPrimaryContainer,
-                                )
-                            }
+                            IconTile(icon = RuntimeIconName.Folder, color = RuntimeTheme.colorScheme.primary, size = 40.dp)
 
                             Column(
                                 modifier = Modifier.weight(1f),
