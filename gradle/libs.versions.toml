@@ -42,8 +42,9 @@ baselineprofile = "1.5.0"
 profileinstaller = "1.4.1"
 exifinterface = "1.4.2"
 uiautomator = "2.4.1"
-# JGit（MGit 同源技术栈）：宿主侧直接管理工作区 Git 仓库，无需沙箱 git
-jgit = "6.10.1.202505221210-r"
+# JGit（MGit 同源技术栈）：宿主侧直接管理工作区 Git 仓库与 Bot 记忆库，无需沙箱 git。
+# 固定在 Java 8 LTS 的 5.13.x 分支（minSdk 29）：6.x 起依赖 Java 11 API（如 InputStream.readNBytes，Android 13 / API 33 才内置），在 Android 10-12 上会抛 NoSuchMethodError。
+jgit = "5.13.5.202508271544-r"
 soraEditor = "0.24.7"
 # A2UI（Agent-to-UI）：智能体以 JSON Lines 描述界面、客户端渲染原生 Compose 组件的官方协议实现
 a2ui = "1.0.0-alpha02"
