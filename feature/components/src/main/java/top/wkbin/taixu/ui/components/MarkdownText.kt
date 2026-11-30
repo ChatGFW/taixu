@@ -45,7 +45,9 @@ fun StreamingMarkdownText(
     modifier: Modifier = Modifier,
     contentCacheKey: String? = null,
 ) {
-    val parser = remember(contentCacheKey) { IncrementalMarkdown { parseMarkdownBlocks(it, cache = false) } }
+    val parser = remember(contentCacheKey) {
+        IncrementalMarkdown { tail -> parseMarkdownBlocks(repairStreamingMarkdownTail(tail), cache = false) }
+    }
     val blocks = remember(parser, text) { parser.update(text) }
     CompositionLocalProvider(LocalMarkdownCacheEnabled provides false) {
         MarkdownBlocks(blocks, modifier, contentCacheKey)

@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.ParcelFileDescriptor
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -70,6 +72,20 @@ class ShizukuHostServiceClient(
     fun cancel(operationId: String): Boolean = runCatching {
         service?.takeIf { it.asBinder().isBinderAlive }?.cancel(operationId) == true
     }.getOrDefault(false)
+
+    suspend fun installApk(apkFile: File, sizeBytes: Long, userId: Int): ShellExecResult = withContext(Dispatchers.IO) {
+        val svc = requireService()
+        val encoded = ParcelFileDescriptor.open(apkFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            svc.installApk(pfd, sizeBytes, userId)
+        }
+        val result = JSONObject(encoded)
+        ShellExecResult(
+            success = result.optBoolean("success", false),
+            exitCode = result.optInt("exitCode", -1),
+            stdout = result.optString("stdout", ""),
+            stderr = result.optString("stderr", ""),
+        )
+    }
 
     private suspend fun requireService(): IShizukuHostService = connectionMutex.withLock {
         service?.takeIf { it.asBinder().isBinderAlive }?.let { return@withLock it }

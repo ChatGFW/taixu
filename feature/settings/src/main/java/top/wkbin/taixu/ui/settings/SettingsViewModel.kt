@@ -96,6 +96,7 @@ import top.wkbin.taixu.harness.mcp.McpManager
 import top.wkbin.taixu.harness.mcp.oauth.McpOAuthCoordinator
 import top.wkbin.taixu.runtime.LinuxRuntime
 import top.wkbin.taixu.runtime.RuntimeInstallRequest
+import top.wkbin.taixu.runtime.update.PrivilegedSelfUpdater
 import top.wkbin.taixu.runtime.webchat.WebChatBridgeServer
 import top.wkbin.taixu.runtime.webchat.WebChatServerStatus
 class SettingsViewModel(
@@ -135,6 +136,7 @@ class SettingsViewModel(
     private val translationManager: TranslationManager,
     private val skillInstallationManager: SkillInstallationManager? = null,
     private val clawHubClient: ClawHubClient? = null,
+    private val privilegedSelfUpdater: PrivilegedSelfUpdater? = null,
 ) : ViewModel() {
     val installedDistros = linuxRuntime.installedDistros
     val activeDistroId = linuxRuntime.activeDistroId
@@ -309,31 +311,23 @@ class SettingsViewModel(
 
     fun downloadAndInstall(apkUrl: String) {
         viewModelScope.launch {
-            _isDownloading.value = true
-            _downloadProgress.value = 0f
-            val res = appUpdateManager.downloadApk(apkUrl) { downloaded, total ->
-                if (total != null && total > 0) {
-                    _downloadProgress.value = downloaded.toFloat() / total.toFloat()
-                } else {
-                    _downloadProgress.value = null
-                }
+            _isDownloading.value = true; _downloadProgress.value = 0f
+            val res = appUpdateManager.downloadApk(apkUrl) { dl, total ->
+                _downloadProgress.value = if (total != null && total > 0) dl.toFloat() / total else null
             }
             _isDownloading.value = false
-            res.onSuccess { apkFile ->
-                _downloadProgress.value = 1f
-                appUpdateManager.installApk(apkFile)
-            }.onFailure { err ->
-                _downloadProgress.value = null
-                _updateCheckState.value = UpdateCheckState.Error("下载更新包失败：${err.message}")
+            val apkFile = res.getOrElse { err ->
+                _downloadProgress.value = null; _updateCheckState.value = UpdateCheckState.Error("下载更新包失败：${err.message}"); return@launch
             }
+            _downloadProgress.value = 1f
+            val updater = privilegedSelfUpdater ?: run { appUpdateManager.installApk(apkFile); return@launch }
+            updater.installVerified(apkFile) { appUpdateManager.installApk(it) }.onSuccess { outcome ->
+                if (!outcome.installedImmediately && !outcome.fallbackToSystemInstaller) _updateCheckState.value = UpdateCheckState.Error(outcome.message)
+            }.onFailure { err -> _updateCheckState.value = UpdateCheckState.Error(err.message ?: "安装包校验或安装失败") }
         }
     }
 
-    fun clearUpdateState() {
-        _updateCheckState.value = UpdateCheckState.Idle
-        _downloadProgress.value = null
-        _isDownloading.value = false
-    }
+    fun clearUpdateState() { _updateCheckState.value = UpdateCheckState.Idle; _downloadProgress.value = null; _isDownloading.value = false }
 
     private val _currentReleaseNotes = MutableStateFlow<String?>(null)
     val currentReleaseNotes: StateFlow<String?> = _currentReleaseNotes.asStateFlow()

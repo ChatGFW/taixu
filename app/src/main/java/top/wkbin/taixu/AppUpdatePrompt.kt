@@ -27,6 +27,7 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.core.model.AppUpdateInfo
 import top.wkbin.taixu.core.network.AppUpdateManager
+import top.wkbin.taixu.runtime.update.PrivilegedSelfUpdater
 import top.wkbin.taixu.ui.components.MarkdownText
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeButton as Button
@@ -44,12 +45,13 @@ internal fun AppUpdatePrompt(
     updateInfo: AppUpdateInfo?,
     onDismiss: () -> Unit,
     appUpdateManager: AppUpdateManager,
+    privilegedSelfUpdater: PrivilegedSelfUpdater? = null,
     startActivity: (Intent) -> Unit,
 ) {
     val info = updateInfo ?: return
     var downloadProgress by remember { mutableStateOf<Float?>(null) }
     var isDownloading by remember { mutableStateOf(false) }
-    var downloadFailed by remember { mutableStateOf(false) }
+    var installError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     RuntimeAlertDialog(
@@ -109,9 +111,9 @@ internal fun AppUpdatePrompt(
                         }
                     }
                 }
-                if (downloadFailed) {
+                installError?.let { errText ->
                     Text(
-                        text = stringResource(R.string.taixu_update_download_failed),
+                        text = errText,
                         style = RuntimeTheme.typography.labelMedium,
                         color = RuntimeTheme.colorScheme.error,
                     )
@@ -125,7 +127,7 @@ internal fun AppUpdatePrompt(
                     onClick = {
                         isDownloading = true
                         downloadProgress = 0f
-                        downloadFailed = false
+                        installError = null
                         scope.launch {
                             val res = appUpdateManager.downloadApk(apkUrl) { dl, tot ->
                                 if (tot != null && tot > 0) downloadProgress = dl.toFloat() / tot.toFloat()
@@ -133,10 +135,24 @@ internal fun AppUpdatePrompt(
                             isDownloading = false
                             res.onSuccess { apkFile ->
                                 downloadProgress = 1f
-                                appUpdateManager.installApk(apkFile)
-                                onDismiss()
+                                val updater = privilegedSelfUpdater
+                                if (updater == null) {
+                                    appUpdateManager.installApk(apkFile)
+                                    onDismiss()
+                                } else {
+                                    updater.installVerified(apkFile) { appUpdateManager.installApk(it) }
+                                        .onSuccess { outcome ->
+                                            if (outcome.installedImmediately || outcome.fallbackToSystemInstaller) {
+                                                onDismiss()
+                                            } else {
+                                                installError = outcome.message
+                                            }
+                                        }.onFailure { err ->
+                                            installError = err.message ?: "安装包校验或安装失败"
+                                        }
+                                }
                             }.onFailure {
-                                downloadFailed = true
+                                installError = "下载失败，请检查网络或前往 GitHub 手动下载"
                             }
                         }
                     },

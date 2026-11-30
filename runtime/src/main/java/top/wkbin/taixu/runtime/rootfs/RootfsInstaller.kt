@@ -30,6 +30,7 @@ class RootfsInstaller(
     private var pendingUpdateBackup: File? = null
     private var pendingUpdateVersion: String? = null
     private var pendingUpdateDigest: String? = null
+    private val upgradeTx = RootfsUpgradeTransaction(pathManager, logger)
 
     suspend fun checkForUpdate(
         distribution: DistributionSpec,
@@ -55,7 +56,8 @@ class RootfsInstaller(
         val distroId = distribution.id.lowercase()
         val distroTargetDir = pathManager.rootfsDir(distroId)
         val staging = prepareStaging(distroId)
-        recoverInterruptedUpdate(distroId)
+        upgradeTx.recoverIfInterrupted(distroId)
+        upgradeTx.beginPreparing(distroId)
         try {
             val image = pullInto(distribution, route, staging, onProgress)
             rootfsValidator.validate(staging)
@@ -84,6 +86,8 @@ class RootfsInstaller(
         require(safeId.matches(Regex("[a-z0-9][a-z0-9_-]{0,31}"))) { "Linux 发行版 ID 无效" }
         require(archive.isFile) { "导入文件不存在" }
         val staging = prepareStaging(safeId)
+        upgradeTx.recoverIfInterrupted(safeId)
+        upgradeTx.beginPreparing(safeId)
         try {
             val magic = ByteArray(4)
             BufferedInputStream(archive.inputStream()).use { probe ->
@@ -131,16 +135,21 @@ class RootfsInstaller(
         val distroId = distribution.id.lowercase()
         val distroTargetDir = pathManager.rootfsDir(distroId)
         if (!pathManager.isDistroInstalled(distroId)) return@withContext installOci(distribution, route, onProgress)
+        upgradeTx.recoverIfInterrupted(distroId)
+        upgradeTx.beginPreparing(distroId)
         try {
             val staging = prepareStaging(distroId)
             val image = pullInto(distribution, route, staging, onProgress)
             rootfsValidator.validate(staging)
             preserveUserDirectories(distroTargetDir, staging)
-            replaceRootfs(distroId, staging, retainBackup = true)
             pendingUpdateVersion = image.version
             pendingUpdateDigest = image.digest
-            pathManager.rootfsUpdatePendingMarker(distroId).writeText(
-                "rootfs-version=${image.version}\nrootfs-digest=${image.digest}\n",
+            pendingUpdateBackup = upgradeTx.swapRootfs(
+                distroId = distroId,
+                staging = staging,
+                retainBackup = true,
+                version = image.version,
+                digest = image.digest,
             )
             AppResult.Success(distroTargetDir)
         } catch (cancellation: CancellationException) {
@@ -173,42 +182,22 @@ class RootfsInstaller(
     }
 
     suspend fun rollbackPendingUpdate(distroId: String = "ubuntu"): Boolean = withContext(NonCancellable + Dispatchers.IO) {
-        val backup = pendingUpdateBackup ?: pathManager.rootfsPreviousDir(distroId).takeIf { it.exists() }
-            ?: return@withContext false
-        val rootfs = pathManager.rootfsDir(distroId)
-        if (rootfs.exists()) {
-            val broken = File(rootfs.parentFile, "rootfs.broken")
-            SafeFileTree.delete(broken)
-            if (!rootfs.renameTo(broken)) {
-                throw IllegalStateException("无法移开当前 RootFS（旧版本仍保留在 ${backup.path}）")
-            }
-            if (!backup.renameTo(rootfs)) {
-                runCatching { broken.renameTo(rootfs) }
-                throw IllegalStateException("无法恢复旧 RootFS（旧版本仍保留在 ${backup.path}）")
-            }
-            SafeFileTree.delete(broken)
-        } else {
-            check(backup.renameTo(rootfs)) { "无法恢复旧 RootFS（旧版本仍保留在 ${backup.path}）" }
+        val rolledBack = upgradeTx.rollback(distroId)
+        if (rolledBack) {
+            pendingUpdateBackup = null
+            pendingUpdateVersion = null
+            pendingUpdateDigest = null
         }
-        pendingUpdateBackup = null
-        pendingUpdateVersion = null
-        pendingUpdateDigest = null
-        pathManager.invalidateDistroSizeCache(distroId)
-        pathManager.rootfsUpdatePendingMarker(distroId).delete()
-        true
+        rolledBack
     }
 
     suspend fun finalizePendingUpdate(distroId: String = "ubuntu") = withContext(NonCancellable + Dispatchers.IO) {
-        pendingUpdateVersion?.let {
-            markInstalled(distroId, OciRegistryClient.ImageInfo(it, pendingUpdateDigest.orEmpty()))
-        }
-        pendingUpdateBackup?.takeIf { it.exists() }?.let(SafeFileTree::delete)
+        val version = pendingUpdateVersion ?: pathManager.rootfsVersion(distroId).orEmpty()
+        val digest = pendingUpdateDigest ?: pathManager.rootfsDigest(distroId).orEmpty()
+        upgradeTx.commit(distroId, version, digest)
         pendingUpdateBackup = null
         pendingUpdateVersion = null
         pendingUpdateDigest = null
-        // 更新完成后 distro 体积已变化，作废旧快照，下次展示时重建缓存
-        pathManager.invalidateDistroSizeCache(distroId)
-        pathManager.rootfsUpdatePendingMarker(distroId).delete()
     }
 
     private fun prepareStaging(distroId: String): File {
@@ -227,7 +216,8 @@ class RootfsInstaller(
         val distroId = distribution.id.lowercase().trim()
         val distroTargetDir = pathManager.rootfsDir(distroId)
         val staging = prepareStaging(distroId)
-        recoverInterruptedUpdate(distroId)
+        upgradeTx.recoverIfInterrupted(distroId)
+        upgradeTx.beginPreparing(distroId)
         try {
             val image = restoreFromCacheOrPull(distribution, route, staging, onProgress)
             rootfsValidator.validate(staging)
@@ -353,18 +343,7 @@ class RootfsInstaller(
     }
 
     private fun replaceRootfs(distroId: String, staging: File, retainBackup: Boolean) {
-        val rootfs = pathManager.rootfsDir(distroId)
-        val backup = pathManager.rootfsPreviousDir(distroId)
-        SafeFileTree.delete(backup)
-        if (rootfs.exists() && !rootfs.renameTo(backup)) error("无法暂存旧 RootFS")
-        if (!staging.renameTo(rootfs)) {
-            if (!backup.renameTo(rootfs)) {
-                logger.e("RootFS: 启用新版本失败，且恢复旧版本也失败（旧版本保留在 ${backup.path}）")
-                error("无法启用新 RootFS，且恢复失败（旧版本保留在 ${backup.path}）")
-            }
-            error("无法启用新 RootFS")
-        }
-        if (retainBackup) pendingUpdateBackup = backup else SafeFileTree.delete(backup)
+        pendingUpdateBackup = upgradeTx.swapRootfs(distroId, staging, retainBackup)
     }
 
     private fun preserveUserDirectories(oldRootfs: File, newRootfs: File) {
@@ -379,35 +358,7 @@ class RootfsInstaller(
     }
 
     private fun markInstalled(distroId: String, image: OciRegistryClient.ImageInfo) {
-        pathManager.metadataDir(distroId).mkdirs()
-        pathManager.rootfsInstalledMarker(distroId).writeText(
-            "rootfs-version=${image.version}\nrootfs-digest=${image.digest}\n",
-        )
-        // 新 marker 写入后立刻失效安装列表缓存：
-        // 初始化流程在同一事务内就会跑健康检查（依赖 no-arg rootfsDir 解析新发行版）。
-        pathManager.invalidateInstalledDistrosCache()
-    }
-
-    private fun recoverInterruptedUpdate(distroId: String) {
-        val backup = pathManager.rootfsPreviousDir(distroId)
-        if (!backup.exists()) {
-            pathManager.rootfsUpdatePendingMarker(distroId).delete()
-            return
-        }
-        val rootfs = pathManager.rootfsDir(distroId)
-        if (rootfs.exists()) {
-            val broken = File(rootfs.parentFile, "rootfs.broken")
-            SafeFileTree.delete(broken)
-            if (!rootfs.renameTo(broken)) {
-                throw IllegalStateException(
-                    "启动恢复中断的更新失败：无法移开当前 RootFS（旧版本保留在 ${backup.path}）",
-                )
-            }
-            runCatching { SafeFileTree.delete(broken) }
-        }
-        check(backup.renameTo(rootfs)) { "无法恢复上一次未提交的 RootFS 更新（旧版本保留在 ${backup.path}）" }
-        pathManager.rootfsUpdatePendingMarker(distroId).delete()
-        logger.w("Recovered previous RootFS after an interrupted update for $distroId")
+        upgradeTx.commit(distroId, image.version, image.digest)
     }
 
     private fun openLayerStream(layer: File, mediaType: String): java.io.InputStream = when {

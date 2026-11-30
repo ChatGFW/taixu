@@ -113,6 +113,7 @@ val featureSettingsModule = module {
             translationManager = get(),
             skillInstallationManager = getOrNull(),
             clawHubClient = getOrNull(),
+            privilegedSelfUpdater = getOrNull(),
         )
     }
 

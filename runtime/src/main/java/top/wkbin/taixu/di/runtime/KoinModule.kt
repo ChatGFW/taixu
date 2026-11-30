@@ -67,6 +67,8 @@ import top.wkbin.taixu.runtime.terminal.TerminalSessionClientRouter
 import top.wkbin.taixu.runtime.terminal.TerminalSessionManager
 import top.wkbin.taixu.runtime.terminal.TermuxRemoteTerminalProcessFactory
 import top.wkbin.taixu.runtime.terminal.TermuxTerminalProcessFactory
+import top.wkbin.taixu.runtime.update.PrivilegedSelfUpdater
+import top.wkbin.taixu.runtime.update.SelfUpdateApkInspector
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualScreenToolkit
 import top.wkbin.taixu.runtime.webchat.ExternalAgentRuntimeServer
@@ -243,6 +245,9 @@ val runtimeModule = module {
             pathManager = get(),
         )
     }
+
+    single { SelfUpdateApkInspector(context = get()) }
+    single { PrivilegedSelfUpdater(get(), get(), get(), get(), get()) }
 
     single<WorkshopSigningManager> {
         WorkshopSigningManager(

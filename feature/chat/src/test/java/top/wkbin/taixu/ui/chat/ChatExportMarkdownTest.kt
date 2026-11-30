@@ -1,8 +1,9 @@
 package top.wkbin.taixu.ui.chat
 
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import top.wkbin.taixu.core.common.logging.SensitiveDataRedactor
 import top.wkbin.taixu.core.model.ChunkedText
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessTool
@@ -42,5 +43,18 @@ class ChatExportMarkdownTest {
         val md = ChatExportMarkdown.build(conversation(), 9_000L)
         assertTrue(md.contains("- 消息数：4"))
         assertTrue(md.contains("- 导出时间："))
+    }
+
+    @Test
+    fun `redacts secrets across messages and tool summaries when redactor provided`() {
+        val leaky = listOf(
+            UserMessage(id = "u1", createdAt = 1_000L, text = "token=my-secret-value-123"),
+            ToolResult(id = "r1", createdAt = 2_000L, toolCallId = "t1", success = true, output = "Bearer abcdefghijklmn"),
+        )
+        val redactor = SensitiveDataRedactor { it.replace("my-secret-value-123", "[REDACTED]").replace("abcdefghijklmn", "[REDACTED]") }
+        val md = ChatExportMarkdown.build(leaky, 9_000L, redactor)
+        assertFalse(md.contains("my-secret-value-123"))
+        assertFalse(md.contains("abcdefghijklmn"))
+        assertTrue(md.contains("[REDACTED]"))
     }
 }

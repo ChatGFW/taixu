@@ -44,6 +44,7 @@ import top.wkbin.taixu.core.datastore.AppearancePreferences
 import top.wkbin.taixu.core.model.AppUpdateInfo
 import top.wkbin.taixu.core.network.AppUpdateManager
 import top.wkbin.taixu.runtime.service.RuntimeServiceController
+import top.wkbin.taixu.runtime.update.PrivilegedSelfUpdater
 import top.wkbin.taixu.ui.components.ProvideClassicToolStatusDots
 import top.wkbin.taixu.ui.components.ProvideRuntimeWidthClass
 import top.wkbin.taixu.ui.navigation.TaiXuNavHost
@@ -70,6 +71,7 @@ import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 class MainActivity : AppCompatActivity() {
     val settingsDataStore: AppearancePreferences by inject()
     val appUpdateManager: AppUpdateManager by inject()
+    val privilegedSelfUpdater: PrivilegedSelfUpdater by inject()
     val runtimeServiceController: RuntimeServiceController by inject()
     val globalNavigationBus: GlobalNavigationBus by inject()
     val adbNotificationManager: AdbNotificationManager by inject()
@@ -132,6 +134,7 @@ class MainActivity : AppCompatActivity() {
 
                         LaunchedEffect(onboarding.completed) {
                             if (onboarding.completed) {
+                                launch { privilegedSelfUpdater.reconcile() }
                                 val autoCheck = settingsDataStore.autoCheckUpdates.first()
                                 if (autoCheck) {
                                     appUpdateManager.checkUpdate(currentVersionName).onSuccess { info ->
@@ -145,6 +148,7 @@ class MainActivity : AppCompatActivity() {
                             updateInfo = updateInfo,
                             onDismiss = { updateInfo = null },
                             appUpdateManager = appUpdateManager,
+                            privilegedSelfUpdater = privilegedSelfUpdater,
                             startActivity = { startActivity(it) },
                         )
 
