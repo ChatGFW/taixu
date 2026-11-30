@@ -75,14 +75,22 @@ class RuntimeHealthChecker(
         label: String,
     ): String {
         val output = (stderr.ifBlank { stdout }).trim().replace(Regex("\\s+"), " ")
-        if (output.contains("execve(") && output.contains("No such file or directory")) {
-            return "$label exit=$exitCode: PRoot tracee loader 或 Guest ELF 解释器未能启动"
+        val classified = RuntimeCrashClassifier.classify(
+            exitCode = exitCode,
+            outputTail = stderr.ifBlank { stdout },
+            ready = false,
+        )
+        return when (classified.kind) {
+            SandboxFailureKind.NO_SPACE -> "$label exit=$exitCode: 磁盘空间不足（ENOSPC）"
+            SandboxFailureKind.SECCOMP_SIGSYS -> "$label exit=$exitCode: 被系统 seccomp 拦截（SIGSYS）"
+            SandboxFailureKind.LAUNCH_FAILED -> "$label exit=$exitCode: PRoot tracee loader 或 Guest ELF 解释器未能启动"
+            else -> if (output.contains("the loader was not found", ignoreCase = true)) {
+                "$label exit=$exitCode: PRoot 外置 loader 缺失或不可执行"
+            } else {
+                val detail = output.take(240).ifBlank { "no diagnostic output" }
+                "$label exit=$exitCode: $detail"
+            }
         }
-        if (output.contains("the loader was not found", ignoreCase = true)) {
-            return "$label exit=$exitCode: PRoot 外置 loader 缺失或不可执行"
-        }
-        val detail = output.take(240).ifBlank { "no diagnostic output" }
-        return "$label exit=$exitCode: $detail"
     }
 
     private suspend fun runCommand(command: ShellCommand) = shellExecutor.execute(

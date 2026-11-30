@@ -68,6 +68,7 @@ class HostGuiController(
     private val privilegeManager: PrivilegeManager,
     private val toolkit: HostGuiToolkit,
     private val hud: WorkflowGuiHudBridge,
+    val safetyGate: GuiSafetyGate = GuiSafetyGate(context.packageName),
 ) {
     /**
      * 感知屏幕状态：获取当前前台应用、Activity 及 UI 控件树
@@ -102,7 +103,7 @@ class HostGuiController(
                     packageName = foreground.first,
                     activityName = foreground.second,
                     nodes = nodes,
-                )
+                ).also(safetyGate::recordObservation)
             }
         } finally {
             hud.endScreenOp()
@@ -136,6 +137,10 @@ class HostGuiController(
     }
 
     suspend fun execute(action: GuiPrimitive): Result<String> {
+        val verdict = safetyGate.evaluateAction(action)
+        if (!verdict.allowed) {
+            return Result.failure(GuiSafetyBlockedException(verdict))
+        }
         hud.beginScreenOp(actionHudLabel(action))
         return try {
             runCatching {
@@ -154,7 +159,11 @@ class HostGuiController(
         is GuiPrimitive.Swipe -> "滑动中…"
         is GuiPrimitive.Scroll -> "滚动中…"
         is GuiPrimitive.Key -> "按键 ${action.key.name.lowercase()}…"
-        is GuiPrimitive.PasteText -> "粘贴/输入中…"
+        is GuiPrimitive.PasteText -> if (safetyGate.isCurrentSecretTarget()) {
+            "输入 ${GuiSafetyRules.SECRET_MASK}…"
+        } else {
+            "粘贴/输入中…"
+        }
     }
 
     /** 点击屏幕坐标 (x, y) — 自动降级：无障碍手势 → cmd input → bin input */
@@ -192,6 +201,8 @@ class HostGuiController(
      */
     suspend fun launchApp(packageName: String): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
+            val verdict = safetyGate.evaluateTargetPackage(packageName)
+            if (verdict.blocked) throw GuiSafetyBlockedException(verdict)
             val pm = context.packageManager
             val launchIntent = pm.getLaunchIntentForPackage(packageName)
             if (launchIntent != null) {

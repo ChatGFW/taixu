@@ -84,6 +84,7 @@ class WorkflowGuiPilot(
         var steps = 0
         val sessionKey = UUID.randomUUID().toString()
 
+        try {
         for (step in 1..maxSteps.coerceIn(1, 40)) {
             coroutineContext.ensureActive()
             if (hud.isStopRequested()) {
@@ -304,6 +305,9 @@ class WorkflowGuiPilot(
             }
             // 不再固定等待：无障碍服务可用时按窗口变化事件判断界面是否已稳定，无服务则回退 900ms
             gui.awaitUiSettled()
+        }
+        } finally {
+            gui.safetyGate.resetTurn()
         }
 
         // 步数耗尽且模型未宣布 done：目标未达成，必须判 FAILED（exitCode 非零），

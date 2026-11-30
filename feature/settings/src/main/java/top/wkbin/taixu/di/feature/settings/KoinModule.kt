@@ -17,6 +17,7 @@ import top.wkbin.taixu.ui.settings.PackagedWebPluginSources
 import top.wkbin.taixu.ui.settings.PhoneAgentSettingsViewModel
 import top.wkbin.taixu.ui.settings.RemotePluginsViewModel
 import top.wkbin.taixu.ui.settings.RemoteServerViewModel
+import top.wkbin.taixu.ui.settings.SafeModeViewModel
 import top.wkbin.taixu.ui.settings.SettingsViewModel
 import top.wkbin.taixu.ui.settings.SponsorListRepository
 import top.wkbin.taixu.ui.settings.SponsorListViewModel
@@ -43,7 +44,15 @@ val featureSettingsModule = module {
     viewModel { RemoteServerViewModel(get(), get()) }
     viewModel { LocalBackupViewModel(context = get(), service = get()) }
     viewModel<AppManagementViewModel> { AppManagementViewModel(repository = get(), appManager = get()) }
-    viewModel { PhoneAgentSettingsViewModel(preferences = get(), connectionTester = get()) }
+    viewModel {
+        PhoneAgentSettingsViewModel(
+            preferences = get(),
+            connectionTester = get(),
+            skillStore = getOrNull(),
+            guiController = getOrNull(),
+        )
+    }
+    viewModel { SafeModeViewModel(tracker = get()) }
     viewModel { FirstResponseTimeoutViewModel(preferences = get()) }
 
     viewModel<FtpSettingsViewModel> {

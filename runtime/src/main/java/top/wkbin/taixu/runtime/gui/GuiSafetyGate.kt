@@ -1,0 +1,161 @@
+package top.wkbin.taixu.runtime.gui
+
+import kotlin.math.max
+
+/**
+ * 宿主机 GUI 操作的运行期安全门禁。
+ *
+ * 与 [HostGuiController] 协同工作：
+ * - [recordObservation] 记录最近一次真实屏幕观测（前台包名、顶部标题、输入框分布）；
+ * - [evaluate] 在手势/文本输入/应用跳转前执行硬规则拦截或敏感确认校验；
+ * - [maskTextIfSecret] 对秘密输入内容进行强制掩码，防止密码或验证码泄漏到日志与悬浮 HUD。
+ */
+class GuiSafetyGate(
+    private val ownPackageName: String,
+    initialMode: GuiSafetyMode = GuiSafetyMode.TASK,
+    initialUnlocks: GuiSafetyUnlocks = GuiSafetyUnlocks(),
+) {
+    data class ScreenSnapshot(
+        val packageName: String,
+        val titles: List<String>,
+        val hasSecretEditable: Boolean,
+        val nodes: List<GuiNode>,
+    )
+
+    @Volatile
+    var mode: GuiSafetyMode = initialMode
+        private set
+
+    @Volatile
+    var unlocks: GuiSafetyUnlocks = initialUnlocks
+        private set
+
+    @Volatile
+    private var turnApproved: Boolean = false
+
+    @Volatile
+    private var lastScreen: ScreenSnapshot? = null
+
+    fun configure(
+        newMode: GuiSafetyMode? = null,
+        newUnlocks: GuiSafetyUnlocks? = null,
+        taskBusy: Boolean = false,
+    ): Boolean {
+        if (newUnlocks != null && newUnlocks.lifts(unlocks) && taskBusy) {
+            return false
+        }
+        newMode?.let { mode = it }
+        newUnlocks?.let { unlocks = it }
+        return true
+    }
+
+    fun grantTurnApproval() {
+        turnApproved = true
+    }
+
+    fun resetTurn() {
+        turnApproved = false
+        lastScreen = null
+    }
+
+    fun recordObservation(observation: ScreenObservation) {
+        val screenHeight = max(
+            observation.nodes.maxOfOrNull { it.bounds.bottom } ?: 0,
+            1920,
+        )
+        val titles = GuiSafetyRules.extractTopTitles(observation.nodes, screenHeight)
+        val hasSecret = observation.nodes.any { node ->
+            node.editable && GuiSafetyRules.isSecretField(
+                label = node.text.ifBlank { node.contentDesc },
+                resourceId = node.resourceId,
+                className = node.className,
+            )
+        }
+        lastScreen = ScreenSnapshot(
+            packageName = observation.packageName,
+            titles = titles,
+            hasSecretEditable = hasSecret,
+            nodes = observation.nodes,
+        )
+    }
+
+    fun evaluateAction(action: GuiPrimitive): GuiSafetyVerdict {
+        val screen = lastScreen
+        val pkg = screen?.packageName
+        if (pkg != null) {
+            if (pkg == ownPackageName && !unlocks.allowOwnApp) {
+                return GuiSafetyVerdict(
+                    kind = GuiSafetyVerdictKind.BLOCK_OWN_APP,
+                    reason = "安全拦截：禁止操作太墟自身界面（$pkg）",
+                )
+            }
+            if (GuiSafetyRules.isProtectedPage(pkg, screen.titles) && !unlocks.allowSystemPages) {
+                return GuiSafetyVerdict(
+                    kind = GuiSafetyVerdictKind.BLOCK_PROTECTED_PAGE,
+                    reason = "安全拦截：当前处于系统受保护页面（$pkg），请由用户亲自操作",
+                )
+            }
+        }
+        if (action is GuiPrimitive.PasteText && isCurrentSecretTarget(screen)) {
+            if (!unlocks.allowSecretFields) {
+                return GuiSafetyVerdict(
+                    kind = GuiSafetyVerdictKind.BLOCK_SECRET_FIELD,
+                    reason = "安全拦截：检测到密码/验证码输入框，禁止自动填入",
+                )
+            }
+        }
+        val targetNode = findTargetNode(action, screen)
+        val label = targetNode?.let { it.text.ifBlank { it.contentDesc } }
+        val hit = GuiSafetyRules.detectSensitiveConfirmWord(label, targetNode?.resourceId)
+        if (hit != null && needsConfirmation()) {
+            return GuiSafetyVerdict(
+                kind = GuiSafetyVerdictKind.REQUIRE_CONFIRM,
+                reason = "检测到敏感操作「$hit」，需要用户确认后继续",
+                matchedTerm = hit,
+            )
+        }
+        return GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+    }
+
+    fun evaluateTargetPackage(packageName: String?): GuiSafetyVerdict {
+        val pkg = packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+        if (pkg == ownPackageName && !unlocks.allowOwnApp) {
+            return GuiSafetyVerdict(
+                kind = GuiSafetyVerdictKind.BLOCK_OWN_APP,
+                reason = "安全拦截：禁止调起或操作太墟自身界面（$pkg）",
+            )
+        }
+        if (pkg in GuiSafetyRules.PROTECTED_PACKAGES && !unlocks.allowSystemPages) {
+            return GuiSafetyVerdict(
+                kind = GuiSafetyVerdictKind.BLOCK_PROTECTED_PAGE,
+                reason = "安全拦截：禁止直接驱动系统安全/授权组件（$pkg）",
+            )
+        }
+        return GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+    }
+
+    fun isCurrentSecretTarget(screen: ScreenSnapshot? = lastScreen): Boolean =
+        screen?.hasSecretEditable == true
+
+    fun maskTextIfSecret(text: String): String =
+        if (isCurrentSecretTarget()) GuiSafetyRules.SECRET_MASK else text
+
+    private fun needsConfirmation(): Boolean = when (mode) {
+        GuiSafetyMode.ASK -> true
+        GuiSafetyMode.TASK -> !turnApproved
+        GuiSafetyMode.ALWAYS -> false
+    }
+
+    private fun findTargetNode(action: GuiPrimitive, screen: ScreenSnapshot?): GuiNode? {
+        if (screen == null) return null
+        val point = when (action) {
+            is GuiPrimitive.Tap -> action.x to action.y
+            is GuiPrimitive.DoubleTap -> action.x to action.y
+            is GuiPrimitive.LongPress -> action.x to action.y
+            else -> return null
+        }
+        return screen.nodes
+            .filter { it.bounds.contains(point.first, point.second) }
+            .minByOrNull { it.bounds.width().toLong() * it.bounds.height().toLong() }
+    }
+}

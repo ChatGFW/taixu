@@ -33,12 +33,14 @@ internal class AgentNotifications(private val context: Context) {
             Intent(context, AgentForegroundService::class.java).setAction(AgentForegroundService.ACTION_STOP)
                 .setData(identity(sessionId, "stop")).putExtra(AgentForegroundService.EXTRA_SESSION_ID, sessionId),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        return base(title, text, sessionId).setOngoing(true).setAutoCancel(false)
+        val builder = base(title, text, sessionId).setOngoing(true).setAutoCancel(false)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
             .setWhen(startedAt).setUsesChronometer(true).setProgress(0, 0, !waiting)
             .setGroupSummary(sessionId == null)
-            .addAction(R.drawable.taixu_notification, context.getString(R.string.taixu_notification_stop), stop).build()
+            .addAction(R.drawable.taixu_notification, context.getString(R.string.taixu_notification_stop), stop)
+        LiveUpdateNotificationAdapter.applyRunningExtras(context, builder, sessionId, title, text, waiting)
+        return builder.build()
     }
 
     fun settled(sessionId: String, title: String, state: SessionRunState, status: String?, allowReply: Boolean = true): Notification {

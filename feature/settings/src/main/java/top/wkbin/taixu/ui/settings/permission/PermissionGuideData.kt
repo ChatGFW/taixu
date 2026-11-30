@@ -9,6 +9,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.settings.RomAutostartHelper
 
 /**
  * 厂商保活引导步骤模型
@@ -202,17 +203,25 @@ object PermissionGuideRepository {
      */
     fun buildLaunchIntents(context: Context, brand: OemBrand, topic: KeepaliveTopic): List<Intent> {
         val pkg = context.packageName
+        val label = runCatching {
+            context.applicationInfo.loadLabel(context.packageManager).toString()
+        }.getOrDefault("太墟")
+        val romBrand = toRomBrand(brand)
         return when (topic) {
-            KeepaliveTopic.AUTOSTART -> buildAutostartIntents(pkg, brand)
-            KeepaliveTopic.BATTERY_UNRESTRICTED -> listOf(
-                Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg")),
-                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
-                appDetailsIntent(pkg),
-            )
+            KeepaliveTopic.AUTOSTART ->
+                RomAutostartHelper.buildIntents(pkg, label, romBrand, RomAutostartHelper.RomSettingTopic.AUTOSTART) +
+                    appDetailsIntent(pkg)
+            KeepaliveTopic.BATTERY_UNRESTRICTED ->
+                RomAutostartHelper.buildIntents(pkg, label, romBrand, RomAutostartHelper.RomSettingTopic.BACKGROUND_HIGH_POWER) +
+                    listOf(
+                        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$pkg")),
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS),
+                        appDetailsIntent(pkg),
+                    )
             KeepaliveTopic.FLOATING_OVERLAY -> listOf(
                 Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$pkg")),
-                appDetailsIntent(pkg),
-            )
+            ) + RomAutostartHelper.buildIntents(pkg, label, romBrand, RomAutostartHelper.RomSettingTopic.BACKGROUND_POPUP) +
+                appDetailsIntent(pkg)
             KeepaliveTopic.NOTIFICATION -> listOf(
                 Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
                     putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
@@ -226,48 +235,19 @@ object PermissionGuideRepository {
         }
     }
 
-    private fun buildAutostartIntents(pkg: String, brand: OemBrand): List<Intent> {
-        return when (brand) {
-            OemBrand.XIAOMI -> listOf(
-                intentFor("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),
-                intentFor("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity"),
-                intentFor("com.miui.securitycenter", "com.miui.powercenter.PowerSettings"),
-                appDetailsIntent(pkg),
-            )
-            OemBrand.HUAWEI -> listOf(
-                intentFor("com.huawei.systemmanager", "com.huawei.systemmanager.optimize.process.ProtectActivity"),
-                intentFor("com.huawei.systemmanager", "com.huawei.systemmanager.appcontrol.activity.StartupAppControlActivity"),
-                intentFor("com.huawei.systemmanager", "com.huawei.systemmanager.startupmgr.ui.StartupNormalAppListActivity"),
-                appDetailsIntent(pkg),
-            )
-            OemBrand.VIVO -> listOf(
-                intentFor("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.AddWhiteListActivity"),
-                intentFor("com.vivo.permissionmanager", "com.vivo.permissionmanager.activity.BgStartUpManagerActivity"),
-                intentFor("com.iqoo.secure", "com.iqoo.secure.ui.phoneoptimize.BgStartUpManager"),
-                appDetailsIntent(pkg),
-            )
-            OemBrand.OPPO -> listOf(
-                intentFor("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
-                intentFor("com.oppo.safe", "com.oppo.safe.permission.startup.StartupAppListActivity"),
-                intentFor("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
-                appDetailsIntent(pkg),
-            )
-            OemBrand.MEIZU -> listOf(
-                intentFor("com.meizu.safe", "com.meizu.safe.permission.SmartBGActivity"),
-                intentFor("com.meizu.safe", "com.meizu.safe.security.AppSecActivity"),
-                appDetailsIntent(pkg),
-            )
-            OemBrand.SAMSUNG -> listOf(
-                appDetailsIntent(pkg),
-            )
-            OemBrand.GENERIC -> listOf(
-                appDetailsIntent(pkg),
-            )
+    private fun toRomBrand(brand: OemBrand): RomAutostartHelper.RomBrand = when (brand) {
+        OemBrand.XIAOMI -> RomAutostartHelper.RomBrand.XIAOMI
+        OemBrand.HUAWEI -> if (RomAutostartHelper.detectRom() == RomAutostartHelper.RomBrand.HONOR) {
+            RomAutostartHelper.RomBrand.HONOR
+        } else {
+            RomAutostartHelper.RomBrand.HUAWEI
         }
+        OemBrand.VIVO -> RomAutostartHelper.RomBrand.VIVO
+        OemBrand.OPPO -> RomAutostartHelper.RomBrand.OPPO
+        OemBrand.MEIZU -> RomAutostartHelper.RomBrand.MEIZU
+        OemBrand.SAMSUNG -> RomAutostartHelper.RomBrand.SAMSUNG
+        OemBrand.GENERIC -> RomAutostartHelper.RomBrand.OTHER
     }
-
-    private fun intentFor(pkg: String, cls: String): Intent =
-        Intent().setComponent(ComponentName(pkg, cls)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun appDetailsIntent(pkg: String): Intent =
         Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))

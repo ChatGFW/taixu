@@ -18,6 +18,7 @@ import top.wkbin.taixu.runtime.LinuxRuntimeImpl
 import top.wkbin.taixu.runtime.LocalLlmManager
 import top.wkbin.taixu.runtime.RuntimeHealthChecker
 import top.wkbin.taixu.runtime.RuntimePathManager
+import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalog
 import top.wkbin.taixu.runtime.SshServiceManager
 import top.wkbin.taixu.runtime.StorageManager
@@ -180,6 +181,7 @@ val runtimeModule = module {
     }
 
     single<RuntimePathManager> { RuntimePathManager(context = get(), rootfsValidator = get()) }
+    single { RuntimeSafeModeTracker(java.io.File(get<RuntimePathManager>().metadataDir, "safe-mode.json")) }
 
     single<SshServiceManager> {
         SshServiceManager(
@@ -345,6 +347,7 @@ val runtimeModule = module {
             pathManager = get(),
             backendSelector = get<BackendSelector>(),
             sandboxCredentials = get(),
+            safeModeTracker = get(),
         )
     }
     single<ProcessShellExecutor> { ProcessShellExecutor(pathManager = get()) }

@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import top.wkbin.taixu.core.datastore.AgentPreferences
+import top.wkbin.taixu.harness.skill.PhoneSkillCoordinator
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -35,6 +36,7 @@ internal class VirtualScreenHostActions(
     private val services: PhoneAgentServices? = null,
     private val canInject: () -> Boolean = { true },
     private val fallbackMainModel: (suspend () -> ModelConfig)? = null,
+    private val phoneSkillCoordinator: PhoneSkillCoordinator? = null,
 ) {
     suspend fun execute(action: String, args: JsonObject): Pair<Boolean, String> = when (action) {
         "virtual_screen_ensure" -> {
@@ -219,7 +221,7 @@ internal class VirtualScreenHostActions(
             TwinPhonePresence.requestOpen()
             coordinator.setPhoneTaskTitle(goal.take(40))
             coordinator.publishPhoneTaskProgress((ack.ifBlank { "准备执行" }).take(40), stepIndex = 0)
-            val result = PhoneAgentPilot(client, prefs, coordinator, toolkit, services, fallbackMainModel)
+            val result = PhoneAgentPilot(client, prefs, coordinator, toolkit, services, fallbackMainModel, phoneSkillCoordinator)
                 .run(session, goal, packageName, maxSteps, workflowName, allow)
             // 失败时先回失败原因，避免导出里只剩「对用户说」像成功。
             when {

@@ -44,11 +44,13 @@ import top.wkbin.taixu.harness.plugins.ExternalHarnessPlugins
 import top.wkbin.taixu.harness.plugins.HarnessPlugin
 import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
 import top.wkbin.taixu.harness.projection.CurrentSessionTracker
+import top.wkbin.taixu.harness.skill.PhoneSkillStore
 import top.wkbin.taixu.harness.subagent.SubagentLaneRunner
 import top.wkbin.taixu.harness.workflow.VirtualScreenWorkflowRuns
 import top.wkbin.taixu.iteration.engine.AssetReader
 import top.wkbin.taixu.iteration.engine.TaiXuDevBuildCoordinator
 import top.wkbin.taixu.plugin.api.PluginDescriptor
+import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalog
 import top.wkbin.taixu.runtime.bridge.FullAccessGrant
 import top.wkbin.taixu.runtime.browser.tools.BrowserMcpResources
@@ -85,6 +87,8 @@ class TaiXuModulesTest {
                 definition<FullAccessGrant>(kotlinx.coroutines.flow.Flow::class, kotlinx.coroutines.CoroutineScope::class, Function0::class),
                 // These callbacks/files are built by explicit provider lambdas or secondary constructors.
                 definition<BundledRootfsProvisioner>(File::class),
+                definition<RuntimeSafeModeTracker>(File::class),
+                definition<PhoneSkillStore>(File::class),
                 definition<SessionWorkspaceCatalog>(Function0::class, Function2::class),
                 definition<SessionExecutionTargets>(Function1::class),
                 definition<LocalDistributionSelection>(kotlinx.coroutines.flow.Flow::class, kotlinx.coroutines.flow.StateFlow::class, kotlinx.coroutines.CoroutineScope::class),

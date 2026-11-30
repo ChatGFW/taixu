@@ -13,11 +13,13 @@ import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.core.security.SecretRedactor
 import top.wkbin.taixu.harness.core.ToolBackend
+import top.wkbin.taixu.harness.skill.PhoneSkillCoordinator
 import top.wkbin.taixu.harness.events.HarnessEvent
 import top.wkbin.taixu.harness.events.HarnessEventBus
 import top.wkbin.taixu.runtime.apps.AndroidAppManager
 import top.wkbin.taixu.runtime.bridge.HostFailure
 import top.wkbin.taixu.runtime.bridge.adb.EmbeddedAdbManager
+import top.wkbin.taixu.runtime.gui.GuiSafetyBlockedException
 import top.wkbin.taixu.runtime.gui.HostGuiController
 import top.wkbin.taixu.runtime.gui.ScrollDirection
 import top.wkbin.taixu.runtime.privilege.BinderOutcome
@@ -58,6 +60,7 @@ class HostCapabilityToolBackend(
     private val embeddedAdbManager: EmbeddedAdbManager? = null,
     private val secretRedactor: SecretRedactor,
     private val eventBus: HarnessEventBus? = null,
+    private val phoneSkillCoordinator: PhoneSkillCoordinator? = null,
 ) : ToolBackend<HostToolRequest, Pair<Boolean, String>> {
 
     override suspend fun execute(request: HostToolRequest): Pair<Boolean, String> {
@@ -156,7 +159,7 @@ class HostCapabilityToolBackend(
                 val res = gui.click(x, y)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             "screen_double_click" -> {
@@ -164,7 +167,7 @@ class HostCapabilityToolBackend(
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 gui.doubleClick(JsonArgs.requireInt(args, "x"), JsonArgs.requireInt(args, "y")).fold(
                     onSuccess = { true to it },
-                    onFailure = { false to it.message.orEmpty() },
+                    onFailure = { guiError(it) },
                 )
             }
             "screen_long_press" -> {
@@ -173,7 +176,7 @@ class HostCapabilityToolBackend(
                 val duration = JsonArgs.optionalLong(args, "duration_ms", 800L, 200L, 5_000L)
                 gui.longPress(JsonArgs.requireInt(args, "x"), JsonArgs.requireInt(args, "y"), duration).fold(
                     onSuccess = { true to it },
-                    onFailure = { false to it.message.orEmpty() },
+                    onFailure = { guiError(it) },
                 )
             }
             "screen_swipe" -> {
@@ -187,7 +190,7 @@ class HostCapabilityToolBackend(
                 val res = gui.swipe(x1, y1, x2, y2, durationMs)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             "screen_scroll" -> {
@@ -204,7 +207,7 @@ class HostCapabilityToolBackend(
                 val durationMs = JsonArgs.optionalLong(args, "duration_ms", 350L, 50L, 5_000L)
                 gui.scroll(direction, ratio, durationMs).fold(
                     onSuccess = { true to it },
-                    onFailure = { false to it.message.orEmpty() },
+                    onFailure = { guiError(it) },
                 )
             }
             "screen_input_text", "paste_text" -> {
@@ -214,7 +217,7 @@ class HostCapabilityToolBackend(
                 val res = gui.inputText(text)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             "screen_key" -> {
@@ -224,7 +227,7 @@ class HostCapabilityToolBackend(
                 val res = gui.sendKey(key)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             "app_launch" -> {
@@ -234,7 +237,7 @@ class HostCapabilityToolBackend(
                 val res = gui.launchApp(packageName)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             "screen_capture" -> {
@@ -243,7 +246,7 @@ class HostCapabilityToolBackend(
                 val res = gui.captureScreenshot(targetPath)
                 res.fold(
                     onSuccess = { msg -> true to msg },
-                    onFailure = { err -> false to err.message.orEmpty() }
+                    onFailure = { guiError(it) }
                 )
             }
             else -> {
@@ -355,6 +358,7 @@ class HostCapabilityToolBackend(
         canInject = { true },
         // 未配专用手机模型时，用当前激活/默认主模型代跑（关工具、开视觉）。
         fallbackMainModel = providerClient?.let { client -> { client.resolveConfigured() } },
+        phoneSkillCoordinator = phoneSkillCoordinator,
     )
 
     private fun requireSettingsNamespace(args: JsonObject): String {
@@ -367,6 +371,12 @@ class HostCapabilityToolBackend(
         val value = JsonArgs.requireString(args, key).trim()
         require(pattern.matches(value)) { "$key 格式不合法" }
         return value
+    }
+
+    private fun guiError(err: Throwable): Pair<Boolean, String> = if (err is GuiSafetyBlockedException) {
+        false to "[SAFETY_GATE kind=${err.verdict.kind.name}] ${err.verdict.reason.orEmpty()}"
+    } else {
+        false to err.message.orEmpty()
     }
 
     private fun virtualScreenSession(args: JsonObject): String =

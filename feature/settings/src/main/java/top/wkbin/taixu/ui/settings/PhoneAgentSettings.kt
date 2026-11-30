@@ -28,6 +28,11 @@ import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
 import top.wkbin.taixu.core.tools.AgentModelConnectionTester
+import top.wkbin.taixu.harness.skill.PhoneSkillRecord
+import top.wkbin.taixu.harness.skill.PhoneSkillStore
+import top.wkbin.taixu.runtime.gui.GuiSafetyMode
+import top.wkbin.taixu.runtime.gui.GuiSafetyUnlocks
+import top.wkbin.taixu.runtime.gui.HostGuiController
 import top.wkbin.taixu.ui.components.NoticeBanner
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeButton
@@ -46,10 +51,37 @@ import top.wkbin.taixu.ui.settings.LocalizedText as Text
 class PhoneAgentSettingsViewModel(
     private val preferences: AgentPreferences,
     private val connectionTester: AgentModelConnectionTester,
+    private val skillStore: PhoneSkillStore? = null,
+    private val guiController: HostGuiController? = null,
 ) : ViewModel() {
     val config: Flow<PhoneAgentEndpoint> = preferences.phoneAgentConfig
     private val _testing = MutableStateFlow(false)
     val testing: StateFlow<Boolean> = _testing.asStateFlow()
+    private val _skills = MutableStateFlow(skillStore?.listAll().orEmpty())
+    val skills: StateFlow<List<PhoneSkillRecord>> = _skills.asStateFlow()
+    private val _safetyMode = MutableStateFlow(guiController?.safetyGate?.mode ?: GuiSafetyMode.TASK)
+    val safetyMode: StateFlow<GuiSafetyMode> = _safetyMode.asStateFlow()
+    private val _safetyUnlocks = MutableStateFlow(guiController?.safetyGate?.unlocks ?: GuiSafetyUnlocks())
+    val safetyUnlocks: StateFlow<GuiSafetyUnlocks> = _safetyUnlocks.asStateFlow()
+
+    fun setSafetyMode(mode: GuiSafetyMode) {
+        if (guiController?.safetyGate?.configure(newMode = mode) != false) {
+            _safetyMode.value = mode
+        }
+    }
+
+    fun setSafetyUnlocks(unlocks: GuiSafetyUnlocks) {
+        if (guiController?.safetyGate?.configure(newUnlocks = unlocks) != false) {
+            _safetyUnlocks.value = unlocks
+        }
+    }
+
+    fun refreshSkills() { _skills.value = skillStore?.listAll().orEmpty() }
+    fun acceptDraft(name: String) { skillStore?.acceptDraft(name); refreshSkills() }
+    fun disableSkill(name: String) { skillStore?.disable(name); refreshSkills() }
+    fun restoreSkill(name: String) { skillStore?.restore(name); refreshSkills() }
+    fun deleteSkill(name: String) { skillStore?.delete(name); refreshSkills() }
+    fun readSkillBody(name: String): String? = skillStore?.readBody(name)
 
     fun save(value: PhoneAgentEndpoint) {
         viewModelScope.launch { preferences.setPhoneAgentConfig(value) }
@@ -98,6 +130,10 @@ fun PhoneAgentSettingsScreen(
     var apiKey by remember(saved) { mutableStateOf(saved.apiKey) }
     var message by remember { mutableStateOf<String?>(null) }
     val testing by viewModel?.testing?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val skills by viewModel?.skills?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val safetyMode by viewModel?.safetyMode?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyMode.TASK)
+    val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
+    androidx.compose.runtime.LaunchedEffect(Unit) { viewModel?.refreshSkills() }
 
     RuntimeSettingsScaffold(title = "手机操作模型", onBack = onBack) {
         item(key = "intro") {
@@ -183,6 +219,24 @@ fun PhoneAgentSettingsScreen(
             item(key = "message") {
                 NoticeBanner(text = notice, isError = phoneAgentConfigError(baseUrl, model, apiKey) == notice)
             }
+        }
+        item(key = "gui-safety") {
+            GuiSafetySettingsSection(
+                mode = safetyMode,
+                unlocks = safetyUnlocks,
+                onSelectMode = { viewModel?.setSafetyMode(it) },
+                onUpdateUnlocks = { viewModel?.setSafetyUnlocks(it) },
+            )
+        }
+        item(key = "phone-skills") {
+            PhoneSkillsSection(
+                skills = skills,
+                readBody = { viewModel?.readSkillBody(it) },
+                onAcceptDraft = { viewModel?.acceptDraft(it) },
+                onDisable = { viewModel?.disableSkill(it) },
+                onRestore = { viewModel?.restoreSkill(it) },
+                onDelete = { viewModel?.deleteSkill(it) },
+            )
         }
     }
 }

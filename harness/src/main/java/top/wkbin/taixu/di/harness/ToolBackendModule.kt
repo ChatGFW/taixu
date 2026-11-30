@@ -1,5 +1,7 @@
 package top.wkbin.taixu.di.harness
 
+import android.content.Context
+import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import org.koin.dsl.module
@@ -34,6 +36,8 @@ import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
 import top.wkbin.taixu.harness.session.SessionTitleGenerator
 import top.wkbin.taixu.harness.session.SessionTitleLog
 import top.wkbin.taixu.harness.session.SessionTitleModelPort
+import top.wkbin.taixu.harness.skill.PhoneSkillCoordinator
+import top.wkbin.taixu.harness.skill.PhoneSkillStore
 import top.wkbin.taixu.harness.text.HashlineEditStats
 import top.wkbin.taixu.harness.text.HashlineEditStatsCodec
 import top.wkbin.taixu.harness.text.HashlinePolicy
@@ -101,6 +105,8 @@ internal val toolBackendModule = module {
         )
     }
     // 领域能力后端：各域独立持有自己的运行时依赖，ToolExecutor 只做管道编排与路由。
+    single { PhoneSkillStore(File(get<Context>().filesDir, "phone-skills")) }
+    single { PhoneSkillCoordinator(store = get()) }
     single {
         HostCapabilityToolBackend(
             privilegeManager = get(),
@@ -116,6 +122,7 @@ internal val toolBackendModule = module {
             embeddedAdbManager = get(),
             secretRedactor = get(),
             eventBus = get(),
+            phoneSkillCoordinator = get(),
         )
     }
     single {

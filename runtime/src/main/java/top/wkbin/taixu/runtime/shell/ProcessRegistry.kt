@@ -2,6 +2,7 @@ package top.wkbin.taixu.runtime.shell
 
 import top.wkbin.taixu.core.model.StorageMountBinding
 import top.wkbin.taixu.runtime.RuntimePathManager
+import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
 import top.wkbin.taixu.runtime.bridge.SandboxCredentialStore
 import top.wkbin.taixu.runtime.backend.BackendSelector
 import java.util.concurrent.ConcurrentHashMap
@@ -78,11 +79,13 @@ class ProcessRegistryImpl internal constructor(
     private val sessionFactory: RegistrySessionFactory,
     private val scope: CoroutineScope,
     private val reclaimer: SandboxPortReclaimer? = null,
+    private val safeModeTracker: RuntimeSafeModeTracker? = null,
 ) : ProcessRegistry {
     constructor(
         pathManager: RuntimePathManager,
         backendSelector: BackendSelector,
         sandboxCredentials: SandboxCredentialStore? = null,
+        safeModeTracker: RuntimeSafeModeTracker? = null,
     ) : this(
         RegistrySessionFactory { command, distroId, mounts ->
             val safeDistro = distroId?.lowercase()?.trim()?.takeIf { it.isNotBlank() }
@@ -109,6 +112,7 @@ class ProcessRegistryImpl internal constructor(
         // 客态进程的可执行文件要么在各发行版 rootfs/opt/home 之下，要么就是我们自己的 PRoot
         // tracer（随 APK 解出的 native 库目录）。两者都算本运行时的进程，才可能被回收。
         SandboxPortReclaimer(listOfNotNull(pathManager.baseDir, pathManager.bundledProotFile.parentFile)),
+        safeModeTracker,
     )
 
     private class Entry(val id: String) {
@@ -116,6 +120,7 @@ class ProcessRegistryImpl internal constructor(
         @Volatile var process: ManagedProcess? = null
         var reader: Job? = null
         var sessionClosed = false
+        @Volatile var stoppedByUser = false
     }
     private val mutex = Mutex()
     private val processes = ConcurrentHashMap<String, Entry>()
@@ -148,7 +153,7 @@ class ProcessRegistryImpl internal constructor(
             val session = checkNotNull(entry.session)
             entry.process = ManagedProcess(id, System.currentTimeMillis(), session, toolId, type = type, distroId = distroId)
             currentCoroutineContext().ensureActive()
-            entry.reader = readLogs(session, setOf(toolId ?: id, id))
+            entry.reader = readLogs(entry, session, setOf(toolId ?: id, id))
             currentCoroutineContext().ensureActive()
             checkNotNull(entry.process)
         } catch (failure: Throwable) {
@@ -157,12 +162,13 @@ class ProcessRegistryImpl internal constructor(
         }
     }
 
-    private fun readLogs(session: LinuxSession, logKeys: Set<String>): Job =
+    private fun readLogs(entry: Entry, session: LinuxSession, logKeys: Set<String>): Job =
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             logKeys.forEach { key ->
                 logs.retain(key)
                 logs.append(key, "[TaiXu] 正在启动服务进程...")
             }
+            var streamFailed = false
             try {
                 session.output.collect { terminalOutput ->
                     terminalOutput.text.lineSequence()
@@ -174,8 +180,20 @@ class ProcessRegistryImpl internal constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: Exception) {
+                streamFailed = true
             } finally {
                 val exitNotice = "[TaiXu] 服务进程已停止"
+                if (!entry.stoppedByUser && safeModeTracker != null) {
+                    val primaryKey = logKeys.first()
+                    val tail = logs.get(primaryKey).takeLast(40).joinToString("\n")
+                    val startedAt = entry.process?.startedAt
+                    val upMs = startedAt?.let { (System.currentTimeMillis() - it).coerceAtLeast(0L) }
+                    val exitCode = if (streamFailed) 1 else 137
+                    val report = safeModeTracker.onProcessExited(exitCode = exitCode, outputTail = tail, upMs = upMs)
+                    val summaryLine = "[TaiXu] 故障归因: kind=${report.kind.wire}" +
+                        (report.summary?.let { " | $it" } ?: "")
+                    logKeys.forEach { logs.append(it, summaryLine) }
+                }
                 logKeys.forEach { key ->
                     logs.append(key, exitNotice)
                     logs.release(key)
@@ -227,8 +245,8 @@ class ProcessRegistryImpl internal constructor(
         if (failures.isNotEmpty()) throw ProcessCleanupException(failures)
     }
 
-    // Caller holds mutex; retain the exact generation until every owned resource is released.
     private suspend fun release(entry: Entry) = withContext(NonCancellable) {
+        entry.stoppedByUser = true
         val failures = mutableListOf<Throwable>()
         try { entry.reader?.cancelAndJoin() } catch (failure: Throwable) { failures += failure }
         if (!entry.sessionClosed) {

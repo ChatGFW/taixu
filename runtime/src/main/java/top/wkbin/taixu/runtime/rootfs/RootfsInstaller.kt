@@ -1,7 +1,6 @@
 package top.wkbin.taixu.runtime.rootfs
 
 import com.github.luben.zstd.ZstdInputStream
-import org.tukaani.xz.XZInputStream
 import top.wkbin.taixu.core.common.files.SafeFileTree
 import top.wkbin.taixu.core.common.logging.AppLogger
 import top.wkbin.taixu.core.common.result.AppError
@@ -86,22 +85,20 @@ class RootfsInstaller(
         require(archive.isFile) { "导入文件不存在" }
         val staging = prepareStaging(safeId)
         try {
-            BufferedInputStream(archive.inputStream()).use { buffered ->
-                buffered.mark(8)
-                val magic = ByteArray(4)
-                buffered.read(magic)
-                buffered.reset()
-                require(!(magic[0] == 'P'.code.toByte() && magic[1] == 'K'.code.toByte())) {
-                    "ZIP 无法可靠保留 Linux 权限与符号链接，请使用 tar、tar.gz、tar.xz 或 tar.zst"
-                }
-                val stream = when {
-                    magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte() -> GZIPInputStream(buffered)
-                    magic[0] == 0x28.toByte() && magic[1] == 0xb5.toByte() -> ZstdInputStream(buffered)
-                    magic[0] == 0xfd.toByte() && magic[1] == 0x37.toByte() -> XZInputStream(buffered)
-                    else -> buffered
-                }
-                stream.use { tarStreamExtractor.extract(it, staging, handleWhiteouts = false) }
+            val magic = ByteArray(4)
+            BufferedInputStream(archive.inputStream()).use { probe ->
+                probe.read(magic)
             }
+            require(!(magic[0] == 'P'.code.toByte() && magic[1] == 'K'.code.toByte())) {
+                "ZIP 无法可靠保留 Linux 权限与符号链接，请使用 tar、tar.gz、tar.xz 或 tar.zst"
+            }
+            val stream = when {
+                magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte() -> GZIPInputStream(archive.inputStream().buffered())
+                magic[0] == 0x28.toByte() && magic[1] == 0xb5.toByte() -> ZstdInputStream(archive.inputStream().buffered())
+                magic[0] == 0xfd.toByte() && magic[1] == 0x37.toByte() -> ParallelXzInputStream.open(archive)
+                else -> archive.inputStream().buffered()
+            }
+            stream.use { tarStreamExtractor.extract(it, staging, handleWhiteouts = false) }
             val actualRoot = staging.normalizedImportRoot()
             if (actualRoot != staging) {
                 val normalized = File(staging.parentFile, "rootfs.normalized")
@@ -261,14 +258,8 @@ class RootfsInstaller(
         val distroId = distribution.id.lowercase().trim()
         val layersMarker = pathManager.distroLayersFile(distroId)
         val applyLayer: suspend (File, String) -> Unit = { layer, mediaType ->
-            layer.inputStream().use { raw ->
-                val stream = when {
-                    mediaType.contains("zstd") -> ZstdInputStream(raw)
-                    mediaType.contains("gzip") -> GZIPInputStream(raw)
-                    mediaType.contains("xz") -> XZInputStream(raw)
-                    else -> raw
-                }
-                stream.use { tarStreamExtractor.extract(it, staging, handleWhiteouts = true) }
+            openLayerStream(layer, mediaType).use {
+                tarStreamExtractor.extract(it, staging, handleWhiteouts = true)
             }
         }
         if (layersMarker.isFile && "@" !in distribution.imageReference) {
@@ -313,14 +304,8 @@ class RootfsInstaller(
         val applyLayer: suspend (File, String) -> Unit = { layer, mediaType ->
             val type = if (mediaType.contains("lxc")) "lxc" else "oci"
             recordedLayers.add("$type:${layer.name}:$mediaType")
-            layer.inputStream().use { raw ->
-                val stream = when {
-                    mediaType.contains("zstd") -> ZstdInputStream(raw)
-                    mediaType.contains("gzip") -> GZIPInputStream(raw)
-                    mediaType.contains("xz") -> XZInputStream(raw)
-                    else -> raw
-                }
-                stream.use { tarStreamExtractor.extract(it, staging, handleWhiteouts = true) }
+            openLayerStream(layer, mediaType).use {
+                tarStreamExtractor.extract(it, staging, handleWhiteouts = true)
             }
         }
         val info = try {
@@ -423,6 +408,13 @@ class RootfsInstaller(
         check(backup.renameTo(rootfs)) { "无法恢复上一次未提交的 RootFS 更新（旧版本保留在 ${backup.path}）" }
         pathManager.rootfsUpdatePendingMarker(distroId).delete()
         logger.w("Recovered previous RootFS after an interrupted update for $distroId")
+    }
+
+    private fun openLayerStream(layer: File, mediaType: String): java.io.InputStream = when {
+        mediaType.contains("zstd") -> ZstdInputStream(layer.inputStream().buffered())
+        mediaType.contains("gzip") -> GZIPInputStream(layer.inputStream().buffered())
+        mediaType.contains("xz") -> ParallelXzInputStream.open(layer)
+        else -> layer.inputStream().buffered()
     }
 
     private fun failure(prefix: String, throwable: Throwable): AppResult<File> = AppResult.Failure(

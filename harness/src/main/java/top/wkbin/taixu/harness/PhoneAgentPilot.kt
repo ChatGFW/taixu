@@ -11,6 +11,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.model.workflow.PhoneWorkflowOperation
+import top.wkbin.taixu.harness.skill.PhoneSkillCoordinator
 import top.wkbin.taixu.runtime.gui.GuiKey
 import top.wkbin.taixu.runtime.gui.GuiPrimitive
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
@@ -44,6 +45,7 @@ internal class PhoneAgentPilot(
     private val toolkit: VirtualScreenToolkit,
     private val services: PhoneAgentServices? = null,
     private val fallbackMain: (suspend () -> ModelConfig)? = null,
+    private val phoneSkillCoordinator: PhoneSkillCoordinator? = null,
 ) {
     suspend fun run(
         session: String,
@@ -117,8 +119,20 @@ internal class PhoneAgentPilot(
         }
         val recording = mutableListOf<PhoneWorkflowOperation>()
         var recordingClean = true
+        val (matchedSkills, skillHints) = phoneSkillCoordinator?.findPromptHints(goal, packageName)
+            ?: (emptyList<top.wkbin.taixu.harness.skill.PhoneSkillRecord>() to null)
         var lastVersion = task.awaitReady()
         val notes = ArrayList<String>(maxSteps)
+        var recordedOutcome = false
+        fun reportSkillOutcome(success: Boolean, modelOrNetworkFailure: Boolean = false) {
+            if (recordedOutcome) return
+            recordedOutcome = true
+            phoneSkillCoordinator?.onTaskFinished(
+                session, goal, packageName, notes,
+                success = success, cleanRun = recordingClean,
+                matchedSkills = matchedSkills, modelOrNetworkFailure = modelOrNetworkFailure,
+            )
+        }
         // 先打开常驻分身 Tab，再 ensure/launch；进度通知标题用任务目标（
         TwinPhonePresence.requestOpen()
         coordinator.setPhoneTaskTitle(goal.take(40))
@@ -145,14 +159,20 @@ internal class PhoneAgentPilot(
         var invalidReplies = 0
         var step = 0
         var request = 0
+        var outcomeVoid = false
+        try {
         while (step < maxSteps) {
             val version = task.awaitReady()
             if (version != lastVersion) recordingClean = false
             lastVersion = version
-            val shot = coordinator.requestScreenshot(session)
-                ?: return false to finish(notes, "第 ${step + 1} 步截图失败，虚拟屏没有画面。", executorLabel)
-            val size = screenSize(session, shot)
-                ?: return false to finish(notes, "第 ${step + 1} 步不知道虚拟屏尺寸，无法把相对坐标换成像素。", executorLabel)
+            val shot = coordinator.requestScreenshot(session) ?: run {
+                outcomeVoid = true
+                return false to finish(notes, "第 ${step + 1} 步截图失败，虚拟屏没有画面。", executorLabel)
+            }
+            val size = screenSize(session, shot) ?: run {
+                outcomeVoid = true
+                return false to finish(notes, "第 ${step + 1} 步不知道虚拟屏尺寸，无法把相对坐标换成像素。", executorLabel)
+            }
             val history = if (notes.isEmpty()) "这是第一步。" else "已经做过：\n" + notes.joinToString("\n")
             val recordingHint = if (workflowName.isNotBlank() && recording.isEmpty() && packageName.isBlank())
                 "\n需要录制可复用工作流，请先用 Launch 打开目标应用，再操作。" else ""
@@ -171,16 +191,23 @@ internal class PhoneAgentPilot(
                         ApiMessage(role = "system", content = phoneAgentSystemPrompt(allow = allow)),
                         ApiMessage(
                             role = "user",
-                            content = "任务：$goal\n$history$recordingHint\n请根据截图输出下一个动作。",
+                            content = buildString {
+                                append("任务：").append(goal).append('\n')
+                                append(history).append(recordingHint)
+                                if (!skillHints.isNullOrBlank()) append('\n').append(skillHints)
+                                append("\n请根据截图输出下一个动作。")
+                            },
                             imageUrls = listOf(image),
                         ),
                     ),
                     sessionKey = session,
                 )
             } catch (e: CancellationException) {
+                outcomeVoid = true
                 throw e
             } catch (e: Exception) {
                 services?.log(session, "ModelError request=$request elapsedMs=${(System.nanoTime() - started) / 1_000_000} kind=${e::class.java.simpleName} outputBudgetRejected=${e.message?.contains("max_tokens", true) == true}")
+                outcomeVoid = true
                 return false to finish(notes, "手机操作模型请求失败：${e.message}", executorLabel)
             }
             services?.log(session, "ModelResponse request=$request elapsedMs=${(System.nanoTime() - started) / 1_000_000} contentChars=${reply.content?.length ?: 0} reasoningChars=${reply.reasoningContent?.length ?: 0} inputTokens=${reply.usage.inputTokens} outputTokens=${reply.usage.outputTokens}")
@@ -218,6 +245,7 @@ internal class PhoneAgentPilot(
                             catch (e: CancellationException) { throw e }
                             catch (e: Exception) { "\n操作结束，但保存工作流失败：${e.message}" }
                     }
+                    reportSkillOutcome(success = true)
                     return true to finish(notes, action.message + saved, executorLabel)
                 }
                 is PhoneAgentAction.TakeOver -> {
@@ -263,6 +291,11 @@ internal class PhoneAgentPilot(
                     else recordingClean = false
                     delay(waitMs)
                 }
+            }
+        }
+        } finally {
+            if (!recordedOutcome) {
+                reportSkillOutcome(success = false, modelOrNetworkFailure = outcomeVoid)
             }
         }
         return false to finish(

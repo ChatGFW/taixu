@@ -40,6 +40,7 @@ class WorkflowHudService : Service() {
 
     private var windowManager: WindowManager? = null
     private var composeView: ComposeView? = null
+    private var edgeBeam: WorkflowEdgeBeam? = null
     private var lifecycleOwner: WorkflowHudLifecycleOwner? = null
     private var windowParams: WindowManager.LayoutParams? = null
     private var attached = false
@@ -87,6 +88,7 @@ class WorkflowHudService : Service() {
             stopSelf()
             return
         }
+        edgeBeam = windowManager?.let { WorkflowEdgeBeam(this, it) }
         (applicationContext as? Application)?.registerActivityLifecycleCallbacks(activityCallbacks)
 
         val params = WindowManager.LayoutParams(
@@ -169,6 +171,11 @@ class WorkflowHudService : Service() {
             else -> session.overlayVisible
         }
         if (shouldShow) attachOverlay() else detachOverlay()
+        edgeBeam?.update(
+            active = !appInForeground && session.active,
+            paused = session.phase == WorkflowGuiHudBridge.Phase.THINKING,
+            hidden = !session.overlayVisible,
+        )
     }
 
     private fun attachOverlay() {
@@ -197,6 +204,8 @@ class WorkflowHudService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         (applicationContext as? Application)?.unregisterActivityLifecycleCallbacks(activityCallbacks)
+        edgeBeam?.detach()
+        edgeBeam = null
         detachOverlay()
         lifecycleOwner?.onDestroy()
         lifecycleOwner = null

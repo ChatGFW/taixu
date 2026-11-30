@@ -139,8 +139,8 @@ fun SystemDevSettingsScreen(
                     },
                 )
             }
+            SafeModeStatusSection()
         }
-
         item {
             RuntimeSectionTitle("Android 系统调试与日志")
             SettingsGroup {
