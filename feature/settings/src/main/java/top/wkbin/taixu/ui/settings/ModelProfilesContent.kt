@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import top.wkbin.taixu.ui.components.fullWidthItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,15 +47,17 @@ internal fun ModelProfilesContent(
     var query by rememberSaveable { mutableStateOf("") }
     var defaultOnly by rememberSaveable { mutableStateOf(false) }
     val filtered = remember(models, query, defaultOnly) { filterModelProfiles(models, query, defaultOnly) }
-    LazyColumn(
-        modifier.fillMaxSize().imePadding().runtimeListScrollEffects(topBarScroll),
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(340.dp),
+        modifier = modifier.fillMaxSize().imePadding().runtimeListScrollEffects(topBarScroll),
         contentPadding = runtimeScrollContentPadding(
             scaffoldPadding,
             runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
         ),
+        horizontalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
     ) {
-        item {
+        fullWidthItem(key = "profiles-header") {
             Column(verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap)) {
                 RuntimeSectionTitle("${models.size} 个模型档案")
                 RuntimeSearchBar(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索档案、供应商或模型")
@@ -64,7 +68,7 @@ internal fun ModelProfilesContent(
             }
         }
         if (filtered.isEmpty()) {
-            item {
+            fullWidthItem(key = "profiles-empty") {
                 EmptyPanel(
                     RuntimeIconName.Model,
                     if (models.isEmpty()) "暂无模型档案" else "没有匹配的档案",

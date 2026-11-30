@@ -3,10 +3,9 @@ package top.wkbin.taixu.ui.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.widthIn
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 import androidx.compose.foundation.background
 import top.wkbin.taixu.ui.components.RuntimeButton
 import androidx.compose.foundation.layout.Column
@@ -53,10 +52,11 @@ internal fun OnboardingDisclaimerActions(
     onAcknowledge: (Boolean) -> Unit,
     onContinue: () -> Unit,
 ) {
+    val compactHeight = rememberRuntimeCompactHeight()
     Box(Modifier.fillMaxWidth().background(RuntimeTheme.colorScheme.surface)
-        .padding(WindowInsets.navigationBars.asPaddingValues()), contentAlignment = Alignment.Center) {
-        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        .padding(onboardingBottomBarInsets().asPaddingValues()), contentAlignment = Alignment.Center) {
+        Column(Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = if (compactHeight) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 8.dp else 12.dp)) {
             RuntimeCard(contentPadding = PaddingValues(0.dp)) {
                 top.wkbin.taixu.ui.components.RuntimeCheckboxPreference(
                     title = stringResource(R.string.onboarding_notice_acknowledge),

@@ -63,6 +63,7 @@ import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.StatusBadge
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
@@ -173,6 +174,7 @@ fun GitScreen(
                             busy = state.busy,
                             operation = state.operation,
                             progress = state.progress,
+                            compact = rememberRuntimeCompactHeight(),
                             onPull = { viewModel?.pull() },
                             onPush = { viewModel?.loadPushPreview { preview -> pushPreview = preview } },
                         )
@@ -412,24 +414,21 @@ private fun RepoHeaderCard(
     busy: Boolean,
     operation: GitOperation?,
     progress: GitProgress?,
+    compact: Boolean = false,
     onPull: () -> Unit,
     onPush: () -> Unit,
 ) {
     RuntimeCard(
         containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                RuntimeIcon(
-                    name = RuntimeIconName.GitBranch,
-                    modifier = Modifier.size(18.dp),
-                    tint = RuntimeTheme.colorScheme.onSurface,
-                )
+                RuntimeIcon(RuntimeIconName.GitBranch, Modifier.size(18.dp), RuntimeTheme.colorScheme.onSurface)
                 Text(
                     text = overview.currentBranch,
                     style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium, fontFamily = FontFamily.Monospace),
@@ -437,43 +436,31 @@ private fun RepoHeaderCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )
-                if (overview.isDetached) {
-                    StatusBadge(stringResource(R.string.fgit_detached), RuntimeTheme.colorScheme.error)
-                }
+                if (overview.isDetached) StatusBadge(stringResource(R.string.fgit_detached), RuntimeTheme.colorScheme.error)
                 Spacer(Modifier.weight(1f))
-                if (overview.aheadCount > 0) {
-                    StatusBadge("↑${overview.aheadCount}", gitSuccessColor())
-                }
-                if (overview.behindCount > 0) {
-                    StatusBadge("↓${overview.behindCount}", gitInfoColor())
-                }
+                if (overview.aheadCount > 0) StatusBadge("↑${overview.aheadCount}", gitSuccessColor())
+                if (overview.behindCount > 0) StatusBadge("↓${overview.behindCount}", gitInfoColor())
                 if (overview.uncommittedChanges > 0 || overview.untrackedFiles > 0) {
-                    StatusBadge(
-                        stringResource(
-                            R.string.fgit_dirty_count,
-                            overview.uncommittedChanges + overview.untrackedFiles,
-                        ),
-                        gitWarningColor(),
-                    )
+                    StatusBadge(stringResource(R.string.fgit_dirty_count, overview.uncommittedChanges + overview.untrackedFiles), gitWarningColor())
+                }
+                if (compact) {
+                    RuntimeIconButton(onClick = onPull, enabled = !busy && overview.remoteUrl.isNotBlank(), contentDescription = stringResource(R.string.fgit_pull)) {
+                        RuntimeIcon(RuntimeIconName.Download, Modifier.size(18.dp))
+                    }
+                    RuntimeIconButton(onClick = onPush, enabled = !busy && overview.remoteUrl.isNotBlank(), contentDescription = stringResource(R.string.fgit_push)) {
+                        RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(18.dp))
+                    }
                 }
             }
-
-            if (overview.remoteUrl.isNotBlank()) {
+            if (!compact) {
                 Text(
-                    text = overview.remoteUrl,
-                    style = RuntimeTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    text = overview.remoteUrl.ifBlank { stringResource(R.string.fgit_no_remote) },
+                    style = RuntimeTheme.typography.labelSmall.copy(fontFamily = if (overview.remoteUrl.isNotBlank()) FontFamily.Monospace else FontFamily.Default),
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-            } else {
-                Text(
-                    text = stringResource(R.string.fgit_no_remote),
-                    style = RuntimeTheme.typography.labelSmall,
-                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                )
             }
-
             if (busy && (operation == GitOperation.PUSH || operation == GitOperation.PULL)) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     progress?.let { p ->
@@ -485,33 +472,25 @@ private fun RepoHeaderCard(
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (p.total > 0) {
-                            RuntimeLinearProgressIndicator(
-                                progress = { (p.completed.toFloat() / p.total).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(4.dp),
-                            )
+                            RuntimeLinearProgressIndicator(progress = { (p.completed.toFloat() / p.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(4.dp))
                         } else {
                             RuntimeLinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp))
                         }
                     } ?: RuntimeLinearProgressIndicator(modifier = Modifier.fillMaxWidth().height(4.dp))
                 }
             }
-
-            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
-                RuntimeFilledTonalButton(
-                    onClick = onPull,
-                    enabled = !busy && overview.remoteUrl.isNotBlank(),
-                ) {
-                    RuntimeIcon(RuntimeIconName.Download, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.fgit_pull), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                RuntimeButton(
-                    onClick = onPush,
-                    enabled = !busy && overview.remoteUrl.isNotBlank(),
-                ) {
-                    RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.fgit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!compact) {
+                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                    RuntimeFilledTonalButton(onClick = onPull, enabled = !busy && overview.remoteUrl.isNotBlank()) {
+                        RuntimeIcon(RuntimeIconName.Download, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.fgit_pull), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    RuntimeButton(onClick = onPush, enabled = !busy && overview.remoteUrl.isNotBlank()) {
+                        RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.fgit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }

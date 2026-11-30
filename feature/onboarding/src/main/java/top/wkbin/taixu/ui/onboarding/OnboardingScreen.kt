@@ -12,15 +12,20 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
 import top.wkbin.taixu.ui.miuix.Surface
@@ -71,12 +76,13 @@ fun OnboardingScreen(
     BackHandler(enabled = stage == 3) { entryStep = OnboardingIntroStep.DISCLAIMER }
     BackHandler(enabled = stage == 4) { viewModel?.setPage(1) }
 
+    val compactHeight = rememberRuntimeCompactHeight()
     Scaffold(
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             Row(
-                Modifier.fillMaxWidth().padding(WindowInsets.statusBars.asPaddingValues())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                Modifier.fillMaxWidth().padding(onboardingTopBarInsets().asPaddingValues())
+                    .padding(horizontal = 16.dp, vertical = if (compactHeight) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (stage == 1 || (stage == 2 && !busy) || stage == 3 || stage == 4) {
@@ -107,8 +113,8 @@ fun OnboardingScreen(
         },
         bottomBar = {
             if (stage == 0) {
-                Box(Modifier.fillMaxWidth().padding(WindowInsets.navigationBars.asPaddingValues())
-                    .padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().padding(onboardingBottomBarInsets().asPaddingValues())
+                    .padding(horizontal = 24.dp, vertical = if (compactHeight) 8.dp else 16.dp), contentAlignment = Alignment.Center) {
                     RuntimeButton(
                         onClick = { entryStep = entryStep.advance(acknowledged) },
                         modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
@@ -147,3 +153,11 @@ fun OnboardingScreen(
         }
     }
 }
+
+@Composable
+internal fun onboardingTopBarInsets(): WindowInsets =
+    WindowInsets.statusBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+
+@Composable
+internal fun onboardingBottomBarInsets(): WindowInsets =
+    WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)

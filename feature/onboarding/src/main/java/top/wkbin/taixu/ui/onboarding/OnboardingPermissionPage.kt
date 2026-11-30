@@ -18,10 +18,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBars
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -151,8 +150,9 @@ internal fun OnboardingPermissionPage(
 /** 始终可继续，授权结果不参与导航门控。 */
 @Composable
 internal fun PermissionContinueActions(onContinue: () -> Unit) {
-    Box(Modifier.fillMaxWidth().padding(WindowInsets.navigationBars.asPaddingValues())
-        .padding(horizontal = 24.dp, vertical = 16.dp), contentAlignment = Alignment.Center) {
+    val compactHeight = rememberRuntimeCompactHeight()
+    Box(Modifier.fillMaxWidth().padding(onboardingBottomBarInsets().asPaddingValues())
+        .padding(horizontal = 24.dp, vertical = if (compactHeight) 8.dp else 16.dp), contentAlignment = Alignment.Center) {
         RuntimeButton(onClick = onContinue, modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth()) {
             Text(stringResource(R.string.onboarding_permissions_continue))
         }

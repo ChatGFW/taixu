@@ -62,6 +62,7 @@ internal fun EmptyChatGuidance(
         }
     }
 
+    val compactHeight = rememberRuntimeCompactHeight()
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
@@ -70,15 +71,15 @@ internal fun EmptyChatGuidance(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .padding(vertical = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+                .padding(vertical = if (compactHeight) 12.dp else 24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 12.dp else 20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
             ) {
-                TaiXuBrandBadge(size = 56.dp)
+                TaiXuBrandBadge(size = if (compactHeight) 40.dp else 56.dp)
                 Text(
                     text = greeting,
                     modifier = chatGreetingModifier(),

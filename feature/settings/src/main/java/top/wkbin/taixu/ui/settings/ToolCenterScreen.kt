@@ -22,9 +22,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import top.wkbin.taixu.ui.components.fullWidthItem
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -154,52 +157,37 @@ internal fun LocalToolCenterContent(
             contentPadding = PaddingValues(top = innerPadding.calculateTopPadding()),
             topAppBarScrollBehavior = scrollBehavior,
         ) {
-        LazyColumn(
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(340.dp),
             modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding)).runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
             contentPadding = runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
+            horizontalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
-            item("plugin-actions") {
+            fullWidthItem("plugin-actions") {
                 PluginCenterActions(onOpenLibrary, { importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                     onOpenBuiltinFeatures, onOpenWebPlugins,
                     enabled = localPluginImport !is LocalPluginImportState.Reading && localPluginImport !is LocalPluginImportState.Importing && localPluginImport !is LocalPluginImportState.PendingConfirmation)
             }
-            item("plugin-categories") {
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(categories) { (catId, label) ->
-                    val isSelected = selectedCategory == catId
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { viewModel?.setCategory(catId) },
-                        label = { Text(label, style = RuntimeTheme.typography.labelLarge) },
-                        shape = CircleShape,
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = RuntimeTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = RuntimeTheme.colorScheme.onPrimaryContainer,
-                        ),
-                    )
-                }
-            }
-            }
-                item(key = "tool_catalog_summary") {
-                    Text("已集成 ${tools.count { it.state == ToolState.INSTALLED.name }} 个已就绪工具",
-                        style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-                }
-                if (operationError != null) {
-                    item(key = "tool_center_operation_error") {
-                        NoticeBanner(
-                            text = operationError.orEmpty(),
-                            isError = true,
-                            onDismiss = { viewModel?.consumeOperationError() },
+            fullWidthItem("plugin-categories") {
+                LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(categories) { (catId, label) ->
+                        FilterChip(
+                            selected = selectedCategory == catId, onClick = { viewModel?.setCategory(catId) },
+                            label = { Text(label, style = RuntimeTheme.typography.labelLarge) }, shape = CircleShape,
+                            colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RuntimeTheme.colorScheme.primaryContainer, selectedLabelColor = RuntimeTheme.colorScheme.onPrimaryContainer),
                         )
                     }
                 }
+            }
+            fullWidthItem("tool_catalog_summary") {
+                Text("已集成 ${tools.count { it.state == ToolState.INSTALLED.name }} 个已就绪工具", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+            }
+            if (operationError != null) {
+                fullWidthItem("tool_center_operation_error") { NoticeBanner(operationError.orEmpty(), isError = true, onDismiss = { viewModel?.consumeOperationError() }) }
+            }
                 if (localPluginImport !is LocalPluginImportState.Idle) {
-                    item {
+                    fullWidthItem {
                         val state = localPluginImport
                         val isImporting = state is LocalPluginImportState.Reading ||
                             state is LocalPluginImportState.Importing
@@ -298,7 +286,7 @@ internal fun LocalToolCenterContent(
                 }
                 // 🚀 后台装配进行中提示卡片 (Background Installing Banner)
                 if (isInstallingComponents || componentInstallLog.isNotEmpty()) {
-                    item {
+                    fullWidthItem {
                         RuntimeCard(
                             modifier = Modifier.fillMaxWidth(),
                             containerColor = RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
@@ -347,7 +335,7 @@ internal fun LocalToolCenterContent(
                 }
                 // 1. 聚合大套件专区 (Plugin Bundles)
                 if (showBundles) {
-                    item {
+                    fullWidthItem {
                         Text(
                             text = "开发者全栈套件 (Dev Bundles)",
                             style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
@@ -355,7 +343,7 @@ internal fun LocalToolCenterContent(
                             modifier = Modifier.padding(bottom = 2.dp),
                         )
                     }
-                    items(viewModel?.pluginBundles.orEmpty(), key = { it.id }) { bundle ->
+                    gridItems(viewModel?.pluginBundles.orEmpty(), key = { it.id }) { bundle ->
                         val installedCount = bundle.components.count { it.id in installedComponentIds }
                         val isCoreReady = bundle.components.filter { it.isRequired }.all { it.id in installedComponentIds }
                         RuntimeCard(
@@ -492,7 +480,7 @@ internal fun LocalToolCenterContent(
                 // 2. 独立 Agent 工具与服务专区
                 if (showTools && filteredTools.isNotEmpty()) {
                     if (showBundles) {
-                        item {
+                        fullWidthItem {
                             Spacer(Modifier.height(4.dp))
                             Text(
                                 text = "智能体生态与服务 (Agents & Services)",
@@ -503,7 +491,7 @@ internal fun LocalToolCenterContent(
                         }
                     }
 
-                    items(filteredTools, key = { it.id }) { tool ->
+                    gridItems(filteredTools, key = { it.id }) { tool ->
                         ToolCard(
                             tool = tool,
                             source = viewModel?.toolSource(tool.id).orEmpty(),
@@ -531,7 +519,7 @@ internal fun LocalToolCenterContent(
 
                 // 分类下无任何工具时给出空态提示，避免列表区完全空白
                 if (showTools && filteredTools.isEmpty()) {
-                    item(key = "tool_center_empty_category") {
+                    fullWidthItem(key = "tool_center_empty_category") {
                         val emptyTitle = androidx.compose.ui.res.stringResource(if (selectedCategory == "INSTALLED") R.string.plugin_center_empty_title else R.string.settings_tool_center_empty_category_title)
                         val emptySubtitle = androidx.compose.ui.res.stringResource(if (selectedCategory == "INSTALLED") R.string.plugin_center_empty_summary else R.string.settings_tool_center_empty_category_subtitle)
                         RuntimeCard(

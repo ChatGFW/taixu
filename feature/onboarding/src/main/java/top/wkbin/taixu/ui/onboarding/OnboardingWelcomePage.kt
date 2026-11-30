@@ -26,15 +26,18 @@ import top.wkbin.taixu.feature.onboarding.R
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 @Composable
 internal fun OnboardingWelcomePage(modifier: Modifier = Modifier) {
+    val compactHeight = rememberRuntimeCompactHeight()
     Box(modifier.verticalScroll(rememberScrollState()), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
+            Modifier.widthIn(max = 560.dp).fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = if (compactHeight) 8.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(24.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compactHeight) 14.dp else 24.dp),
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 12.dp)) {
                 Text(stringResource(R.string.onboarding_welcome), style = RuntimeTheme.typography.headlineLarge,
                     color = RuntimeTheme.colorScheme.onSurface, textAlign = TextAlign.Center)
                 Text(stringResource(R.string.onboarding_welcome_description), style = RuntimeTheme.typography.bodyLarge,

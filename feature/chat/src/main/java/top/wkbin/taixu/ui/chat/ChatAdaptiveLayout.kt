@@ -56,7 +56,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeWidthClass
 
 /** Chat area needed before the companion pane can sit beside the conversation. */
-private val DockedCompanionMinWidth = 720.dp
+private val DockedCompanionMinWidth = 680.dp
 private const val MIN_COMPANION_RATIO = 0.35f
 private const val MAX_COMPANION_RATIO = 0.65f
 

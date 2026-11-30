@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import top.wkbin.taixu.ui.components.fullWidthItem
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -98,7 +100,7 @@ fun SettingsSearchScreen(
                 onExpandedChange = { searchExpanded = it },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp)
+                    .padding(runtimeContentPadding(horizontal = 8.dp))
                     .focusRequester(focusRequester),
                 placeholder = "搜索功能名称、设置项、拼音或关键词...",
                 outsideEndAction = {
@@ -107,19 +109,18 @@ fun SettingsSearchScreen(
                     ) { Text("取消") }
                 },
             ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .runtimeListScrollEffects(),
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(340.dp),
+                modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
                 contentPadding = runtimeScrollContentPadding(
                     PaddingValues(bottom = padding.calculateBottomPadding()),
                     runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
                 ),
+                horizontalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (searchQuery.isBlank()) {
-                    // 空输入状态：展示热门搜索推荐标签
-                    item {
+                    fullWidthItem {
                         Column(modifier = Modifier.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             RuntimeSectionTitle("热门快捷检索")
                             FlowRow(
@@ -141,7 +142,7 @@ fun SettingsSearchScreen(
                         }
                     }
 
-                    item {
+                    fullWidthItem {
                         RuntimeSectionTitle("全局所有功能选项 (${SettingsSearchRegistry.allItems.size})")
                     }
 
@@ -157,8 +158,7 @@ fun SettingsSearchScreen(
                         )
                     }
                 } else if (searchResults.isEmpty()) {
-                    // 无匹配结果状态
-                    item {
+                    fullWidthItem {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -196,8 +196,7 @@ fun SettingsSearchScreen(
                         }
                     }
                 } else {
-                    // 结果统计
-                    item {
+                    fullWidthItem {
                         Text(
                             text = "找到 ${searchResults.size} 个相关功能选项",
                             style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),

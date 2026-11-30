@@ -48,11 +48,15 @@ internal fun ModelSetupPage(viewModel: OnboardingViewModel?, modifier: Modifier)
     ) {
         item {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(stringResource(R.string.onboarding_connect_model), Modifier.weight(1f),
-                        style = RuntimeTheme.typography.headlineMedium)
+                        style = RuntimeTheme.typography.headlineMedium, maxLines = 2)
                     RuntimeFilledTonalButton(onClick = { showImportDialog = true }) {
-                        Text(stringResource(R.string.model_setup_import))
+                        Text(stringResource(R.string.model_setup_import), maxLines = 1)
                     }
                 }
                 Text(stringResource(R.string.onboarding_connect_model_description), style = RuntimeTheme.typography.bodyMedium,

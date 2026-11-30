@@ -26,4 +26,11 @@ class RuntimeWindowSizeTest {
         assertTrue(RuntimeWidthClass.Medium.hasPersistentNavigation)
         assertTrue(RuntimeWidthClass.Expanded.hasPersistentNavigation)
     }
+
+    @Test fun compactHeightMatchesMaterialBreakpoint() {
+        assertTrue(isCompactHeightDp(360f))
+        assertTrue(isCompactHeightDp(479.9f))
+        assertFalse(isCompactHeightDp(480f))
+        assertFalse(isCompactHeightDp(850f))
+    }
 }

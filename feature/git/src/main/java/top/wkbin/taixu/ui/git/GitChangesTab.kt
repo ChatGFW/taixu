@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.git.R
+import top.wkbin.taixu.ui.components.LocalRuntimeWidthClass
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
@@ -36,7 +39,9 @@ import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeTextButton
+import top.wkbin.taixu.ui.components.RuntimeWidthClass
 import top.wkbin.taixu.ui.components.StatusBadge
+import top.wkbin.taixu.ui.components.rememberRuntimeCompactHeight
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.miuix.*
@@ -72,132 +77,162 @@ internal fun ChangesTab(
         GitChangeDiffDialog(change, loadDiff = { loadDiff(change) }, onDismiss = { diffTarget = null })
     }
 
-    Column(Modifier.fillMaxSize()) {
-        LazyColumn(
+    val isExpanded = LocalRuntimeWidthClass.current == RuntimeWidthClass.Expanded
+    val compactHeight = rememberRuntimeCompactHeight()
+    if (isExpanded) {
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .runtimeListScrollEffects(),
-            contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .fillMaxSize()
+                .padding(runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (state.changes.isEmpty()) {
-                item {
-                    EmptyHint(stringResource(R.string.fgit_no_changes))
+            ChangesFileList(
+                state = state, staged = staged, conflicts = conflicts, unstaged = unstaged,
+                modifier = Modifier.weight(1.15f).fillMaxSize(),
+                contentPadding = PaddingValues(0.dp),
+                onToggleStage = onToggleStage, onStageAll = onStageAll, onUnstageAll = onUnstageAll,
+                onDiscard = onDiscard, onDiff = { diffTarget = it },
+            )
+            Column(Modifier.weight(0.85f).verticalScroll(rememberScrollState())) {
+                RuntimeCard(
+                    containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+                    contentPadding = PaddingValues(14.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    CommitComposerContent(
+                        state = state, message = message, stagedCount = stagedCount, canCommit = canCommit,
+                        maxLines = 5, onMessageChange = onMessageChange, onGenerateMessage = onGenerateMessage,
+                        onCommit = onCommit, onCommitAndPush = onCommitAndPush,
+                    )
                 }
-            } else {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        RuntimeSectionTitle(
-                            stringResource(R.string.fgit_staged_count, stagedCount, state.changes.distinctBy { it.path }.size),
-                            modifier = Modifier.weight(1f),
-                        )
-                        if (unstaged.isNotEmpty()) {
-                            RuntimeFilledTonalButton(
-                                onClick = onStageAll,
-                                enabled = !state.busy,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.fgit_stage_all), maxLines = 1)
-                            }
+            }
+        }
+    } else {
+        Column(Modifier.fillMaxSize()) {
+            ChangesFileList(
+                state = state, staged = staged, conflicts = conflicts, unstaged = unstaged,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+                onToggleStage = onToggleStage, onStageAll = onStageAll, onUnstageAll = onUnstageAll,
+                onDiscard = onDiscard, onDiff = { diffTarget = it },
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 16.dp, 16.dp, 0.dp, 0.dp)
+                    .padding(runtimeContentPadding(top = if (compactHeight) 8.dp else 12.dp, bottom = if (compactHeight) 8.dp else 12.dp)),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 8.dp else 10.dp),
+            ) {
+                CommitComposerContent(
+                    state = state, message = message, stagedCount = stagedCount, canCommit = canCommit,
+                    maxLines = if (compactHeight) 2 else 4, onMessageChange = onMessageChange,
+                    onGenerateMessage = onGenerateMessage, onCommit = onCommit, onCommitAndPush = onCommitAndPush,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangesFileList(
+    state: GitUiState,
+    staged: List<GitManager.GitFileChange>,
+    conflicts: List<GitManager.GitFileChange>,
+    unstaged: List<GitManager.GitFileChange>,
+    modifier: Modifier,
+    contentPadding: PaddingValues,
+    onToggleStage: (GitManager.GitFileChange) -> Unit,
+    onStageAll: () -> Unit,
+    onUnstageAll: () -> Unit,
+    onDiscard: (GitManager.GitFileChange) -> Unit,
+    onDiff: (GitManager.GitFileChange) -> Unit,
+) {
+    LazyColumn(
+        modifier = modifier.runtimeListScrollEffects(),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        if (state.changes.isEmpty()) {
+            item { EmptyHint(stringResource(R.string.fgit_no_changes)) }
+        } else {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    RuntimeSectionTitle(
+                        stringResource(R.string.fgit_staged_count, staged.size, state.changes.distinctBy { it.path }.size),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (unstaged.isNotEmpty()) {
+                        RuntimeFilledTonalButton(onClick = onStageAll, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                            Text(stringResource(R.string.fgit_stage_all), maxLines = 1)
                         }
-                        if (stagedCount > 0 && conflicts.isEmpty()) {
-                            RuntimeTextButton(
-                                onClick = onUnstageAll,
-                                enabled = !state.busy,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            ) {
-                                Text(stringResource(R.string.fgit_unstage_all), maxLines = 1)
-                            }
+                    }
+                    if (staged.isNotEmpty() && conflicts.isEmpty()) {
+                        RuntimeTextButton(onClick = onUnstageAll, enabled = !state.busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)) {
+                            Text(stringResource(R.string.fgit_unstage_all), maxLines = 1)
                         }
                     }
                 }
-                listOf(
-                    R.string.fgit_changes_conflicts to conflicts,
-                    R.string.fgit_staged to staged,
-                    R.string.fgit_changes_unstaged to unstaged,
-                ).forEach { (title, changes) ->
-                    if (changes.isNotEmpty()) {
-                        item(key = title) {
-                            RuntimeSectionTitle(stringResource(title))
-                        }
-                        items(changes, key = { "$title:${it.path}" }) { change ->
-                            ChangeRow(
-                                change = change,
-                                enabled = !state.busy,
-                                onToggle = { onToggleStage(change) },
-                                onDiscard = { onDiscard(change) },
-                                onDiff = { diffTarget = change },
-                            )
-                        }
+            }
+            listOf(R.string.fgit_changes_conflicts to conflicts, R.string.fgit_staged to staged, R.string.fgit_changes_unstaged to unstaged).forEach { (title, changes) ->
+                if (changes.isNotEmpty()) {
+                    item(key = title) { RuntimeSectionTitle(stringResource(title)) }
+                    items(changes, key = { "$title:${it.path}" }) { change ->
+                        ChangeRow(change = change, enabled = !state.busy, onToggle = { onToggleStage(change) }, onDiscard = { onDiscard(change) }, onDiff = { onDiff(change) })
                     }
                 }
             }
         }
+    }
+}
 
-        // 底部提交栏：message 输入 + AI 生成 + 提交按钮
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 16.dp, 16.dp, 0.dp, 0.dp)
-                .padding(runtimeContentPadding(top = 12.dp, bottom = 12.dp)),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RuntimeFilledTextField(
-                    value = message,
-                    onValueChange = onMessageChange,
-                    placeholder = { Text(stringResource(R.string.fgit_message_placeholder), style = RuntimeTheme.typography.bodySmall) },
-                    textStyle = RuntimeTheme.typography.bodySmall,
-                    minLines = 1,
-                    maxLines = 4,
-                    modifier = Modifier.weight(1f),
-                )
-                if (state.operation == GitOperation.AI_MESSAGE) {
-                    RuntimeCircularProgressIndicator(Modifier.size(22.dp))
-                } else {
-                    RuntimeFilledTonalButton(
-                        onClick = onGenerateMessage,
-                        enabled = !state.busy && state.changes.isNotEmpty(),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Sparkles, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.fgit_ai_message), maxLines = 1)
-                    }
+@Composable
+private fun CommitComposerContent(
+    state: GitUiState,
+    message: String,
+    stagedCount: Int,
+    canCommit: Boolean,
+    maxLines: Int,
+    onMessageChange: (String) -> Unit,
+    onGenerateMessage: () -> Unit,
+    onCommit: (String) -> Unit,
+    onCommitAndPush: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            RuntimeFilledTextField(
+                value = message, onValueChange = onMessageChange,
+                placeholder = { Text(stringResource(R.string.fgit_message_placeholder), style = RuntimeTheme.typography.bodySmall) },
+                textStyle = RuntimeTheme.typography.bodySmall, minLines = 1, maxLines = maxLines, modifier = Modifier.weight(1f),
+            )
+            if (state.operation == GitOperation.AI_MESSAGE) {
+                RuntimeCircularProgressIndicator(Modifier.size(22.dp))
+            } else {
+                RuntimeFilledTonalButton(
+                    onClick = onGenerateMessage, enabled = !state.busy && state.changes.isNotEmpty(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    RuntimeIcon(RuntimeIconName.Sparkles, Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(stringResource(R.string.fgit_ai_message), maxLines = 1)
                 }
             }
-            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
-                RuntimeButton(
-                    onClick = { onCommit(message) },
-                    enabled = canCommit,
-                ) {
-                    Text(
-                        text = if (state.operation == GitOperation.COMMIT) {
-                            stringResource(R.string.fgit_committing)
-                        } else {
-                            stringResource(
-                                if (stagedCount > 0) R.string.fgit_commit_n else R.string.fgit_commit_no_staged,
-                                stagedCount,
-                            )
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                // 提交并推送：commit 成功后立即 push（省一次点击）
-                RuntimeFilledTonalButton(
-                    onClick = { onCommitAndPush(message) },
-                    enabled = canCommit,
-                ) {
-                    RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.fgit_commit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+        }
+        RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+            RuntimeButton(onClick = { onCommit(message) }, enabled = canCommit) {
+                Text(
+                    text = if (state.operation == GitOperation.COMMIT) stringResource(R.string.fgit_committing)
+                    else stringResource(if (stagedCount > 0) R.string.fgit_commit_n else R.string.fgit_commit_no_staged, stagedCount),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            RuntimeFilledTonalButton(onClick = { onCommitAndPush(message) }, enabled = canCommit) {
+                RuntimeIcon(RuntimeIconName.ArrowUp, Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.fgit_commit_push), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }

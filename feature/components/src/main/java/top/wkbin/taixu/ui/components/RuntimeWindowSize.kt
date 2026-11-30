@@ -10,6 +10,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 
 /** Window width tiers following the Material 3 breakpoints (600dp / 840dp). */
 enum class RuntimeWidthClass {
@@ -21,6 +22,7 @@ enum class RuntimeWidthClass {
     companion object {
         const val MEDIUM_MIN_WIDTH_DP = 600f
         const val EXPANDED_MIN_WIDTH_DP = 840f
+        const val COMPACT_MAX_HEIGHT_DP = 480f
     }
 }
 
@@ -30,28 +32,52 @@ fun widthClassOf(widthDp: Float): RuntimeWidthClass = when {
     else -> RuntimeWidthClass.Compact
 }
 
+fun isCompactHeightDp(heightDp: Float): Boolean =
+    heightDp > 0f && heightDp < RuntimeWidthClass.COMPACT_MAX_HEIGHT_DP
+
 val LocalRuntimeWidthClass = compositionLocalOf { RuntimeWidthClass.Compact }
+
+@Composable
+private fun rememberRuntimeWindowWidthDp(): Float {
+    val density = LocalDensity.current
+    val windowWidthPx = LocalWindowInfo.current.containerSize.width
+    return if (windowWidthPx > 0) {
+        windowWidthPx / density.density
+    } else {
+        val configuration = LocalConfiguration.current
+        configuration.screenWidthDp * (configuration.densityDpi / 160f) / density.density
+    }
+}
 
 /**
  * Measures the current window in the active [LocalDensity], so the in-app page scale also moves
  * the breakpoints. Falls back to the configuration width before the window has been measured.
  */
 @Composable
-fun rememberRuntimeWidthClass(): RuntimeWidthClass {
+fun rememberRuntimeWidthClass(): RuntimeWidthClass = widthClassOf(rememberRuntimeWindowWidthDp())
+
+/** True when window height is below the Material 3 compact-height breakpoint (480dp, e.g. landscape phones). */
+@Composable
+fun rememberRuntimeCompactHeight(): Boolean {
     val density = LocalDensity.current
-    val windowWidthPx = LocalWindowInfo.current.containerSize.width
-    val widthDp = if (windowWidthPx > 0) {
-        windowWidthPx / density.density
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    val heightDp = if (windowHeightPx > 0) {
+        windowHeightPx / density.density
     } else {
         val configuration = LocalConfiguration.current
-        configuration.screenWidthDp * (configuration.densityDpi / 160f) / density.density
+        configuration.screenHeightDp * (configuration.densityDpi / 160f) / density.density
     }
-    return widthClassOf(widthDp)
+    return isCompactHeightDp(heightDp)
 }
 
 @Composable
 fun ProvideRuntimeWidthClass(content: @Composable () -> Unit) {
-    CompositionLocalProvider(LocalRuntimeWidthClass provides rememberRuntimeWidthClass(), content = content)
+    val widthDp = rememberRuntimeWindowWidthDp()
+    CompositionLocalProvider(
+        LocalRuntimeWidthClass provides widthClassOf(widthDp),
+        LocalRuntimePageWidth provides widthDp.dp,
+        content = content,
+    )
 }
 
 /** Shared motion for adaptive pane changes; matches the reveal drawer spring. */

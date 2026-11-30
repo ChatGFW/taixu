@@ -8,11 +8,14 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import top.wkbin.taixu.ui.components.fullWidthItem
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
@@ -62,12 +65,14 @@ internal fun MarketList(
                     item.role.contains(term, true) || item.description.contains(term, true))
         }
     }
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(340.dp),
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
+        fullWidthItem(key = "market-controls") {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -99,7 +104,7 @@ internal fun MarketList(
                 }
             }
         }
-        if (templates.isNotEmpty()) item { RuntimeSectionTitle(stringResource(R.string.fbot_market_team_templates)) }
+        if (templates.isNotEmpty()) fullWidthItem(key = "team-templates-title") { RuntimeSectionTitle(stringResource(R.string.fbot_market_team_templates)) }
         items(templates, key = { "team:${it.id}" }) { template ->
             RuntimeCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,9 +117,9 @@ internal fun MarketList(
                 }
             }
         }
-        if (filtered.isNotEmpty()) item { RuntimeSectionTitle(stringResource(R.string.fbot_market_individual_members)) }
+        if (filtered.isNotEmpty()) fullWidthItem(key = "individual-members-title") { RuntimeSectionTitle(stringResource(R.string.fbot_market_individual_members)) }
         if (filtered.isEmpty() && templates.isEmpty()) {
-            item {
+            fullWidthItem(key = "market-empty") {
                 EmptyPanel(
                     icon = RuntimeIconName.Extension,
                     title = stringResource(R.string.fbot_tab_market),

@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import top.wkbin.taixu.ui.components.fullWidthItem
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
@@ -55,12 +57,14 @@ internal fun BotList(
             ?.toSet()
         if (memberIds == null) bots else bots.filter { it.id in memberIds }
     }
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(340.dp),
         modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item(key = "member-group-filter") {
+        fullWidthItem(key = "member-group-filter") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -91,7 +95,7 @@ internal fun BotList(
             }
         }
         if (visibleBots.isEmpty()) {
-            item {
+            fullWidthItem(key = "empty-bots") {
                 EmptyPanel(
                     icon = RuntimeIconName.Bot,
                     title = stringResource(
@@ -151,13 +155,15 @@ internal fun GroupList(
     onOpenGroup: (String) -> Unit,
     onDeleteGroup: (GroupChat) -> Unit,
 ) {
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(340.dp),
         modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = 96.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (groups.isEmpty()) {
-            item {
+            fullWidthItem(key = "empty-groups") {
                 EmptyPanel(
                     icon = RuntimeIconName.Chat,
                     title = stringResource(R.string.fbot_empty_groups_title),

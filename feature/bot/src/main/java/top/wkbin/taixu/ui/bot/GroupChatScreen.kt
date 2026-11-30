@@ -16,7 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import top.wkbin.taixu.ui.miuix.EmptyScaffoldTopBar
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
@@ -211,18 +213,10 @@ fun GroupChatScreen(
                     )
                 } else if (messages.isEmpty()) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 20.dp)
-                        .padding(top = padding.calculateTopPadding()),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                        .padding(runtimeContentPadding(horizontal = 20.dp, top = padding.calculateTopPadding(), bottom = 12.dp)),
                     contentAlignment = Alignment.Center,
-                ) {
-                    EmptyPanel(
-                        icon = RuntimeIconName.Bot,
-                        title = stringResource(R.string.fbot_chat_empty_title),
-                        description = stringResource(R.string.fbot_chat_empty_hint),
-                    )
-                }
+                ) { EmptyPanel(RuntimeIconName.Bot, stringResource(R.string.fbot_chat_empty_title), stringResource(R.string.fbot_chat_empty_hint)) }
             } else {
                 Box(Modifier.fillMaxSize()) {
                     LazyColumn(
