@@ -19,19 +19,6 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.wkbin.taixu.ui.components.*
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
 
-/** Shared density and color roles for settings pages, including legacy groups. */
-@Composable
-internal fun SettingsGroup(content: @Composable () -> Unit) {
-    RuntimeCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RuntimeTheme.shapes.medium,
-        containerColor = RuntimeTheme.colorScheme.surfaceContainer,
-        contentPadding = PaddingValues(0.dp),
-    ) {
-        Column { content() }
-    }
-}
-
 /** miuix 行内文案：标题保持库字阶，描述固定单行，超出省略，避免长描述挤成两行。 */
 @Composable
 private fun SettingsRowTexts(title: String, subtitle: String?, enabled: Boolean) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -298,9 +299,8 @@ fun WorkshopScriptEditorScreen(type: WorkshopScriptType, onBack: () -> Unit, vie
 
 @Composable
 private fun CodeEditorPanel(value: String, onValueChange: (String) -> Unit, fileName: String, modifier: Modifier = Modifier) {
-    val shape = RuntimeTheme.shapes.medium
-    Column(modifier.background(RuntimeTheme.colorScheme.surfaceContainerLowest, shape)) {
-        Row(Modifier.fillMaxWidth().background(RuntimeTheme.colorScheme.surfaceContainerLow, androidx.compose.foundation.shape.RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp)).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLowest, 16.dp)) {
+        Row(Modifier.fillMaxWidth().squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 16.dp, 16.dp, 0.dp, 0.dp).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RuntimeIcon(RuntimeIconName.Code, Modifier.size(15.dp), RuntimeTheme.colorScheme.onSurface)
             Text(fileName, style = RuntimeTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp), color = RuntimeTheme.colorScheme.onSurfaceVariant)
         }

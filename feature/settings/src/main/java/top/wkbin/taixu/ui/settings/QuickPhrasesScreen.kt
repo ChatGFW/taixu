@@ -37,6 +37,7 @@ import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
@@ -150,7 +151,6 @@ fun QuickPhrasesScreen(
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
@@ -242,7 +242,9 @@ fun QuickPhrasesScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
                     contentPadding = runtimeScrollContentPadding(
                         PaddingValues(bottom = padding.calculateBottomPadding()),
                         runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = 96.dp),

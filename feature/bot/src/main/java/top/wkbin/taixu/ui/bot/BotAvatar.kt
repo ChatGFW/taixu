@@ -14,13 +14,14 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.theme.semanticColors
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
@@ -83,7 +84,7 @@ fun BotAvatar(
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(size * 0.30f))
+            .squircleClip(size * 0.30f)
             .background(base.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -115,11 +116,12 @@ fun BotAvatar(
             }
         }
         if (active || state != BotAvatarState.IDLE) {
+            val sem = semanticColors()
             val pulseColor = when (state) {
-                BotAvatarState.THINKING -> Color(0xFFFFB74D)
+                BotAvatarState.THINKING -> sem.warning
                 BotAvatarState.EXECUTING -> RuntimeTheme.colorScheme.primary
                 BotAvatarState.BLOCKED -> RuntimeTheme.colorScheme.error
-                BotAvatarState.SUCCESS -> Color(0xFF4CAF50)
+                BotAvatarState.SUCCESS -> sem.success
                 BotAvatarState.FAILED -> RuntimeTheme.colorScheme.error
                 else -> base
             }
@@ -136,7 +138,7 @@ fun BotAvatar(
             Box(
                 Modifier
                     .matchParentSize()
-                    .border(2.dp, pulseColor.copy(alpha = alpha), RoundedCornerShape(size * 0.30f)),
+                    .squircleBorder(2.dp, pulseColor.copy(alpha = alpha), size * 0.30f),
             )
         }
     }

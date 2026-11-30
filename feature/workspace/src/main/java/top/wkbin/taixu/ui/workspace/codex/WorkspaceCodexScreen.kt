@@ -42,6 +42,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
@@ -92,7 +93,7 @@ fun WorkspaceCodexScreen(project: String, onBack: () -> Unit) {
                 }
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().runtimeListScrollEffects(),
                 state = list,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = runtimeContentPadding(top = 12.dp, bottom = 12.dp),

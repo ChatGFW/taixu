@@ -25,12 +25,13 @@ import top.wkbin.taixu.feature.components.R as ComponentsR
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeUsageNoticeContent
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 @Composable
 internal fun OnboardingDisclaimerPage(
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(horizontal = 12.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp),
     ) {

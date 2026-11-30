@@ -174,7 +174,7 @@ internal fun LocalToolCenterContent(
                     items(categories) { (catId, label) ->
                         FilterChip(
                             selected = selectedCategory == catId, onClick = { viewModel?.setCategory(catId) },
-                            label = { Text(label, style = RuntimeTheme.typography.labelLarge) }, shape = CircleShape,
+                            label = { Text(label, style = RuntimeTheme.typography.labelLarge) },
                             colors = FilterChipDefaults.filterChipColors(selectedContainerColor = RuntimeTheme.colorScheme.primaryContainer, selectedLabelColor = RuntimeTheme.colorScheme.onPrimaryContainer),
                         )
                     }

@@ -65,7 +65,7 @@ internal fun ProviderModelPickerDialog(
     ) {
         if (manual) {
             // 使用可滚动表单，横屏和大字体下仍可到达操作区。
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects()) {
                 item {
                     RuntimeFilledTextField(value = manualId, onValueChange = { manualId = it },
                         labelText = stringResource(R.string.chat_model_id),
@@ -85,7 +85,7 @@ internal fun ProviderModelPickerDialog(
                 Text(stringResource(R.string.chat_model_discovering), style = RuntimeTheme.typography.bodyMedium,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant)
             }
-            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (!error.isNullOrBlank()) item {
                     Text(error, Modifier.padding(vertical = 8.dp), style = RuntimeTheme.typography.bodyMedium,
                         color = RuntimeTheme.colorScheme.error)

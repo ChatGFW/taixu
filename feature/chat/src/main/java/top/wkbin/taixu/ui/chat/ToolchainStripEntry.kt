@@ -8,7 +8,7 @@ import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -26,7 +26,7 @@ internal fun ToolchainStripEntry(
     onOpenToolchain: () -> Unit,
 ) {
     val viewModel: ToolchainViewModel = koinViewModel()
-    val hasGap by viewModel.hasGap.collectAsState()
+    val hasGap by viewModel.hasGap.collectAsStateWithLifecycle()
 
     // 缓存未过期时不会重跑 15 项探针
     LaunchedEffect(Unit) { viewModel.refresh(force = false) }
@@ -39,7 +39,7 @@ internal fun ToolchainStripEntry(
         } else {
             stringResource(R.string.toolchain_entry)
         },
-        tint = if (toolchainHighlight || hasGap) Color(0xFFC62828) else RuntimeTheme.colorScheme.onSurfaceVariant,
+        tint = if (toolchainHighlight || hasGap) RuntimeTheme.colorScheme.error else RuntimeTheme.colorScheme.onSurfaceVariant,
         highlight = toolchainHighlight || hasGap,
         onClick = onOpenToolchain,
     )

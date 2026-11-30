@@ -31,7 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -44,6 +43,7 @@ import top.wkbin.taixu.core.model.workflow.WorkflowDefinition
 import top.wkbin.taixu.core.model.workflow.WorkflowRunStatus
 import top.wkbin.taixu.core.model.workflow.WorkflowRuntimeState
 import top.wkbin.taixu.harness.workflow.SentinelState
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeCard
@@ -103,7 +103,6 @@ fun WorkflowScreen(
     val catalogVisible = activeState == null && editorState == null
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = if (catalogVisible) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         containerColor = RuntimeTheme.colorScheme.surface,
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -185,6 +184,7 @@ fun WorkflowScreen(
                 modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(padding)),
                 topPadding = padding.calculateTopPadding(),
                 bottomPadding = padding.calculateBottomPadding(),
+                topBarConnection = scrollBehavior.nestedScrollConnection,
             )
             else -> WorkflowRunView(
                 state = activeState!!,
@@ -290,7 +290,7 @@ fun WorkflowTimelineView(
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
 ) {
     LazyColumn(
-        modifier,
+        modifier.runtimeListScrollEffects(),
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp + topPadding, end = 16.dp, bottom = 16.dp + bottomPadding),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {

@@ -20,6 +20,8 @@ import top.wkbin.taixu.runtime.virtualdisplay.PhoneTaskWaitMode
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhoneStickyKind
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.theme.semanticColors
 
 /**
  * 挂载 [TwinPhoneLayer]：小窗状态 chip + 流光；大窗圆角下挂软导航与接管条。
@@ -51,27 +53,28 @@ internal fun ChatTwinHost(
         if (takeOverNudge <= 0L) return@LaunchedEffect
         Toast.makeText(context, takeoverNudgeText, Toast.LENGTH_SHORT).show()
     }
+    val sem = semanticColors()
     val stickyBadge = when (twinSticky?.kind) {
         TwinPhoneStickyKind.Done -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_done), Color(0xFF3E7D5C),
+            stringResource(R.string.chat_twin_mini_done), sem.success,
         )
         TwinPhoneStickyKind.Failed -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_failed), Color(0xFFA8453A),
+            stringResource(R.string.chat_twin_mini_failed), RuntimeTheme.colorScheme.error,
         )
         TwinPhoneStickyKind.Cancelled -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_cancelled), Color(0xFF5A6069),
+            stringResource(R.string.chat_twin_mini_cancelled), RuntimeTheme.colorScheme.onSurfaceVariant,
         )
         null -> null
     }
     val waitBadge = when (twinWaiting?.mode) {
         PhoneTaskWaitMode.HANDOFF -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_need), Color(0xFFA8681C), breath = true,
+            stringResource(R.string.chat_twin_mini_need), sem.warning, breath = true,
         )
         PhoneTaskWaitMode.CONFIRM -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_confirm), Color(0xFFA8681C), breath = true,
+            stringResource(R.string.chat_twin_mini_confirm), sem.warning, breath = true,
         )
         PhoneTaskWaitMode.PAUSE -> TwinMiniBadge(
-            stringResource(R.string.chat_twin_mini_paused), Color(0xFFA8681C),
+            stringResource(R.string.chat_twin_mini_paused), sem.warning,
         )
         null -> null
     }

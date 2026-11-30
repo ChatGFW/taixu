@@ -42,7 +42,7 @@ internal fun ModelSetupPage(viewModel: OnboardingViewModel?, modifier: Modifier)
     }
 
     LazyColumn(
-        modifier = modifier.imePadding(),
+        modifier = modifier.imePadding().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(horizontal = 12.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

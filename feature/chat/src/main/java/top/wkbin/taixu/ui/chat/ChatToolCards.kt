@@ -156,7 +156,7 @@ internal fun ApprovalRequestCard(
         modifier = Modifier.fillMaxWidth(),
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
         shape = RuntimeTheme.shapes.small,
-        border = androidx.compose.foundation.BorderStroke(1.dp, riskColor.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, riskColor),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -269,7 +269,7 @@ internal fun AskUserCard(
         modifier = Modifier.fillMaxWidth(),
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
         shape = RuntimeTheme.shapes.small,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.55f)),
+        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.primary),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -375,10 +375,7 @@ private fun AskUserOptionChip(
     Surface(
         shape = RuntimeTheme.shapes.chip,
         color = if (isSelected) RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f) else RuntimeTheme.colorScheme.surface,
-        border = BorderStroke(
-            1.dp,
-            if (isSelected) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.outlineVariant,
-        ),
+        border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
         onClick = onClick,
     ) {
         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {

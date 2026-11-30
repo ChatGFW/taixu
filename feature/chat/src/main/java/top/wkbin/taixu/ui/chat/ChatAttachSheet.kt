@@ -1,5 +1,6 @@
 package top.wkbin.taixu.ui.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,12 +8,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
@@ -20,6 +20,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /**
  * "+" 附件弹窗：顶部附件宫格（相册图片 / 草图 / 文件），
@@ -61,7 +62,8 @@ internal fun ChatAttachSheet(
                         icon = RuntimeIconName.Prompt,
                         title = "扩展管理",
                         subtitle = "技能与 MCP 工具挂载",
-                        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                        topCorner = 16.dp,
+                        bottomCorner = 0.dp,
                         enabled = actionsEnabled,
                         onClick = onOpenSkillsMcp,
                     )
@@ -75,7 +77,8 @@ internal fun ChatAttachSheet(
                         },
                         enabled = canCompress && actionsEnabled,
                         loading = compacting,
-                        shape = RoundedCornerShape(bottomStart = 16.dp, bottomEnd = 16.dp),
+                        topCorner = 0.dp,
+                        bottomCorner = 16.dp,
                         onClick = onCompact,
                     )
                 }
@@ -133,32 +136,21 @@ private fun AttachListEntry(
     icon: RuntimeIconName,
     title: String,
     subtitle: String,
-    shape: Shape,
+    topCorner: Dp,
+    bottomCorner: Dp,
     onClick: () -> Unit,
     enabled: Boolean = true,
     loading: Boolean = false,
 ) {
     val container = if (enabled || loading) RuntimeTheme.colorScheme.surfaceContainerHigh
     else RuntimeTheme.colorScheme.surfaceContainerLowest
-    val body: @Composable () -> Unit = {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .squircleSurface(container, topCorner, topCorner, bottomCorner, bottomCorner)
+            .then(if (enabled) Modifier.clickable(onClick = onClick) else Modifier),
+    ) {
         AttachListEntryContent(icon, title, subtitle, enabled = enabled || loading, loading = loading)
-    }
-    // 走 miuix Surface(onClick) 而不是外挂 clickable：条件禁用时也保持可访问语义，避免点了无涟漪/无回调。
-    if (enabled) {
-        Surface(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            shape = shape,
-            color = container,
-            content = body,
-        )
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = shape,
-            color = container,
-            content = body,
-        )
     }
 }
 

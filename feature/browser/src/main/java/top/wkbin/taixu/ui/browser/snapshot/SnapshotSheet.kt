@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeTextButton
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 @Composable
 fun SnapshotSheet(state: SnapshotSheetState, onDismiss: () -> Unit) {
@@ -47,7 +48,7 @@ fun SnapshotSheet(state: SnapshotSheetState, onDismiss: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 LazyColumn(
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = Modifier.weight(1f, fill = false).runtimeListScrollEffects(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     items(state.snapshot.interactiveRefs, key = { it.ref }) { ref ->

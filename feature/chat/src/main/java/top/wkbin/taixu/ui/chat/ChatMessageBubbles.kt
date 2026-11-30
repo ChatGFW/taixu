@@ -797,7 +797,6 @@ internal fun SkillSuggestionCard(
     Surface(
         shape = RuntimeTheme.shapes.small,
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),

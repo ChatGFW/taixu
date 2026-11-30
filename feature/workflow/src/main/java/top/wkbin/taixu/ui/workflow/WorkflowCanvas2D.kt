@@ -594,7 +594,6 @@ private fun ViewportControls(
         modifier = modifier.padding(12.dp),
         shape = RuntimeTheme.shapes.small,
         color = RuntimeTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.94f),
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
         tonalElevation = 2.dp,
         shadowElevation = 2.dp,
     ) {

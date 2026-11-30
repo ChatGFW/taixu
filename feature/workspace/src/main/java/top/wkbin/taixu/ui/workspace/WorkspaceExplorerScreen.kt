@@ -68,6 +68,7 @@ import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.wkbin.taixu.ui.miuix.Scaffold
 import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
@@ -667,24 +668,23 @@ private fun FileItemRow(
     }
 }
 
-private fun fileExtensionColor(ext: String): Color = when (ext.lowercase()) {
-    "kt", "kts", "java" -> Color(0xFF7F52FF)
-    "py" -> Color(0xFF3776AB)
-    "rs" -> Color(0xFFE43716)
-    "c", "cpp", "h", "hpp" -> Color(0xFF00897B)
-    "sh", "bash", "zsh" -> Color(0xFF43A047)
-    "js", "ts", "jsx", "tsx" -> Color(0xFFE08600)
-    "json", "yaml", "yml", "toml", "xml" -> Color(0xFFFB8C00)
-    "md", "markdown" -> Color(0xFF3949AB)
-    "html", "css" -> Color(0xFFE53935)
-    "sql", "db" -> Color(0xFF00ACC1)
-    else -> Color(0xFF8E9099)
+@Composable
+private fun fileExtensionColor(ext: String): Color = semanticColors().let { sem ->
+    when (ext.lowercase()) {
+        "kt", "kts", "java" -> sem.categorical[1]
+        "py" -> sem.categorical[5]
+        "rs" -> sem.categorical[6]
+        "c", "cpp", "h", "hpp" -> sem.categorical[8]
+        "sh", "bash", "zsh" -> sem.success
+        "js", "ts", "jsx", "tsx", "json", "yaml", "yml", "toml", "xml" -> sem.warning
+        "md", "markdown" -> sem.categorical[10]
+        "html", "css" -> RuntimeTheme.colorScheme.error
+        "sql", "db" -> sem.info
+        else -> RuntimeTheme.colorScheme.onSurfaceVariant
+    }
 }
 
-private fun isCodeExtension(ext: String): Boolean = ext in setOf(
-    "py", "js", "ts", "jsx", "tsx", "kt", "kts", "java", "c", "cpp", "h", "hpp",
-    "rs", "go", "sh", "bash", "json", "yaml", "yml", "toml", "md", "html", "css", "sql",
-)
+private fun isCodeExtension(ext: String): Boolean = ext in setOf("py", "js", "ts", "jsx", "tsx", "kt", "kts", "java", "c", "cpp", "h", "hpp", "rs", "go", "sh", "bash", "json", "yaml", "yml", "toml", "md", "html", "css", "sql")
 
 private fun formatTime(millis: Long): String {
     val sdf = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())

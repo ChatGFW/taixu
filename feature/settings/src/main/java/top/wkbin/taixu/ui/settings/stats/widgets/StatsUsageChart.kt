@@ -17,16 +17,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -82,8 +81,7 @@ fun StatsUsageChart(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RuntimeTheme.shapes.chip)
-                    .background(RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.35f))
+                    .squircleBackground(RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.35f), 8.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -172,11 +170,14 @@ fun StatsUsageChart(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .fillMaxHeight(heightFactor)
-                                .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                                .background(
-                                    if (isSelected) RuntimeTheme.colorScheme.primary
+                                .squircleBackground(
+                                    color = if (isSelected) RuntimeTheme.colorScheme.primary
                                     else if (dayTotal > 0) RuntimeTheme.colorScheme.primary.copy(alpha = 0.55f)
-                                    else RuntimeTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                                    else RuntimeTheme.colorScheme.onSurface.copy(alpha = 0.08f),
+                                    topStart = 3.dp,
+                                    topEnd = 3.dp,
+                                    bottomStart = 0.dp,
+                                    bottomEnd = 0.dp,
                                 ),
                         )
                     }

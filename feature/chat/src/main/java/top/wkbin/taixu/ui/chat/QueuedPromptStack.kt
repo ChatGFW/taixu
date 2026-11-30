@@ -51,7 +51,6 @@ internal fun QueuedPromptStack(
             .chatSoftDropShadow(queueShape),
         color = chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainerLow),
         shape = queueShape,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.outline.copy(alpha = 0.25f)),
     ) {
         Column(
             modifier = Modifier

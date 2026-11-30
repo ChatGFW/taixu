@@ -168,7 +168,6 @@ internal fun SessionPlanBoardCard(
             },
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
         shape = RuntimeTheme.shapes.small,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.30f)),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp).animateContentSize(),
@@ -279,11 +278,7 @@ internal fun StickyPlanBar(
             },
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
         shape = planShape,
-        border = BorderStroke(
-            1.dp,
-            if (allDone) RuntimeTheme.colorScheme.outline.copy(alpha = 0.25f)
-            else RuntimeTheme.colorScheme.primary.copy(alpha = 0.35f),
-        ),
+        border = if (allDone) null else BorderStroke(1.dp, RuntimeTheme.colorScheme.primary),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).animateContentSize(),

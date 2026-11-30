@@ -914,10 +914,7 @@ private fun RuntimeEngineStatusCard(
                         Surface(
                             shape = RuntimeTheme.shapes.extraSmall,
                             color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(
-                                1.dp,
-                                if (isSelected) RuntimeTheme.colorScheme.primary.copy(alpha = 0.5f) else Color.Transparent,
-                            ),
+                            border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                             modifier = Modifier.clickable(enabled = !switchingDistro) {
                                 if (!isSelected) onSwitchDistro(d.id)
                             },
@@ -1033,7 +1030,6 @@ private fun ExecutionModeBadge(
     Surface(
         shape = RuntimeTheme.shapes.small,
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, statusColor.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RuntimeTheme.shapes.small)

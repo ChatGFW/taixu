@@ -39,6 +39,7 @@ import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.SectionHeader
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 @Composable
 internal fun BotMemoryPanel(
@@ -51,7 +52,7 @@ internal fun BotMemoryPanel(
 ) {
     var pendingRollback by remember { mutableStateOf<MemoryCommit?>(null) }
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
         verticalArrangement = Arrangement.Top,
     ) {

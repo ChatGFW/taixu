@@ -29,6 +29,9 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -59,8 +62,8 @@ fun WorkspaceRunScreen(
         },
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = runtimeContentPadding(top = padding.calculateTopPadding() + 12.dp, bottom = padding.calculateBottomPadding() + 12.dp),
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(padding)).runtimeListScrollEffects(),
+            contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = 12.dp, bottom = 12.dp)),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             state.error?.let { error ->

@@ -151,83 +151,37 @@ fun AboutCommunityScreen(
     ) {
         item {
             RuntimeSectionTitle("应用版本与更新")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Update,
-                    title = "检查新版本",
-                    subtitle = "基于 GitHub Releases 自动检测与在线升级",
-                    onClick = {
-                        // 检查进行中禁止重复触发
-                        if (updateCheckState !is UpdateCheckState.Checking) {
-                            viewModel?.checkForUpdates(currentVersion)
-                        }
-                    },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Document,
-                    title = "版本更新日志",
-                    subtitle = "查看当前版本 (v$currentVersion) 的更新说明与功能亮点",
-                    onClick = {
-                        viewModel?.loadCurrentReleaseNotes(currentVersion)
-                        showReleaseNotesDialog = true
-                    },
-                )
-                ToggleRow(
-                    icon = RuntimeIconName.Update,
-                    title = "启动时自动检查更新",
-                    subtitle = "应用启动时在后台静默检测新版本",
-                    checked = autoCheckUpdates,
-                    change = { arg0 -> viewModel?.setAutoCheckUpdates(arg0) },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Sparkles,
-                    title = "重看功能引导",
-                    subtitle = "重新展示插件中心、工作坊、多会话终端等首次使用引导",
-                    onClick = {
-                        viewModel?.replayFirstUseGuides()
-                        Toast.makeText(
-                            context,
-                            "已重置功能引导，下次进入相应页面会重新展示",
-                            Toast.LENGTH_SHORT,
-                        ).show()
-                    },
-                )
+            PreferenceSegments {
+                row {
+                    SettingsRow(RuntimeIconName.Update, "检查新版本", "基于 GitHub Releases 自动检测与在线升级",
+                        onClick = { if (updateCheckState !is UpdateCheckState.Checking) viewModel?.checkForUpdates(currentVersion) })
+                }
+                row {
+                    SettingsRow(RuntimeIconName.Document, "版本更新日志", "查看当前版本 (v$currentVersion) 的更新说明与功能亮点",
+                        onClick = { viewModel?.loadCurrentReleaseNotes(currentVersion); showReleaseNotesDialog = true })
+                }
+                row {
+                    ToggleRow(RuntimeIconName.Update, "启动时自动检查更新", "应用启动时在后台静默检测新版本",
+                        checked = autoCheckUpdates, change = { viewModel?.setAutoCheckUpdates(it) })
+                }
+                row {
+                    SettingsRow(RuntimeIconName.Sparkles, "重看功能引导", "重新展示插件中心、工作坊、多会话终端等首次使用引导",
+                        onClick = {
+                            viewModel?.replayFirstUseGuides()
+                            Toast.makeText(context, "已重置功能引导，下次进入相应页面会重新展示", Toast.LENGTH_SHORT).show()
+                        })
+                }
             }
         }
 
         item {
             RuntimeSectionTitle("官方社区与开源")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Github,
-                    title = "GitHub 开源项目",
-                    subtitle = "https://github.com/taixu-lab/taixu · 欢迎 Star 支持",
-                    onClick = { openBrowser(context, "https://github.com/taixu-lab/taixu") },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Qq,
-                    title = "官方 QQ 交流群",
-                    subtitle = "群号: 964382207 · 点击一键加群 / 复制群号",
-                    onClick = { joinQqGroup(context, "964382207") },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Sponsor,
-                    title = "赞助支持",
-                    subtitle = "赞助太墟 · 助力开源持续开发",
-                    onClick = onOpenSponsor,
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Document,
-                    title = stringResource(R.string.settings_oss_entry_title),
-                    subtitle = stringResource(R.string.settings_oss_entry_subtitle),
-                    onClick = onOpenLicenses,
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Info,
-                    title = "关于太墟 · TaiXu",
-                    subtitle = "Android 原生 Linux PRoot 沙箱与 AI 结对中枢",
-                    onClick = { showAboutDialog = true },
-                )
+            PreferenceSegments {
+                row { SettingsRow(RuntimeIconName.Github, "GitHub 开源项目", "https://github.com/taixu-lab/taixu · 欢迎 Star 支持", onClick = { openBrowser(context, "https://github.com/taixu-lab/taixu") }) }
+                row { SettingsRow(RuntimeIconName.Qq, "官方 QQ 交流群", "群号: 964382207 · 点击一键加群 / 复制群号", onClick = { joinQqGroup(context, "964382207") }) }
+                row { SettingsRow(RuntimeIconName.Sponsor, "赞助支持", "赞助太墟 · 助力开源持续开发", onClick = onOpenSponsor) }
+                row { SettingsRow(RuntimeIconName.Document, stringResource(R.string.settings_oss_entry_title), stringResource(R.string.settings_oss_entry_subtitle), onClick = onOpenLicenses) }
+                row { SettingsRow(RuntimeIconName.Info, "关于太墟 · TaiXu", "Android 原生 Linux PRoot 沙箱与 AI 结对中枢", onClick = { showAboutDialog = true }) }
             }
         }
     }

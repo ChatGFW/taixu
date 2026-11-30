@@ -417,11 +417,7 @@ private fun DistroItemCard(
                     onClick = onUninstall,
                     enabled = canOperateMulti && !isRestoring && !isDeleting,
                     shape = RuntimeTheme.shapes.medium,
-                    border = BorderStroke(
-                        1.dp,
-                        if (canOperateMulti && !isRestoring && !isDeleting) RuntimeTheme.colorScheme.error.copy(alpha = 0.5f)
-                        else RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                    ),
+                    border = if (canOperateMulti && !isRestoring && !isDeleting) BorderStroke(1.dp, RuntimeTheme.colorScheme.error) else null,
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = RuntimeTheme.colorScheme.error,
                         disabledContentColor = RuntimeTheme.colorScheme.error.copy(alpha = 0.38f),

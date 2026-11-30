@@ -111,7 +111,7 @@ fun EnvironmentVariableSettingsScreen(
         },
     ) {
         item {
-            SettingsGroup {
+            PreferenceSurface {
                 SettingsRow(
                     icon = RuntimeIconName.Shield,
                     title = "Agent 隐私遮盖",
@@ -238,21 +238,23 @@ fun EnvironmentVariableSettingsScreen(
             }
         } else {
             item {
-                SettingsGroup {
-                    effectiveEntries.forEachIndexed { index, entry ->
+                PreferenceSegments {
+                    effectiveEntries.forEach { entry ->
                         val managedEntry = entries.firstOrNull { it.key == entry.key }
-                        SettingsRow(
-                            icon = RuntimeIconName.Key,
-                            title = entry.key,
-                            subtitle = entry.value.ifEmpty { "（空值）" },
-                            onClick = {
-                                if (managedEntry == null) {
-                                    openEnvironmentEditor(null, entry.key, entry.value)
-                                } else {
-                                    openEnvironmentEditor(managedEntry, managedEntry.key, values[managedEntry.key].orEmpty())
-                                }
-                            },
-                        )
+                        row {
+                            SettingsRow(
+                                icon = RuntimeIconName.Key,
+                                title = entry.key,
+                                subtitle = entry.value.ifEmpty { "（空值）" },
+                                onClick = {
+                                    if (managedEntry == null) {
+                                        openEnvironmentEditor(null, entry.key, entry.value)
+                                    } else {
+                                        openEnvironmentEditor(managedEntry, managedEntry.key, values[managedEntry.key].orEmpty())
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }

@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -85,6 +86,7 @@ import android.widget.Toast
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeExpandChevron
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 @Composable
 internal fun StatusDivider() {
@@ -153,7 +155,7 @@ internal fun BranchBrowserSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -310,7 +312,7 @@ internal fun SubagentResultSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         LazyColumn(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -515,8 +517,7 @@ internal fun RuntimeTimelineSheet(
         var scratchpadsExpanded by rememberSaveable { mutableStateOf(false) }
 
         LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -718,7 +719,6 @@ private fun CollapsibleRuntimeSectionCard(
     Surface(
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
         shape = RuntimeTheme.shapes.small,
-        border = BorderStroke(0.6.dp, RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -931,11 +931,10 @@ private fun RoundSection(
             Surface(
                 color = RuntimeTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
                 shape = RuntimeTheme.shapes.chip,
-                border = BorderStroke(0.6.dp, RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 6.dp)
-                    .clip(RuntimeTheme.shapes.chip)
+                    .squircleClip(8.dp)
                     .clickable(enabled = onNavigateToMessage != null) {
                         onNavigateToMessage?.invoke(userMsg.id)
                     },

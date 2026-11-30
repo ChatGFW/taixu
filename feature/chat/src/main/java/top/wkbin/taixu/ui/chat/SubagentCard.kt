@@ -86,17 +86,14 @@ fun SubagentCard(
     val failedCount = taskBranches.count { it?.faulted == true }
     val hasProgress = taskBranches.any { it != null }
 
-    val cardBorderColor = if (isFinished) {
-        if (isSuccess) RuntimeTheme.colorScheme.primary.copy(alpha = 0.4f)
-        else RuntimeTheme.colorScheme.error.copy(alpha = 0.4f)
-    } else {
-        semanticColors().warning.copy(alpha = 0.5f)
-    }
-
     Surface(
         shape = RuntimeTheme.shapes.small,
         color = RuntimeTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.5f),
-        border = androidx.compose.foundation.BorderStroke(0.6.dp, cardBorderColor.copy(alpha = 0.35f)),
+        border = when {
+            !isFinished -> androidx.compose.foundation.BorderStroke(1.dp, semanticColors().warning)
+            !isSuccess -> androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.error)
+            else -> null
+        },
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -234,7 +231,6 @@ fun SubagentCard(
                     Surface(
                         shape = RuntimeTheme.shapes.extraSmall,
                         color = roleColor.copy(alpha = 0.1f),
-                        border = androidx.compose.foundation.BorderStroke(0.5.dp, roleColor.copy(alpha = 0.3f)),
                         modifier = Modifier.clickable(enabled = clickable) {
                             targetBranch?.let { onOpenSubagent?.invoke(it) }
                         },

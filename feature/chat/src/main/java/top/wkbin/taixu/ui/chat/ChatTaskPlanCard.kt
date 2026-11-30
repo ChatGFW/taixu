@@ -88,7 +88,6 @@ internal fun TaskPlanCard(steps: List<TaskStepItem>, modifier: Modifier = Modifi
                 expanded = !expanded
             },
         color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.35f)),
         shape = RuntimeTheme.shapes.small,
     ) {
         Column(

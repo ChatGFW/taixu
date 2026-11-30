@@ -50,6 +50,7 @@ import androidx.compose.ui.res.stringResource
 import java.util.UUID
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 /**
@@ -66,7 +67,7 @@ fun WorkshopSigningScreen(onBack: () -> Unit, viewModel: WorkshopSigningViewMode
     var deleteTarget by remember { mutableStateOf<WorkshopKeystore?>(null) }
 
     Scaffold(containerColor = RuntimeTheme.colorScheme.background, topBar = { RuntimeTopBar(stringResource(R.string.workshop_signing_title), onBack, stringResource(R.string.workshop_signing_subtitle)) }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().then(runtimeScrollViewport(padding)), contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = 12.dp, bottom = 24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().then(runtimeScrollViewport(padding)).runtimeListScrollEffects(), contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = 12.dp, bottom = 24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { SectionHeader(stringResource(R.string.workshop_signing_section), stringResource(R.string.workshop_signing_section_description)) }
             item {
                 RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
@@ -74,11 +75,9 @@ fun WorkshopSigningScreen(onBack: () -> Unit, viewModel: WorkshopSigningViewMode
                     RuntimeButton(onClick = { showCreate = true }, enabled = !busy, modifier = Modifier) { Text(stringResource(R.string.workshop_signing_create)) }
                 }
             }
-            if (message != null) {
-                item {
-                    Surface(color = RuntimeTheme.colorScheme.secondaryContainer, shape = RuntimeTheme.shapes.small) {
-                        Text(message.orEmpty(), style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth().padding(10.dp))
-                    }
+            if (message != null) item {
+                Surface(color = RuntimeTheme.colorScheme.secondaryContainer, shape = RuntimeTheme.shapes.small) {
+                    Text(message.orEmpty(), style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSecondaryContainer, modifier = Modifier.fillMaxWidth().padding(10.dp))
                 }
             }
             if (keystores.isEmpty()) {

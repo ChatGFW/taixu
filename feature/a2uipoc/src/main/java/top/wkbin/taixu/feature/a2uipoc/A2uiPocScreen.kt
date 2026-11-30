@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.coroutines.delay
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollViewport
 
 /** 当前聊天会话。卡片用它给 surfaceId 加前缀，和工具执行时写入总线的会话一致。 */
 val LocalA2uiSessionId = staticCompositionLocalOf { "" }
@@ -186,8 +190,8 @@ fun A2uiPocScreen(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
             )
         },
     ) { padding ->
-        Column(modifier.fillMaxWidth().padding(padding)) {
-            if (surfaces.isEmpty()) {
+        if (surfaces.isEmpty()) {
+            Column(modifier = modifier.fillMaxWidth().padding(padding)) {
                 RuntimeCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                     Text(
                         stringResource(R.string.fa2ui_empty_hint),
@@ -195,35 +199,35 @@ fun A2uiPocScreen(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    items(surfaces, key = { "${it.sessionId}:${it.surfaceId}" }) { payload ->
-                        Surface(
-                            shape = RuntimeTheme.shapes.medium,
-                            tonalElevation = 1.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(
-                                    payload.title,
-                                    style = RuntimeTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                A2uiSurfaceHost(
-                                    surfaceId = payload.surfaceId,
-                                    messagesJson = payload.messagesJson,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    sessionId = payload.sessionId,
-                                )
-                            }
+            }
+        } else {
+            LazyColumn(
+                modifier = modifier.fillMaxSize().then(runtimeScrollViewport(padding)).runtimeListScrollEffects(),
+                contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(surfaces, key = { "${it.sessionId}:${it.surfaceId}" }) { payload ->
+                    Surface(
+                        shape = RuntimeTheme.shapes.medium,
+                        tonalElevation = 1.dp,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                payload.title,
+                                style = RuntimeTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            A2uiSurfaceHost(
+                                surfaceId = payload.surfaceId,
+                                messagesJson = payload.messagesJson,
+                                modifier = Modifier.fillMaxWidth(),
+                                sessionId = payload.sessionId,
+                            )
                         }
                     }
-                    item { Spacer(Modifier.height(8.dp)) }
                 }
+                item { Spacer(Modifier.height(8.dp)) }
             }
         }
     }

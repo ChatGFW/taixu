@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -35,12 +34,14 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconButton as IconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeSwitch as Switch
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.ButtonDefaults
@@ -76,7 +77,6 @@ fun StorageMountSettingsScreen(
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
@@ -89,7 +89,8 @@ fun StorageMountSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(runtimeScrollViewport(padding)),
+                .then(runtimeScrollViewport(padding))
+                .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
             contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
@@ -110,19 +111,8 @@ fun StorageMountSettingsScreen(
 
             // 1. 系统预置快捷挂载
             item {
-                Text(
-                    text = "系统预设快捷挂载",
-                    style = RuntimeTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                    color = RuntimeTheme.colorScheme.primary,
-                    modifier = Modifier.padding(start = 4.dp, bottom = 4.dp),
-                )
-                RuntimeCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    containerColor = RuntimeTheme.colorScheme.surfaceContainer,
-                    shape = RuntimeTheme.shapes.extraLarge,
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Column {
+                PersonalizationSection("系统预设快捷挂载") {
+                    PreferenceSurface(first = true, last = false) {
                         MountToggleRow(
                             icon = RuntimeIconName.FolderDownload,
                             title = "下载目录 (Download)",
@@ -132,6 +122,8 @@ fun StorageMountSettingsScreen(
                             onCheckedChange = { arg0 -> viewModel?.setMountDownloadEnabled(arg0) },
                             enabled = !localMountsOnly,
                         )
+                    }
+                    PreferenceSurface(first = false, last = false) {
                         MountToggleRow(
                             icon = RuntimeIconName.Document,
                             title = "文档目录 (Documents)",
@@ -141,6 +133,8 @@ fun StorageMountSettingsScreen(
                             onCheckedChange = { arg0 -> viewModel?.setMountDocumentsEnabled(arg0) },
                             enabled = !localMountsOnly,
                         )
+                    }
+                    PreferenceSurface(first = false, last = true) {
                         MountToggleRow(
                             icon = RuntimeIconName.SdCard,
                             title = "完整共享存储 (/sdcard)",
@@ -161,12 +155,7 @@ fun StorageMountSettingsScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "自定义映射绑定",
-                        style = RuntimeTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium),
-                        color = RuntimeTheme.colorScheme.primary,
-                        modifier = Modifier.padding(start = 4.dp),
-                    )
+                    RuntimeSectionTitle("自定义映射绑定", modifier = Modifier.weight(1f))
                     RuntimeIconButton(onClick = { showAddDialog = true }, enabled = !localMountsOnly,
                         contentDescription = "新增挂载") {
                         RuntimeIcon(RuntimeIconName.Plus, Modifier.size(20.dp))

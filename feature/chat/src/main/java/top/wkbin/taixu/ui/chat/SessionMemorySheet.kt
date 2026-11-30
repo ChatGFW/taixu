@@ -43,6 +43,7 @@ import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.TaixuMemoryEmptyIllustration
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.harness.operation.FailureMemoryAccess
 
 /**
@@ -83,7 +84,7 @@ internal fun SessionMemorySheet(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (failureMemoryAccess != null) {

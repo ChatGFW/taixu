@@ -112,7 +112,7 @@ fun SshSettingsScreen(
 
         item {
             RuntimeSectionTitle("服务状态")
-            SettingsGroup {
+            PreferenceSurface {
                 SettingsRow(
                     icon = RuntimeIconName.Server,
                     title = "启用 SSH 服务",
@@ -149,36 +149,42 @@ fun SshSettingsScreen(
 
         item {
             RuntimeSectionTitle("登录认证")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Admin,
-                    title = "登录用户名",
-                    subtitle = "PRoot Linux 沙箱管理员账户",
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Key,
-                    title = "登录密码",
-                    subtitle = if (settings.passwordConfigured) "密码已加密保存，可点击修改或清除" else "尚未设置，使用密码登录前必须配置",
-                    onClick = { showPasswordDialog = true },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Shield,
-                    title = "允许密码登录",
-                    subtitle = if (settings.passwordAuthEnabled) "连接时输入 root 对应密码" else "密码认证已关闭",
-                    trailing = {
-                        RuntimeSwitch(
-                            checked = settings.passwordAuthEnabled,
-                            onCheckedChange = { enabled ->
-                                if (enabled && !settings.passwordConfigured) {
-                                    showPasswordDialog = true
-                                } else {
-                                    viewModel?.setPasswordAuthEnabled(enabled)
-                                }
-                            },
-                            enabled = !busy,
-                        )
-                    },
-                )
+            PreferenceSegments {
+                row {
+                    SettingsRow(
+                        icon = RuntimeIconName.Admin,
+                        title = "登录用户名",
+                        subtitle = "PRoot Linux 沙箱管理员账户",
+                    )
+                }
+                row {
+                    SettingsRow(
+                        icon = RuntimeIconName.Key,
+                        title = "登录密码",
+                        subtitle = if (settings.passwordConfigured) "密码已加密保存，可点击修改或清除" else "尚未设置，使用密码登录前必须配置",
+                        onClick = { showPasswordDialog = true },
+                    )
+                }
+                row {
+                    SettingsRow(
+                        icon = RuntimeIconName.Shield,
+                        title = "允许密码登录",
+                        subtitle = if (settings.passwordAuthEnabled) "连接时输入 root 对应密码" else "密码认证已关闭",
+                        trailing = {
+                            RuntimeSwitch(
+                                checked = settings.passwordAuthEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (enabled && !settings.passwordConfigured) {
+                                        showPasswordDialog = true
+                                    } else {
+                                        viewModel?.setPasswordAuthEnabled(enabled)
+                                    }
+                                },
+                                enabled = !busy,
+                            )
+                        },
+                    )
+                }
             }
         }
 
@@ -223,7 +229,7 @@ fun SshSettingsScreen(
 
         item {
             RuntimeSectionTitle("网络配置")
-            SettingsGroup {
+            PreferenceSurface {
                 val portValue = portText.toIntOrNull()
                 val portValid = portValue != null && portValue in 1024..65535
                 SettingsPortEditor(

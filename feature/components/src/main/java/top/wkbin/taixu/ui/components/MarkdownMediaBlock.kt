@@ -13,9 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,7 +45,6 @@ internal fun RemoteMediaBlock(block: MdRemoteMedia, cacheKey: String? = null) {
     var loaded by remember(cacheKey, block.url) { mutableStateOf(false) }
     var failed by remember(cacheKey, block.url) { mutableStateOf(false) }
     var aspectRatio by remember(cacheKey, block.url) { mutableFloatStateOf(0f) }
-    val shape = RoundedCornerShape(14.dp)
     val density = LocalDensity.current
     val decodeWidthPx = with(density) { MEDIA_MAX_WIDTH.roundToPx() }
     val decodeHeightPx = with(density) { MEDIA_MAX_HEIGHT.roundToPx() }
@@ -86,7 +85,7 @@ internal fun RemoteMediaBlock(block: MdRemoteMedia, cacheKey: String? = null) {
     Box(
         modifier = Modifier
             .size(imageWidth, imageHeight)
-            .clip(shape)
+            .squircleClip(14.dp)
             .background(RuntimeTheme.colorScheme.surfaceContainerHigh)
             .then(if (loaded) Modifier.clickable { previewing = true } else Modifier),
         contentAlignment = Alignment.Center,

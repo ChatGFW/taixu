@@ -53,6 +53,7 @@ import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 private enum class SetupPermission(val title: Int, val description: Int, val icon: RuntimeIconName) {
     NOTIFICATION(R.string.onboarding_permission_notification, R.string.onboarding_permission_notification_hint, RuntimeIconName.Chat),
     LOCAL_NETWORK(R.string.onboarding_permission_local_network, R.string.onboarding_permission_local_network_hint, RuntimeIconName.Network),
@@ -104,7 +105,7 @@ internal fun OnboardingPermissionPage(
     }
 
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(horizontal = 12.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

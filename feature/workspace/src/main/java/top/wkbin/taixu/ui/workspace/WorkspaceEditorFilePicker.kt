@@ -30,6 +30,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeModalBottomSheet
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
 
@@ -73,7 +74,7 @@ internal fun WorkspaceEditorFilePicker(
             )
         }
         LazyColumn(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 450.dp).runtimeListScrollEffects(),
             contentPadding = runtimeContentPadding(top = 8.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {

@@ -15,9 +15,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
@@ -160,8 +160,7 @@ fun SpotlightGuideOverlay(
                     end = if (anchorOnRight) 16.dp else 0.dp,
                 )
                 .fillMaxWidth(tooltipWidthFraction)
-                .clip(RoundedCornerShape(16.dp))
-                .background(RuntimeTheme.colorScheme.surfaceContainerHighest)
+                .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHighest, 16.dp)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {

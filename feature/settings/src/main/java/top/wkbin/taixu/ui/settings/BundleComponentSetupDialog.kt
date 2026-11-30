@@ -280,7 +280,6 @@ private fun InstalledComponentRow(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RuntimeTheme.shapes.small,
-        border = BorderStroke(1.dp, successStatusColor().copy(alpha = 0.25f)),
         color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.45f),
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

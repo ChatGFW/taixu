@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.sp
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -749,20 +750,13 @@ private fun RunConsoleModal(
                     }
                 }
 
-                Surface(
-                    color = Color(0xFF0F172A),
-                    shape = RuntimeTheme.shapes.chip,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(300.dp),
-                ) {
+                val sem = semanticColors()
+                Surface(color = sem.terminalSurface, shape = RuntimeTheme.shapes.chip, modifier = Modifier.fillMaxWidth().height(300.dp)) {
                     Box(Modifier.fillMaxSize().padding(10.dp)) {
                         Text(
                             text = consoleOutput,
-                            color = Color(0xFFE2E8F0),
-                            style = RuntimeTheme.typography.bodySmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                            ),
+                            color = sem.terminalText,
+                            style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             modifier = Modifier.verticalScroll(scrollState),
                         )
                     }
@@ -1062,7 +1056,7 @@ private fun NodeInspectorCard(
                     Surface(
                         color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
                         shape = RuntimeTheme.shapes.small,
-                        border = BorderStroke(1.dp, semanticColors().info.copy(alpha = 0.4f)),
+                        border = BorderStroke(1.dp, semanticColors().info),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1396,16 +1390,17 @@ private fun BranchRouterCard(
     var successTargetId by remember(otherNodes) { mutableStateOf(otherNodes.firstOrNull()?.id.orEmpty()) }
     var failureTargetId by remember(otherNodes) { mutableStateOf(otherNodes.getOrNull(1)?.id ?: otherNodes.firstOrNull()?.id.orEmpty()) }
 
+    val branchColor = semanticColors().warning
     Surface(
         color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
         shape = RuntimeTheme.shapes.small,
-        border = BorderStroke(1.dp, Color(0xFFEAB308).copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, branchColor),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                RuntimeIcon(RuntimeIconName.Link, Modifier.size(16.dp), tint = Color(0xFFEAB308))
-                Text("可视化条件分支路由器", style = RuntimeTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = Color(0xFFEAB308))
+                RuntimeIcon(RuntimeIconName.Link, Modifier.size(16.dp), tint = branchColor)
+                Text("可视化条件分支路由器", style = RuntimeTheme.typography.titleSmall, fontWeight = FontWeight.Medium, color = branchColor)
             }
 
             Surface(
@@ -1462,8 +1457,8 @@ private fun BranchRouterCard(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Surface(shape = CircleShape, color = Color(0xFFF43F5E).copy(alpha = 0.18f)) {
-                    Text("✘ 失败分支 (exitCode != 0)", style = RuntimeTheme.typography.labelSmall, color = Color(0xFFF43F5E), modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                Surface(shape = CircleShape, color = RuntimeTheme.colorScheme.error.copy(alpha = 0.18f)) {
+                    Text("✘ 失败分支 (exitCode != 0)", style = RuntimeTheme.typography.labelSmall, color = RuntimeTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
                 if (failureEdge != null) {
                     val target = state.definition.nodes.firstOrNull { it.id == failureEdge.toNodeId }

@@ -61,6 +61,7 @@ import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.*
@@ -445,11 +446,8 @@ internal fun ModelEditorContent(
     }
 
     LazyColumn(
-        modifier = modifier.fillMaxSize().imePadding(),
-        contentPadding = runtimeScrollContentPadding(
-            scaffoldPadding,
-            runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-        ),
+        modifier = modifier.fillMaxSize().imePadding().runtimeListScrollEffects(),
+        contentPadding = runtimeScrollContentPadding(scaffoldPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
         verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
     ) {
         // The preset card is one selection target, leaving the full name room to wrap.

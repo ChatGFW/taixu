@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.runtime.WorkspaceProject
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalogState
 
@@ -124,7 +125,7 @@ internal fun NewSessionDialog(
 
                 LazyColumn(
                     // A nested lazy list needs finite constraints inside the scrolling dialog form.
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp).runtimeListScrollEffects(),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     item {

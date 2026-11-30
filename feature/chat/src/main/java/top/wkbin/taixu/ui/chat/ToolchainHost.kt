@@ -7,7 +7,7 @@ import androidx.compose.runtime.getValue
 import top.wkbin.taixu.ui.miuix.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -33,7 +33,7 @@ internal fun ToolchainSheet(
     onGapChanged: (Boolean) -> Unit,
 ) {
     val viewModel: ToolchainViewModel = koinViewModel()
-    val hasGap by viewModel.hasGap.collectAsState()
+    val hasGap by viewModel.hasGap.collectAsStateWithLifecycle()
 
     // 打开面板只在缓存过期时重测；用户点「重新检测」才会强制刷新
     LaunchedEffect(Unit) { viewModel.refresh(force = false) }

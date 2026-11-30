@@ -104,99 +104,64 @@ fun SystemDevSettingsScreen(
     PersonalizationScaffold(stringResource(R.string.personal_diagnostics_title), onBack) {
         item {
             RuntimeSectionTitle("进程保活与唤醒")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Shield,
-                    title = "厂商后台防杀与权限向导",
-                    subtitle = "自启动、电池无限制、多任务加锁等 OEM 专属配置指引",
-                    onClick = onOpenPermissionGuide,
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Battery,
-                    title = "电池优化与后台保活",
-                    subtitle = "豁免系统电池限制，防止 Agent 息屏被冻结",
-                    onClick = { showBatteryDialog = true },
-                )
-                if (isRestrictiveRom) {
-                    SettingsRow(
-                        icon = RuntimeIconName.Cpu,
-                        title = "$romLabel 快捷自启动跳转",
-                        subtitle = "一键直达厂商系统自启动管理设置项",
+            PreferenceSegments {
+                row { SettingsRow(RuntimeIconName.Shield, "厂商后台防杀与权限向导", "自启动、电池无限制、多任务加锁等 OEM 专属配置指引", onClick = onOpenPermissionGuide) }
+                row { SettingsRow(RuntimeIconName.Battery, "电池优化与后台保活", "豁免系统电池限制，防止 Agent 息屏被冻结", onClick = { showBatteryDialog = true }) }
+                if (isRestrictiveRom) row {
+                    SettingsRow(RuntimeIconName.Cpu, "$romLabel 快捷自启动跳转", "一键直达厂商系统自启动管理设置项",
                         onClick = {
                             runCatching { RomAutostartHelper.openAutostartSettings(context) }.onFailure {
                                 Toast.makeText(context, "无法跳转厂商设置，请在系统设置的应用管理中手动配置", Toast.LENGTH_LONG).show()
                             }
-                        },
-                    )
+                        })
                 }
-                SettingsRow(
-                    icon = RuntimeIconName.Cpu,
-                    title = "Android 12 子进程限制",
-                    subtitle = "解除 Phantom Process 最多 32 个的后台限制",
-                    onClick = {
-                        showPhantomProcessDialog = true
-                        viewModel?.refreshPhantomProcessLimit()
-                    },
-                )
+                row {
+                    SettingsRow(RuntimeIconName.Cpu, "Android 12 子进程限制", "解除 Phantom Process 最多 32 个的后台限制",
+                        onClick = { showPhantomProcessDialog = true; viewModel?.refreshPhantomProcessLimit() })
+                }
             }
             SafeModeStatusSection()
         }
         item {
             RuntimeSectionTitle("Android 系统调试与日志")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Terminal,
-                    title = "无线 ADB 与日志抓取",
-                    subtitle = "mDNS 自动配对发现、免配对自动重连与 Logcat 实时工作台",
-                    onClick = onOpenAdbLogcat,
-                )
+            PreferenceSurface {
+                SettingsRow(RuntimeIconName.Terminal, "无线 ADB 与日志抓取", "mDNS 自动配对发现、免配对自动重连与 Logcat 实时工作台", onClick = onOpenAdbLogcat)
             }
         }
 
         item {
             RuntimeSectionTitle("太墟自定义迭代与实验")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Code,
-                    title = "自定义迭代（TaiXuDev）",
-                    subtitle = "在手机沙盒中调用 AI 开发太墟自身并云端构建 APK",
-                    onClick = onOpenCustomIteration,
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Palette,
-                    title = stringResource(R.string.settings_feature_a2ui_title),
-                    subtitle = stringResource(R.string.settings_feature_a2ui_subtitle),
-                    onClick = onOpenA2uiPoc,
-                )
+            PreferenceSegments {
+                row { SettingsRow(RuntimeIconName.Code, "自定义迭代（TaiXuDev）", "在手机沙盒中调用 AI 开发太墟自身并云端构建 APK", onClick = onOpenCustomIteration) }
+                row { SettingsRow(RuntimeIconName.Palette, stringResource(R.string.settings_feature_a2ui_title), stringResource(R.string.settings_feature_a2ui_subtitle), onClick = onOpenAdbLogcat.let { onOpenA2uiPoc }) }
             }
         }
 
         item {
             RuntimeSectionTitle("开发者调试与控制台")
-            SettingsGroup {
-                DeveloperAccessSettings(developer, { viewModel?.setDeveloperMode(it) }, onOpenDeveloper, hostControls = viewModel != null)
-                ToggleRow(
-                    icon = RuntimeIconName.Cpu,
-                    title = "QEMU x86_64 兼容模式",
-                    subtitle = if (qemuCompatibilityReady) {
-                        "允许明确请求的会话使用 QEMU x86_64 user-mode；ARM64 会话不受影响"
-                    } else {
-                        "未检测到 QEMU x86_64 兼容环境，请先在插件中心安装 qemu-x86-64-compat 插件"
-                    },
-                    checked = qemuCompatibilityEnabled && qemuCompatibilityReady,
-                    enabled = qemuCompatibilityReady,
-                    change = { arg0 -> viewModel?.setQemuCompatibilityEnabled(arg0) },
-                )
-                Text(
-                    text = qemuCompatibilityMessage ?: if (qemuCompatibilityEnabled) {
-                        "已开启。兼容插件只提供 ARM64 QEMU user-mode 与最小 x86_64 RootFS。"
-                    } else {
-                        "默认关闭，不会下载或使用 x86_64 工具。开启后仅对明确选择兼容环境的第三方项目生效，不会改变 APK 的 arm64-v8a 默认 ABI。"
-                    },
-                    style = RuntimeTheme.typography.bodySmall,
-                    color = if (qemuCompatibilityReady) RuntimeTheme.colorScheme.onSurfaceVariant else RuntimeTheme.colorScheme.error,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
-                )
+            PreferenceSegments {
+                row { DeveloperAccessSettings(developer, { viewModel?.setDeveloperMode(it) }, onOpenDeveloper, hostControls = viewModel != null) }
+                row {
+                    ToggleRow(
+                        icon = RuntimeIconName.Cpu,
+                        title = "QEMU x86_64 兼容模式",
+                        subtitle = if (qemuCompatibilityReady) "允许明确请求的会话使用 QEMU x86_64 user-mode；ARM64 会话不受影响"
+                        else "未检测到 QEMU x86_64 兼容环境，请先在插件中心安装 qemu-x86-64-compat 插件",
+                        checked = qemuCompatibilityEnabled && qemuCompatibilityReady,
+                        enabled = qemuCompatibilityReady,
+                        change = { arg0 -> viewModel?.setQemuCompatibilityEnabled(arg0) },
+                    )
+                    Text(
+                        text = qemuCompatibilityMessage ?: if (qemuCompatibilityEnabled) {
+                            "已开启。兼容插件只提供 ARM64 QEMU user-mode 与最小 x86_64 RootFS。"
+                        } else {
+                            "默认关闭，不会下载或使用 x86_64 工具。开启后仅对明确选择兼容环境的第三方项目生效，不会改变 APK 的 arm64-v8a 默认 ABI。"
+                        },
+                        style = RuntimeTheme.typography.bodySmall,
+                        color = if (qemuCompatibilityReady) RuntimeTheme.colorScheme.onSurfaceVariant else RuntimeTheme.colorScheme.error,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    )
+                }
             }
         }
         }

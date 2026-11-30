@@ -31,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -68,6 +67,7 @@ import top.wkbin.taixu.ui.components.SectionHeader
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.*
@@ -168,7 +168,6 @@ fun AgentSettingsScreen(
 
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
@@ -185,7 +184,8 @@ fun AgentSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .then(runtimeScrollViewport(padding)),
+                .then(runtimeScrollViewport(padding))
+                .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
             contentPadding = runtimeScrollContentPadding(padding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
         ) {
@@ -201,35 +201,29 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("思考呈现与翻译")
             }
             item {
-                AgentSettingsGroup {
-                    AgentToggleRow(
-                        icon = RuntimeIconName.Brain,
-                        title = "默认展开模型思考过程",
-                        subtitle = if (thinkingExpanded) "聊天界面中新生成的思考过程将默认展开呈现" else "思考过程（包括生成中内容）默认折叠，点击可展开查看",
-                        checked = thinkingExpanded,
-                        onCheckedChange = { arg0 -> viewModel?.setThinkingExpanded(arg0) },
-                    )
-                    AgentToggleRow(
-                        icon = RuntimeIconName.Globe,
-                        title = "展开时自动翻译英文思考为中文",
-                        subtitle = if (thinkingAutoTranslate) "展开思考块时若检测为英文将自动调用本地离线模型翻译呈现" else "仅在点击思考块上的翻译按钮时进行翻译",
-                        checked = thinkingAutoTranslate,
-                        onCheckedChange = { arg0 -> viewModel?.setThinkingAutoTranslate(arg0) },
-                    )
-                    AgentToggleRow(
-                        icon = RuntimeIconName.Compress,
-                        title = "自动收拢历史轮次的思考与工具过程",
-                        subtitle = if (chatRoundCollapse) "已结束的历史轮次中，超过 2 步的思考与工具调用将收拢为「展开更多」摘要，点击即可展开；当前进行中的轮次始终完整呈现" else "关闭时保持自然单行流：全部思考过程与工具调用逐条平铺呈现",
-                        checked = chatRoundCollapse,
-                        onCheckedChange = { arg0 -> viewModel?.setChatRoundCollapse(arg0) },
-                    )
+                PreferenceSegments {
+                    row {
+                        AgentToggleRow(RuntimeIconName.Brain, "默认展开模型思考过程",
+                            if (thinkingExpanded) "聊天界面中新生成的思考过程将默认展开呈现" else "思考过程（包括生成中内容）默认折叠，点击可展开查看",
+                            thinkingExpanded) { viewModel?.setThinkingExpanded(it) }
+                    }
+                    row {
+                        AgentToggleRow(RuntimeIconName.Globe, "展开时自动翻译英文思考为中文",
+                            if (thinkingAutoTranslate) "展开思考块时若检测为英文将自动调用本地离线模型翻译呈现" else "仅在点击思考块上的翻译按钮时进行翻译",
+                            thinkingAutoTranslate) { viewModel?.setThinkingAutoTranslate(it) }
+                    }
+                    row {
+                        AgentToggleRow(RuntimeIconName.Compress, "自动收拢历史轮次的思考与工具过程",
+                            if (chatRoundCollapse) "已结束的历史轮次中，超过 2 步的思考与工具调用将收拢为「展开更多」摘要，点击即可展开；当前进行中的轮次始终完整呈现" else "关闭时保持自然单行流：全部思考过程与工具调用逐条平铺呈现",
+                            chatRoundCollapse) { viewModel?.setChatRoundCollapse(it) }
+                    }
                 }
             }
             item {
                 AgentBlockTitle("思考流离线翻译语种模型")
             }
             item {
-                AgentSettingsGroup {
+                PreferenceSurface {
                     TranslationModelCard(
                         status = translationModelStatus,
                         onDownload = { viewModel?.downloadTranslationModel() },
@@ -242,33 +236,20 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("执行上下文")
             }
             item {
-                AgentSettingsGroup {
-                    AgentToggleRow(
-                        icon = RuntimeIconName.FolderOpen,
-                        title = "自动注入关联工作区路径",
-                        subtitle = "当会话关联了工作区时，执行 base 命令默认以该目录为工作路径 (cwd)",
-                        checked = autoWorkspaceCwd,
-                        onCheckedChange = { arg0 -> viewModel?.setAutoWorkspaceCwd(arg0) },
-                    )
-                    AgentToggleRow(
-                        icon = RuntimeIconName.Compress,
-                        title = "智能压缩 Agent 命令输出",
-                        subtitle = "减少 Agent 读取 git、搜索、测试与构建日志时的上下文消耗；终端与原始文件不受影响",
-                        checked = commandOutputCompressionEnabled,
-                        onCheckedChange = { arg0 -> viewModel?.setCommandOutputCompressionEnabled(arg0) },
-                    )
-                    ApprovalModeSelectorRow(
-                        mode = approvalMode,
-                        onModeChange = { arg0 -> viewModel?.setApprovalMode(arg0) },
-                    )
-                    RunModeSelectorRow(
-                        mode = runMode,
-                        onModeChange = { arg0 -> viewModel?.setRunMode(arg0) },
-                    )
-                    RunningSendModeSelectorRow(
-                        mode = runningSendMode,
-                        onModeChange = { arg0 -> viewModel?.setRunningSendMode(arg0) },
-                    )
+                PreferenceSegments {
+                    row {
+                        AgentToggleRow(RuntimeIconName.FolderOpen, "自动注入关联工作区路径",
+                            "当会话关联了工作区时，执行 base 命令默认以该目录为工作路径 (cwd)",
+                            autoWorkspaceCwd) { viewModel?.setAutoWorkspaceCwd(it) }
+                    }
+                    row {
+                        AgentToggleRow(RuntimeIconName.Compress, "智能压缩 Agent 命令输出",
+                            "减少 Agent 读取 git、搜索、测试与构建日志时的上下文消耗；终端与原始文件不受影响",
+                            commandOutputCompressionEnabled) { viewModel?.setCommandOutputCompressionEnabled(it) }
+                    }
+                    row { ApprovalModeSelectorRow(approvalMode) { viewModel?.setApprovalMode(it) } }
+                    row { RunModeSelectorRow(runMode) { viewModel?.setRunMode(it) } }
+                    row { RunningSendModeSelectorRow(runningSendMode) { viewModel?.setRunningSendMode(it) } }
                 }
             }
             hashlineSettingsItems(agentPrefs)
@@ -276,29 +257,13 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("工具调用限制")
             }
             item {
-                AgentSettingsGroup {
-                    BaseCommandTimeoutSliderRow(
-                        currentValue = baseCommandTimeoutSeconds,
-                        onValueChange = { arg0 -> viewModel?.setBaseCommandTimeoutSeconds(arg0) },
-                    )
-                    FirstResponseTimeoutRow()
-                    RoundsSliderRow(
-                        currentValue = maxToolRounds,
-                        onValueChange = { arg0 -> viewModel?.setMaxToolRounds(arg0) },
-                    )
-                    AutoContinuationSliderRow(
-                        currentValue = roundLimitAutoContinuations,
-                        roundsPerSegment = maxToolRounds,
-                        onValueChange = { arg0 -> viewModel?.setRoundLimitAutoContinuations(arg0) },
-                    )
-                    ToolsPerRoundSliderRow(
-                        currentValue = maxToolsPerRound,
-                        onValueChange = { arg0 -> viewModel?.setMaxToolsPerRound(arg0) },
-                    )
-                    ConsecutiveFailuresSliderRow(
-                        currentValue = maxConsecutiveFailures,
-                        onValueChange = { arg0 -> viewModel?.setMaxConsecutiveFailures(arg0) },
-                    )
+                PreferenceSegments {
+                    row { BaseCommandTimeoutSliderRow(baseCommandTimeoutSeconds) { viewModel?.setBaseCommandTimeoutSeconds(it) } }
+                    row { FirstResponseTimeoutRow() }
+                    row { RoundsSliderRow(maxToolRounds) { viewModel?.setMaxToolRounds(it) } }
+                    row { AutoContinuationSliderRow(roundLimitAutoContinuations, maxToolRounds) { viewModel?.setRoundLimitAutoContinuations(it) } }
+                    row { ToolsPerRoundSliderRow(maxToolsPerRound) { viewModel?.setMaxToolsPerRound(it) } }
+                    row { ConsecutiveFailuresSliderRow(maxConsecutiveFailures) { viewModel?.setMaxConsecutiveFailures(it) } }
                 }
             }
 
@@ -354,26 +319,15 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("压缩策略")
             }
             item {
-                AgentSettingsGroup {
-                    AgentToggleRow(
-                        icon = RuntimeIconName.Compress,
-                        title = "开启上下文智能压缩 (Context Compaction)",
-                        subtitle = "历史超过 Token 折叠线时自动生成结构化摘要，保留近期原文、任务状态与关键文件足迹",
-                        checked = compactionEnabled,
-                        onCheckedChange = { arg0 -> viewModel?.setContextCompactionEnabled(arg0) },
-                    )
+                PreferenceSegments {
+                    row {
+                        AgentToggleRow(RuntimeIconName.Compress, "开启上下文智能压缩 (Context Compaction)",
+                            "历史超过 Token 折叠线时自动生成结构化摘要，保留近期原文、任务状态与关键文件足迹",
+                            compactionEnabled) { viewModel?.setContextCompactionEnabled(it) }
+                    }
                     if (compactionEnabled) {
-                        ContextBudgetSliderRow(
-                            currentValue = contextBudgetTokens,
-                            declaredTokens = activeModelDeclaredTokens,
-                            onValueChange = { arg0 -> viewModel?.setContextBudgetTokens(arg0) },
-                        )
-                        ContextFoldingRatioSliderRow(
-                            currentValue = contextFoldingRatioPercent,
-                            budget = effectiveContextBudget,
-                            declaredTokens = activeModelDeclaredTokens,
-                            onValueChange = { arg0 -> viewModel?.setContextFoldingRatioPercent(arg0) },
-                        )
+                        row { ContextBudgetSliderRow(contextBudgetTokens, activeModelDeclaredTokens) { viewModel?.setContextBudgetTokens(it) } }
+                        row { ContextFoldingRatioSliderRow(contextFoldingRatioPercent, effectiveContextBudget, activeModelDeclaredTokens) { viewModel?.setContextFoldingRatioPercent(it) } }
                     }
                 }
             }
@@ -392,7 +346,7 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("自动委派策略")
             }
             item {
-                AgentSettingsGroup {
+                PreferenceSurface {
                     AgentToggleRow(
                         icon = RuntimeIconName.Bot,
                         title = "自动判断并拆分任务",
@@ -495,7 +449,7 @@ fun AgentSettingsScreen(
                 AgentBlockTitle("技能进化")
             }
             item {
-                AgentSettingsGroup {
+                PreferenceSurface {
                     AgentToggleRow(
                         icon = RuntimeIconName.Sparkles,
                         title = "对话后建议沉淀或修复技能",

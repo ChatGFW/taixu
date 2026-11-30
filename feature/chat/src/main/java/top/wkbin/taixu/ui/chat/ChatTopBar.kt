@@ -191,5 +191,6 @@ private fun ChatSurfacePill(
         selectedIndex = if (phoneOpen) 1 else 0,
         onSelect = { onSelectPhone(it == 1) },
         modifier = Modifier.widthIn(max = 136.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)),
+        keepGlassShape = true,
     )
 }

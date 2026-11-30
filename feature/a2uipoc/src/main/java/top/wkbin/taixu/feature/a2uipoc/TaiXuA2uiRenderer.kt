@@ -15,8 +15,8 @@ import androidx.compose.foundation.layout.height
 import top.wkbin.taixu.feature.a2uipoc.miuix.A2uiSurface
 import top.wkbin.taixu.feature.a2uipoc.miuix.miuixA2uiBasicCatalogV1
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
 import java.security.MessageDigest
 import kotlinx.coroutines.CoroutineScope
@@ -266,7 +266,7 @@ object TaiXuA2uiRenderer {
             processor.activeSurfaces
                 .map { surfaces -> surfaces.firstOrNull { it.id == surfaceId } }
                 .distinctUntilChanged()
-        }.collectAsState(initial = null)
+        }.collectAsStateWithLifecycle(initialValue = null)
         val current = surface ?: return false
         A2uiSurface(
             surfaceModel = current,

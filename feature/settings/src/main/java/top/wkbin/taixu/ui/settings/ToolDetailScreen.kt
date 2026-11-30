@@ -700,9 +700,7 @@ private fun ModelApplyCard(
                             isActive -> RuntimeTheme.colorScheme.surfaceContainerHigh
                             else -> RuntimeTheme.colorScheme.surfaceContainerLow
                         },
-                        border = if (isApplied) {
-                            androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.4f))
-                        } else null,
+                        border = if (isApplied) androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                     ) {
                         Row(
                             modifier = Modifier

@@ -46,7 +46,10 @@ import top.wkbin.taixu.core.database.HarnessSessionEntity
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.theme.semanticColors
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.core.model.SessionRunState
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /** 会话 / 模型 / 新建会话对话框。 */
 @Composable
@@ -160,7 +163,7 @@ internal fun SessionsDialog(
                     }
                 }
                 LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                    modifier = Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(sessions.size, key = { sessions[it].id }) { index ->
@@ -402,16 +405,13 @@ internal fun WorkspaceOption(name: String, path: String, selected: Boolean, onSe
     Row(
         Modifier
             .fillMaxWidth()
+            .squircleSurface(
+                color = if (selected) RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f)
+                else RuntimeTheme.colorScheme.surfaceContainerLow,
+                cornerRadius = 8.dp,
+            )
+            .then(if (selected) Modifier.squircleBorder(1.dp, RuntimeTheme.colorScheme.primary, 8.dp) else Modifier)
             .clickable(onClick = onSelect)
-            .background(
-                if (selected) RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f) else RuntimeTheme.colorScheme.surfaceContainerLow,
-                RuntimeTheme.shapes.chip,
-            )
-            .border(
-                1.dp,
-                if (selected) RuntimeTheme.colorScheme.primary.copy(alpha = 0.4f) else RuntimeTheme.colorScheme.outlineVariant,
-                RuntimeTheme.shapes.chip,
-            )
             .padding(10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

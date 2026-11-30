@@ -36,6 +36,7 @@ import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import java.io.File
 
 // ==================== APK 逆向模板：已安装应用选择器 ====================
@@ -83,7 +84,7 @@ internal fun AppPickerDialog(
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(6.dp))
-                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 420.dp).runtimeListScrollEffects()) {
                         items(apps, key = { it.packageName }) { app ->
                             val label = app.appLabel(context)
                             Row(

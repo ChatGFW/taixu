@@ -362,7 +362,6 @@ private fun ApkSelectorSection(
             Surface(
                 shape = RuntimeTheme.shapes.small,
                 color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(1.dp, RuntimeTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {

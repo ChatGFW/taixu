@@ -26,12 +26,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -161,18 +161,14 @@ fun ArtifactPreviewSheet(
                 .heightIn(min = 420.dp, max = 680.dp),
         ) {
             // 1. 顶栏标题与模式切换
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                color = RuntimeTheme.colorScheme.surfaceContainerLow,
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 16.dp, 16.dp, 0.dp, 0.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
                     // 左侧图标与文件名
                     Row(
                         modifier = Modifier.weight(1f),
@@ -257,7 +253,6 @@ fun ArtifactPreviewSheet(
                             RuntimeIcon(RuntimeIconName.Close, modifier = Modifier.size(20.dp))
                         }
                     }
-                }
             }
 
             HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))

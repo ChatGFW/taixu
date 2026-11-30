@@ -124,7 +124,7 @@ fun FtpSettingsScreen(
 
         item {
             RuntimeSectionTitle("服务状态")
-            SettingsGroup {
+            PreferenceSurface {
                 SettingsRow(
                     icon = RuntimeIconName.Server,
                     title = "启用 FTP 服务",
@@ -232,56 +232,30 @@ fun FtpSettingsScreen(
 
         item {
             RuntimeSectionTitle("登录认证与权限")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Admin,
-                    title = "登录用户名",
-                    subtitle = "FTP 客户端连接时使用的用户名",
-                    onClick = { showUsernameDialog = true },
-                )
-                val passwordSubtitle = if (settings.passwordConfigured) {
-                    "密码已单独配置并加密保存，点击修改或清除"
-                } else if (settings.sshPasswordConfigured) {
-                    "未单独设置，已自动使用 SSH 登录密码"
-                } else {
-                    "未设置密码（免密登录，客户端密码留空或填任意内容即可）"
+            PreferenceSegments {
+                row { SettingsRow(RuntimeIconName.Admin, "登录用户名", "FTP 客户端连接时使用的用户名", onClick = { showUsernameDialog = true }) }
+                val passwordSubtitle = when {
+                    settings.passwordConfigured -> "密码已单独配置并加密保存，点击修改或清除"
+                    settings.sshPasswordConfigured -> "未单独设置，已自动使用 SSH 登录密码"
+                    else -> "未设置密码（免密登录，客户端密码留空或填任意内容即可）"
                 }
-                SettingsRow(
-                    icon = RuntimeIconName.Key,
-                    title = "登录密码",
-                    subtitle = passwordSubtitle,
-                    onClick = { showPasswordDialog = true },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Shield,
-                    title = "允许匿名访问",
-                    subtitle = if (settings.anonymousEnabled) "外部客户端无需用户名/密码即可登录" else "要求输入用户名与密码认证",
-                    trailing = {
-                        RuntimeSwitch(
-                            checked = settings.anonymousEnabled,
-                            onCheckedChange = { arg0 -> viewModel?.toggleAnonymous(arg0) },
-                            enabled = !busy,
-                        )
-                    },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Storage,
-                    title = "只读保护模式",
-                    subtitle = if (settings.readOnly) "只读模式生效：禁止外部写入、修改、重命名或删除文件" else "读写模式：允许外部自由上传、重命名与删除文件",
-                    trailing = {
-                        RuntimeSwitch(
-                            checked = settings.readOnly,
-                            onCheckedChange = { arg0 -> viewModel?.toggleReadOnly(arg0) },
-                            enabled = !busy,
-                        )
-                    },
-                )
+                row { SettingsRow(RuntimeIconName.Key, "登录密码", passwordSubtitle, onClick = { showPasswordDialog = true }) }
+                row {
+                    ToggleRow(RuntimeIconName.Shield, "允许匿名访问",
+                        if (settings.anonymousEnabled) "外部客户端无需用户名/密码即可登录" else "要求输入用户名与密码认证",
+                        settings.anonymousEnabled, { viewModel?.toggleAnonymous(it) }, !busy)
+                }
+                row {
+                    ToggleRow(RuntimeIconName.Storage, "只读保护模式",
+                        if (settings.readOnly) "只读模式生效：禁止外部写入、修改、重命名或删除文件" else "读写模式：允许外部自由上传、重命名与删除文件",
+                        settings.readOnly, { viewModel?.toggleReadOnly(it) }, !busy)
+                }
             }
         }
 
         item {
             RuntimeSectionTitle("网络配置")
-            SettingsGroup {
+            PreferenceSurface {
                 val portValue = portText.toIntOrNull()
                 val portValid = portValue != null && portValue in 1024..65535
                 SettingsPortEditor(

@@ -34,6 +34,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -175,11 +177,7 @@ private fun FloatingChatEdgeHandle(
             modifier = Modifier.size(width = 20.dp, height = 32.dp),
             color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
             shape = shape,
-            border = androidx.compose.foundation.BorderStroke(
-                1.dp,
-                if (running) RuntimeTheme.colorScheme.primary.copy(alpha = 0.6f)
-                else RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-            ),
+            border = if (running) androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
         ) {
             Box(contentAlignment = Alignment.Center) {
                 if (running) {
@@ -215,7 +213,7 @@ private fun FloatingChatCapsule(
 ) {
     Surface(
         modifier = Modifier
-            .clip(RuntimeTheme.shapes.extraLargeIncreased)
+            .squircleClip(16.dp)
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -242,12 +240,8 @@ private fun FloatingChatCapsule(
                 }
             },
         color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.96f),
-        shape = RuntimeTheme.shapes.extraLargeIncreased,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            if (running) RuntimeTheme.colorScheme.primary.copy(alpha = 0.6f)
-            else RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-        ),
+        shape = RuntimeTheme.shapes.medium,
+        border = if (running) androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -333,13 +327,9 @@ private fun FloatingChatPanel(
         modifier = Modifier
             .width(310.dp)
             .height(410.dp)
-            .clip(RuntimeTheme.shapes.medium),
+            .squircleClip(16.dp),
         color = RuntimeTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.98f),
         shape = RuntimeTheme.shapes.medium,
-        border = androidx.compose.foundation.BorderStroke(
-            1.dp,
-            RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-        ),
     ) {
         Column(
             modifier = Modifier
@@ -585,13 +575,7 @@ private fun FloatingChatPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
-                    .clip(RuntimeTheme.shapes.medium)
-                    .background(RuntimeTheme.colorScheme.surfaceContainer)
-                    .border(
-                        0.8.dp,
-                        RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                        RuntimeTheme.shapes.medium,
-                    )
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainer, 16.dp)
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),

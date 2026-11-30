@@ -255,8 +255,8 @@ private fun botShape(first: Boolean, last: Boolean) = RoundedCornerShape(
 )
 
 private fun userShape(first: Boolean, last: Boolean) = RoundedCornerShape(
-    topStart = 24.dp,
-    topEnd = if (first) 24.dp else 6.dp,
-    bottomEnd = if (last) 24.dp else 6.dp,
-    bottomStart = 24.dp,
+    topStart = 16.dp,
+    topEnd = if (first) 16.dp else 4.dp,
+    bottomEnd = if (last) 16.dp else 4.dp,
+    bottomStart = 16.dp,
 )

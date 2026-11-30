@@ -51,9 +51,6 @@ internal fun RoundsSliderRow(
 }
 
 @Composable
-internal fun AgentSettingsGroup(content: @Composable () -> Unit) = SettingsGroup(content)
-
-@Composable
 internal fun AgentBlockTitle(title: String) {
     RuntimeSectionTitle(resolveLegacyString(title))
 }

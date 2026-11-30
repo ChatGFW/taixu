@@ -25,9 +25,9 @@ import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.wkbin.taixu.ui.miuix.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,12 +59,12 @@ internal fun ToolchainPanel(
     viewModel: ToolchainViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val report by viewModel.report.collectAsState()
-    val checkBusy by viewModel.checkBusy.collectAsState()
-    val installBusy by viewModel.installBusy.collectAsState()
-    val failed by viewModel.failed.collectAsState()
-    val logs by viewModel.logs.collectAsState()
-    val installState by viewModel.installState.collectAsState()
+    val report by viewModel.report.collectAsStateWithLifecycle()
+    val checkBusy by viewModel.checkBusy.collectAsStateWithLifecycle()
+    val installBusy by viewModel.installBusy.collectAsStateWithLifecycle()
+    val failed by viewModel.failed.collectAsStateWithLifecycle()
+    val logs by viewModel.logs.collectAsStateWithLifecycle()
+    val installState by viewModel.installState.collectAsStateWithLifecycle()
     val debBased = viewModel.debBased
     val actionBusy = checkBusy || installBusy
     var showRepairConfirm by remember { mutableStateOf(false) }

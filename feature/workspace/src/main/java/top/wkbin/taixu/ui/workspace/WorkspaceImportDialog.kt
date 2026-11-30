@@ -195,14 +195,14 @@ internal fun ImportProjectDialog(
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(shape = androidx.compose.foundation.shape.CircleShape,
+                    FilterChip(
                         selected = state.importMode == ProjectImportMode.LOCAL,
                         onClick = { state.importMode = ProjectImportMode.LOCAL },
                         leadingIcon = { RuntimeIcon(RuntimeIconName.FolderDownload, Modifier.size(16.dp)) },
                         label = { Text(stringResource(R.string.workspace_local_archive)) },
                         modifier = Modifier.weight(1f),
                     )
-                    FilterChip(shape = androidx.compose.foundation.shape.CircleShape,
+                    FilterChip(
                         selected = state.importMode == ProjectImportMode.GITHUB,
                         onClick = { state.importMode = ProjectImportMode.GITHUB },
                         leadingIcon = { RuntimeIcon(RuntimeIconName.Github, Modifier.size(16.dp)) },
@@ -262,13 +262,13 @@ internal fun ImportProjectDialog(
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(shape = androidx.compose.foundation.shape.CircleShape,
+                        FilterChip(
                             selected = state.gitTransport == GitTransport.HTTP,
                             onClick = { state.gitTransport = GitTransport.HTTP },
                             label = { Text("HTTP(S)") },
                             modifier = Modifier.weight(1f),
                         )
-                        FilterChip(shape = androidx.compose.foundation.shape.CircleShape,
+                        FilterChip(
                             selected = state.gitTransport == GitTransport.SSH,
                             onClick = { state.gitTransport = GitTransport.SSH },
                             label = { Text("SSH") },
@@ -304,7 +304,7 @@ internal fun ImportProjectDialog(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     projectImportTypeOptions().forEach { (type, pair) ->
-                        FilterChip(shape = androidx.compose.foundation.shape.CircleShape,
+                        FilterChip(
                             selected = state.importProjectType == type,
                             onClick = { state.importProjectType = type },
                             leadingIcon = { RuntimeIcon(pair.second, Modifier.size(16.dp)) },

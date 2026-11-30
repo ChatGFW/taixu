@@ -20,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -269,31 +270,21 @@ internal fun BuildProgressDialog(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                         ) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val sem = semanticColors()
                                 val maxDuration = (progress.stepDurations.maxOfOrNull { it.durationMs } ?: 1L).coerceAtLeast(1L)
                                 progress.stepDurations.forEach { step ->
                                     val barRatio = (step.durationMs.toFloat() / maxDuration.toFloat()).coerceIn(0.02f, 1f)
                                     val barColor = when {
-                                        step.step.contains("拉取") || step.step.contains("依赖") -> Color(0xFF2196F3) // 蓝色
-                                        step.step.contains("编译") || step.step.contains("Kotlin") || step.step.contains("Java") || step.step.contains("Dex") -> Color(0xFF4CAF50) // 绿色
-                                        step.step.contains("打包") || step.step.contains("APK") -> Color(0xFFFF9800) // 橙色
-                                        else -> Color(0xFF9E9E9E) // 灰色
+                                        step.step.contains("拉取") || step.step.contains("依赖") -> sem.info
+                                        step.step.contains("编译") || step.step.contains("Kotlin") || step.step.contains("Java") || step.step.contains("Dex") -> sem.success
+                                        step.step.contains("打包") || step.step.contains("APK") -> sem.warning
+                                        else -> RuntimeTheme.colorScheme.onSurfaceVariant
                                     }
                                     val durationText = if (step.durationMs >= 1000) "${"%.1f".format(step.durationMs / 1000.0)}s" else "${step.durationMs}ms"
                                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                        ) {
-                                            Text(
-                                                text = step.step,
-                                                style = RuntimeTheme.typography.labelSmall,
-                                                color = RuntimeTheme.colorScheme.onSurface,
-                                            )
-                                            Text(
-                                                text = durationText,
-                                                style = RuntimeTheme.typography.labelSmall,
-                                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                            Text(step.step, style = RuntimeTheme.typography.labelSmall, color = RuntimeTheme.colorScheme.onSurface)
+                                            Text(durationText, style = RuntimeTheme.typography.labelSmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
                                         }
                                         Box(
                                             modifier = Modifier

@@ -34,6 +34,7 @@ import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSearchBar
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 private data class OutlineEntry(val id: String, val fromUser: Boolean, val summary: String, val createdAt: Long)
 
@@ -67,7 +68,7 @@ internal fun ChatOutlineSheet(
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            LazyColumn(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            LazyColumn(Modifier.fillMaxWidth().runtimeListScrollEffects(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 items(filtered, key = { it.id }) { entry ->
                     Row(
                         Modifier.fillMaxWidth().clickable { onJump(entry.id) }.padding(vertical = 8.dp),

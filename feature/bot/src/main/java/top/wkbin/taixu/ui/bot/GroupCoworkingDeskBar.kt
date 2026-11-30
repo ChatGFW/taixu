@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -193,12 +194,13 @@ private fun DeskStationCard(
     state: BotAvatarState,
     onClick: () -> Unit,
 ) {
+    val sem = semanticColors()
     val statusColor = when (state) {
-        BotAvatarState.THINKING -> Color(0xFFFFB74D)
+        BotAvatarState.THINKING -> sem.warning
         BotAvatarState.EXECUTING -> RuntimeTheme.colorScheme.primary
         BotAvatarState.ACTIVE -> RuntimeTheme.colorScheme.primary
         BotAvatarState.BLOCKED -> RuntimeTheme.colorScheme.error
-        BotAvatarState.SUCCESS -> Color(0xFF4CAF50)
+        BotAvatarState.SUCCESS -> sem.success
         BotAvatarState.FAILED -> RuntimeTheme.colorScheme.error
         BotAvatarState.IDLE -> RuntimeTheme.colorScheme.outline
     }

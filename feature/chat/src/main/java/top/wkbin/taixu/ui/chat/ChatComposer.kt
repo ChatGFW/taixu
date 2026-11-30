@@ -157,12 +157,12 @@ internal fun ChatComposer(
             )
         }
     }
-    val composerShape = RuntimeTheme.shapes.extraLargeIncreased
+    val composerShape = RuntimeTheme.shapes.medium
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).chatSoftDropShadow(composerShape),
         shape = composerShape,
         color = chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainer),
-        border = if (running) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.5f)) else null,
+        border = if (running) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),

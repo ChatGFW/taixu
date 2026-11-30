@@ -19,6 +19,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.harness.text.HashlineEditArgs
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
 private val OpsPreviewText = Color(0xFF7EE787)
 private val OpsPreviewBg = Color(0xFF070B12)
@@ -31,6 +32,7 @@ internal fun DiffScrollColumn(content: LazyListScope.() -> Unit) {
             .fillMaxWidth()
             .background(Color(0xFF06090F), RuntimeTheme.shapes.extraSmall)
             .heightIn(max = 320.dp)
+            .runtimeListScrollEffects()
             .padding(vertical = 4.dp),
         content = content,
     )

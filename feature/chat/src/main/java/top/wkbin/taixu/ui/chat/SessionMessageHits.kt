@@ -18,10 +18,10 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -43,7 +43,7 @@ internal fun SessionMessageHits(query: String, search: suspend (String) -> List<
     val scope = rememberCoroutineScope()
     val latestSearch by rememberUpdatedState(search)
     val controller = remember(scope) { SessionMessageSearch(scope, { latestSearch(it) }) }
-    val state by controller.state.collectAsState()
+    val state by controller.state.collectAsStateWithLifecycle()
     LaunchedEffect(query) { controller.submit(query) }
     DisposableEffect(controller) { onDispose { controller.cancel() } }
     val term = query.trim()

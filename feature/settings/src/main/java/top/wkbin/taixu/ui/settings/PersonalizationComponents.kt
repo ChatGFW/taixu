@@ -48,6 +48,21 @@ internal fun PreferenceSurface(
     )
 }
 
+internal class PreferenceGroupScope {
+    val rows = mutableListOf<@Composable () -> Unit>()
+    fun row(content: @Composable () -> Unit) { rows += content }
+}
+
+@Composable
+internal fun PreferenceSegments(block: PreferenceGroupScope.() -> Unit) {
+    val rows = PreferenceGroupScope().apply(block).rows
+    Column {
+        rows.forEachIndexed { index, segment ->
+            PreferenceSurface(first = index == 0, last = index == rows.lastIndex) { segment() }
+        }
+    }
+}
+
 @Composable
 internal fun PersonalizationToggle(
     icon: RuntimeIconName,

@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.shape.CircleShape
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 /** 全圆角药丸形状 (Capsule Shape) */
 val CapsuleShape: Shape = CircleShape
 
@@ -48,7 +49,7 @@ val CapsuleShape: Shape = CircleShape
 // 1. RuntimeSegmentedControl（药丸分段选择器）
 // ═══════════════════════════════════════════════════════════════════════════
 
-/** 标签式分段选择器：玻璃场景走 GlassSegmentedTabRow，无背景或禁用时走 Miuix TabRowWithContour 保持轮廓一致。 */
+/** 标签式分段选择器。keepGlassShape 让可用背景变化时继续使用玻璃控件的轮廓。 */
 @Composable
 fun RuntimeSegmentedControl(
     options: List<String>,
@@ -56,16 +57,18 @@ fun RuntimeSegmentedControl(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    keepGlassShape: Boolean = false,
 ) {
     if (options.isEmpty()) return
     val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
     val backdrop = LocalRuntimeChromeBackdrop.current
-    if (enabled && backdrop != null) {
+    if (enabled && (backdrop != null || keepGlassShape)) {
         top.yukonga.miuix.kmp.glass.GlassSegmentedTabRow(
             tabs = options,
             selectedIndex = safeIndex,
             onSelect = onSelect,
-            backdrop = backdrop,
+            backdrop = backdrop ?: rememberLayerBackdrop(),
+            surfaceAlpha = if (backdrop != null) 1f else 0f,
             modifier = modifier,
         )
     } else {

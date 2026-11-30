@@ -71,7 +71,7 @@ internal fun ModelDialog(
             modifier = Modifier.fillMaxWidth(),
             placeholder = stringResource(R.string.chat_search_provider),
         )
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (filtered.isEmpty()) item {
                 Text(stringResource(if (models.isEmpty()) R.string.chat_no_models else R.string.chat_no_matching_models),
                     Modifier.padding(vertical = 24.dp), style = RuntimeTheme.typography.bodyMedium,

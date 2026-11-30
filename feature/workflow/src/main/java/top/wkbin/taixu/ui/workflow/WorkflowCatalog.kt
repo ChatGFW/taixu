@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -34,6 +35,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeSwitch as Switch
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
@@ -63,10 +65,11 @@ internal fun WorkflowCatalog(
     modifier: Modifier = Modifier,
     topPadding: androidx.compose.ui.unit.Dp = 0.dp,
     bottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    topBarConnection: NestedScrollConnection? = null,
 ) {
     var deleteRequested by remember { mutableStateOf<WorkflowDefinition?>(null) }
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.runtimeListScrollEffects(topBarConnection),
         contentPadding = runtimeContentPadding(
             top = RuntimeSpacing.pageTop + topPadding,
             bottom = RuntimeSpacing.pageBottom + bottomPadding,

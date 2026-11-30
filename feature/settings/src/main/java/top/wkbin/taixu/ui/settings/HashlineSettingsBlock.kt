@@ -34,33 +34,41 @@ internal fun LazyListScope.hashlineSettingsItems(agentPrefs: AgentPreferences) {
         val readAnchors by agentPrefs.hashlineReadAnchorsDefault.collectAsStateWithLifecycle(initialValue = true)
         val opsEnabled by agentPrefs.hashlineEditOpsEnabled.collectAsStateWithLifecycle(initialValue = true)
         val legacyEnabled by agentPrefs.hashlineLegacyEditEnabled.collectAsStateWithLifecycle(initialValue = false)
-        AgentSettingsGroup {
-            AgentToggleRow(
-                icon = RuntimeIconName.Code,
-                title = "read 默认挂行锚",
-                subtitle = "关闭后 read 默认不再输出 n:h| 前缀；工具参数仍可显式传 anchors=true",
-                checked = readAnchors,
-                onCheckedChange = { scope.launch { agentPrefs.setHashlineReadAnchorsDefault(it) } },
-            )
-            AgentToggleRow(
-                icon = RuntimeIconName.Edit,
-                title = "允许 Hashline ops 编辑",
-                subtitle = "关闭后 edit 拒绝 ops，只能用 oldText/newText",
-                checked = opsEnabled,
-                onCheckedChange = { scope.launch { agentPrefs.setHashlineEditOpsEnabled(it) } },
-            )
-            AgentToggleRow(
-                icon = RuntimeIconName.History,
-                title = "允许 legacy oldText 编辑",
-                subtitle = "默认关闭；开启后才接受 oldText/newText（兼容弱模型）",
-                checked = legacyEnabled,
-                onCheckedChange = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(it) } },
-            )
-            HashlineStatsRow(
-                legacyEnabled = legacyEnabled,
-                onDisableLegacy = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(false) } },
-                onEnableLegacy = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(true) } },
-            )
+        PreferenceSegments {
+            row {
+                AgentToggleRow(
+                    icon = RuntimeIconName.Code,
+                    title = "read 默认挂行锚",
+                    subtitle = "关闭后 read 默认不再输出 n:h| 前缀；工具参数仍可显式传 anchors=true",
+                    checked = readAnchors,
+                    onCheckedChange = { scope.launch { agentPrefs.setHashlineReadAnchorsDefault(it) } },
+                )
+            }
+            row {
+                AgentToggleRow(
+                    icon = RuntimeIconName.Edit,
+                    title = "允许 Hashline ops 编辑",
+                    subtitle = "关闭后 edit 拒绝 ops，只能用 oldText/newText",
+                    checked = opsEnabled,
+                    onCheckedChange = { scope.launch { agentPrefs.setHashlineEditOpsEnabled(it) } },
+                )
+            }
+            row {
+                AgentToggleRow(
+                    icon = RuntimeIconName.History,
+                    title = "允许 legacy oldText 编辑",
+                    subtitle = "默认关闭；开启后才接受 oldText/newText（兼容弱模型）",
+                    checked = legacyEnabled,
+                    onCheckedChange = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(it) } },
+                )
+            }
+            row {
+                HashlineStatsRow(
+                    legacyEnabled = legacyEnabled,
+                    onDisableLegacy = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(false) } },
+                    onEnableLegacy = { scope.launch { agentPrefs.setHashlineLegacyEditEnabled(true) } },
+                )
+            }
         }
     }
 }

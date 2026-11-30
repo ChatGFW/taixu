@@ -110,7 +110,7 @@ private fun OpenSourceLicenseListScreen(
     ) {
         item {
             top.wkbin.taixu.ui.components.RuntimeSectionTitle(stringResource(R.string.settings_oss_section_app))
-            SettingsGroup {
+            PreferenceSurface {
                 val app = bundledLicenses.first()
                 SettingsRow(
                     icon = RuntimeIconName.Shield,
@@ -123,14 +123,16 @@ private fun OpenSourceLicenseListScreen(
 
         item {
             top.wkbin.taixu.ui.components.RuntimeSectionTitle(stringResource(R.string.settings_oss_section_third_party))
-            SettingsGroup {
+            PreferenceSegments {
                 bundledLicenses.drop(1).forEach { entry ->
-                    SettingsRow(
-                        icon = RuntimeIconName.Document,
-                        title = stringResource(entry.titleRes),
-                        subtitle = stringResource(entry.subtitleRes),
-                        onClick = { onOpenLicense(entry.id) },
-                    )
+                    row {
+                        SettingsRow(
+                            icon = RuntimeIconName.Document,
+                            title = stringResource(entry.titleRes),
+                            subtitle = stringResource(entry.subtitleRes),
+                            onClick = { onOpenLicense(entry.id) },
+                        )
+                    }
                 }
             }
         }

@@ -135,32 +135,17 @@ fun SponsorScreen(
         // 赞助方式
         item {
             top.wkbin.taixu.ui.components.RuntimeSectionTitle("赞助方式")
-            SettingsGroup {
-                SettingsRow(
-                    icon = RuntimeIconName.Sponsor,
-                    title = "支付宝赞赏码",
-                    subtitle = "支付宝扫一扫，随心赞赏",
-                    onClick = { showAlipayQrDialog = true },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Sponsor,
-                    title = "微信赞赏码",
-                    subtitle = "微信扫一扫，随心赞赏",
-                    onClick = { showWeChatQrDialog = true },
-                )
-                SettingsRow(
-                    icon = RuntimeIconName.Mail,
-                    title = "Token 赞助",
-                    subtitle = "邮箱: wangkebin1997@gmail.com · 发邮件即可",
-                    onClick = { sendSponsorEmail(context) },
-                )
+            PreferenceSegments {
+                row { SettingsRow(RuntimeIconName.Sponsor, "支付宝赞赏码", "支付宝扫一扫，随心赞赏", onClick = { showAlipayQrDialog = true }) }
+                row { SettingsRow(RuntimeIconName.Sponsor, "微信赞赏码", "微信扫一扫，随心赞赏", onClick = { showWeChatQrDialog = true }) }
+                row { SettingsRow(RuntimeIconName.Mail, "Token 赞助", "邮箱: wangkebin1997@gmail.com · 发邮件即可", onClick = { sendSponsorEmail(context) }) }
             }
         }
 
         // 回馈与鸣谢
         item {
             top.wkbin.taixu.ui.components.RuntimeSectionTitle("回馈与鸣谢")
-            SettingsGroup {
+            PreferenceSurface {
                 when (val s = sponsorState) {
                     SponsorListUiState.Loading -> {
                         Row(
@@ -383,7 +368,6 @@ private fun SponsorChip(entry: SponsorEntry) {
     Surface(
         shape = CircleShape,
         color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),

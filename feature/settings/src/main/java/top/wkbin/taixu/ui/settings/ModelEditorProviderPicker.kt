@@ -40,7 +40,7 @@ internal fun ProviderPickerDialog(
                     shape = RuntimeTheme.shapes.small)
             }
         }
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (filtered.isEmpty()) item {
                 Text("未找到匹配的服务商", Modifier.padding(vertical = 24.dp), style = RuntimeTheme.typography.bodyMedium,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant)

@@ -21,6 +21,7 @@ import top.wkbin.taixu.ui.miuix.FilterChip
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
+import top.wkbin.taixu.ui.miuix.TopAppBarDefaults
 import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
@@ -37,10 +38,16 @@ internal fun RemotePluginsScreen(onBack: () -> Unit, model: RemotePluginsViewMod
     val web by model.webPackages.collectAsStateWithLifecycle()
     val importing by model.importing.collectAsStateWithLifecycle()
     val importingBusy = importing is LocalPluginImportState.Reading || importing is LocalPluginImportState.Importing || importing is LocalPluginImportState.PendingConfirmation
-    Scaffold(topBar = { RuntimeTopBar(title = stringResource(R.string.plugin_library_title), onBack = onBack) }) { insets ->
-        LazyColumn(Modifier.fillMaxSize().padding(insets),
-            contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
-            verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap)) {
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(topBar = { RuntimeTopBar(title = stringResource(R.string.plugin_library_title), onBack = onBack, scrollBehavior = scrollBehavior) }) { insets ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(runtimeScrollViewport(insets))
+                .runtimeListScrollEffects(scrollBehavior.nestedScrollConnection),
+            contentPadding = runtimeScrollContentPadding(insets, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom)),
+            verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
+        ) {
             item {
                 RuntimeCard(Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -48,7 +55,7 @@ internal fun RemotePluginsScreen(onBack: () -> Unit, model: RemotePluginsViewMod
                         Text("仓库渠道", style = RuntimeTheme.typography.labelLarge)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PluginLibraryChannel.entries.forEach { channel ->
-                                FilterChip(
+                                RuntimeFilterChip(
                                     selected = state.channel == channel,
                                     onClick = { model.selectChannel(channel) },
                                     enabled = !state.busy && !importingBusy && state.pendingWeb == null,

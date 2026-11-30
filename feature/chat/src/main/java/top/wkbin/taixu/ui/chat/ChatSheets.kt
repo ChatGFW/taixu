@@ -56,6 +56,7 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.McpServerRow
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.core.model.McpConnectionState
 import top.wkbin.taixu.core.model.AgentSkill
 import top.wkbin.taixu.core.model.McpServerConfig
@@ -156,7 +157,7 @@ internal fun SkillsAndMcpSheet(
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
                         ) {
                             items(allSkills.size, key = { allSkills[it].id }) { index ->
                                 val skill = allSkills[index]
@@ -253,7 +254,7 @@ internal fun SkillsAndMcpSheet(
                     } else {
                         LazyColumn(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
                         ) {
                             items(mcpServers.size, key = { mcpServers[it].id }) { index ->
                                 val server = mcpServers[index]
@@ -471,7 +472,7 @@ private fun ReasoningHero(index: Int, modifier: Modifier = Modifier) {
     )
     top.yukonga.miuix.kmp.basic.Surface(
         modifier = modifier.size(72.dp),
-        shape = RuntimeTheme.shapes.extraExtraLarge,
+        shape = RuntimeTheme.shapes.medium,
         color = containerColor,
         contentColor = RuntimeTheme.colorScheme.onPrimaryContainer,
     ) {
@@ -537,10 +538,7 @@ internal fun ApprovalModeSheet(
                     shape = RuntimeTheme.shapes.medium,
                     color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                     else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    ),
+                    border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
@@ -629,10 +627,7 @@ internal fun RunModeSheet(
                     shape = RuntimeTheme.shapes.medium,
                     color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
                     else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                    border = BorderStroke(
-                        1.dp,
-                        if (isSelected) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-                    ),
+                    border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

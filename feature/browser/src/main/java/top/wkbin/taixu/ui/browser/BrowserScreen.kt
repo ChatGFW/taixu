@@ -1,5 +1,6 @@
 package top.wkbin.taixu.ui.browser
 import androidx.compose.runtime.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
 import org.koin.compose.viewmodel.koinViewModel
@@ -146,15 +147,12 @@ fun BrowserPane(
                 modifier = Modifier.align(Alignment.BottomCenter),
             )
             state.snapshotSheet?.let { sheet ->
-                SnapshotSheet(
-                    state = sheet,
-                    onDismiss = { viewModel?.dismissSnapshot() },
-                )
+                SnapshotSheet(state = sheet, onDismiss = { viewModel?.dismissSnapshot() })
             }
             if (networkSheetVisible) {
                 NetworkTimelineSheet(
                     requests = networkRequests,
-                    hookHits = viewModel?.hookHits?.collectAsState()?.value.orEmpty(),
+                    hookHits = viewModel?.hookHits?.collectAsStateWithLifecycle()?.value.orEmpty(),
                     detail = networkDetail,
                     onLoadDetail = { arg0 -> viewModel?.loadNetworkDetail(arg0) },
                     onDismiss = { viewModel?.dismissNetworkSheet() },

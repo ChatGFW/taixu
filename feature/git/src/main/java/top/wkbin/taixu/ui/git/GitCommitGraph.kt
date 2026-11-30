@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
+import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -29,31 +30,20 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** 泳道配色（MGit 风格多色提交树） */
-private val LANE_COLORS = listOf(
-    Color(0xFF3F8FFF),
-    Color(0xFF7C4DFF),
-    Color(0xFF2E9E5B),
-    Color(0xFFE65100),
-    Color(0xFFD81B60),
-    Color(0xFF00897B),
-    Color(0xFF8D6E63),
-    Color(0xFF5C6BC0),
-    Color(0xFFF06292),
-    Color(0xFF9575CD),
-)
-
+/** 泳道与分支配色复用语义色板 */
 private const val MAX_LANES = 10
 private val LANE_WIDTH = 14.dp
 private val ROW_HEIGHT = 62.dp
 
-private fun laneColor(lane: Int): Color = LANE_COLORS[lane.coerceIn(0, LANE_COLORS.lastIndex)]
+private fun laneColor(laneColors: List<Color>, lane: Int): Color =
+    laneColors[lane.coerceIn(0, laneColors.lastIndex)]
 
 /**
  * 单行提交：左侧泳道图（穿线 + 合并/分叉斜线 + 节点），右侧哈希/refs/主题/作者/时间。
  */
 @Composable
 internal fun CommitGraphRow(row: GitCommitRow) {
+    val laneColors = semanticColors().categorical
     val clamped: (Int) -> Int = { it.coerceIn(0, MAX_LANES - 1) }
     val graphWidth = LANE_WIDTH * minOf(row.laneCount.coerceAtLeast(row.lane + 1), MAX_LANES)
 
@@ -69,11 +59,11 @@ internal fun CommitGraphRow(row: GitCommitRow) {
             val stroke = 2.dp.toPx()
             fun x(lane: Int): Float = laneW * clamped(lane) + laneW / 2
 
-            val nodeColor = laneColor(row.lane)
+            val nodeColor = laneColor(laneColors, row.lane)
 
             // 上半段：无关泳道竖直穿过
             row.preStraight.forEach { lane ->
-                drawLine(laneColor(lane), Offset(x(lane), 0f), Offset(x(lane), centerY), stroke)
+                drawLine(laneColor(laneColors, lane), Offset(x(lane), 0f), Offset(x(lane), centerY), stroke)
             }
             // 上半段：本泳道竖线进入节点
             drawLine(nodeColor, Offset(x(row.lane), 0f), Offset(x(row.lane), centerY), stroke)
@@ -87,7 +77,7 @@ internal fun CommitGraphRow(row: GitCommitRow) {
 
             // 下半段：无关泳道竖直穿过
             row.postStraight.forEach { lane ->
-                drawLine(laneColor(lane), Offset(x(lane), centerY), Offset(x(lane), height), stroke)
+                drawLine(laneColor(laneColors, lane), Offset(x(lane), centerY), Offset(x(lane), height), stroke)
             }
             // 下半段：连向各父提交（同泳道竖线 / 分叉斜线）
             row.parentLanes.forEach { lane ->
@@ -111,7 +101,7 @@ internal fun CommitGraphRow(row: GitCommitRow) {
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Medium,
                     ),
-                    color = laneColor(row.lane),
+                    color = laneColor(laneColors, row.lane),
                 )
                 // refs 最多 3 个，避免长徽章（origin/HEAD 等）把日期挤出换行
                 row.refs.take(3).forEach { ref -> RefBadge(ref) }
@@ -146,11 +136,12 @@ internal fun CommitGraphRow(row: GitCommitRow) {
 
 @Composable
 private fun RefBadge(ref: GitRefLabel) {
+    val sem = semanticColors()
     val (tint, label) = when (ref.type) {
-        GitRefType.HEAD -> Color(0xFFE65100) to "HEAD"
-        GitRefType.BRANCH -> Color(0xFF7C4DFF) to ref.name
-        GitRefType.REMOTE -> Color(0xFF3F8FFF) to ref.name
-        GitRefType.TAG -> Color(0xFF2E9E5B) to ref.name
+        GitRefType.HEAD -> sem.warning to "HEAD"
+        GitRefType.BRANCH -> sem.agent to ref.name
+        GitRefType.REMOTE -> RuntimeTheme.colorScheme.primary to ref.name
+        GitRefType.TAG -> sem.success to ref.name
     }
     Surface(
         color = tint.copy(alpha = 0.12f),

@@ -19,6 +19,7 @@ import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeTextButton
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import top.wkbin.taixu.ui.theme.semanticColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
@@ -122,7 +123,7 @@ private fun RequestList(requests: List<CapturedRequest>, onClick: (String) -> Un
         )
         return
     }
-    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+    LazyColumn(modifier = Modifier.heightIn(max = 420.dp).runtimeListScrollEffects()) {
         items(requests.asReversed(), key = { it.id + it.startedAt }) { req ->
             RequestRow(req = req, onClick = { onClick(req.id) })
         }
@@ -225,7 +226,7 @@ private fun HookHitList(hits: List<HookHitRecord>) {
         )
         return
     }
-    LazyColumn(modifier = Modifier.heightIn(max = 420.dp)) {
+    LazyColumn(modifier = Modifier.heightIn(max = 420.dp).runtimeListScrollEffects()) {
         items(hits.asReversed(), key = { it.hookId + it.at.toString() + it.target }) { hit ->
             Surface(
                 shape = RuntimeTheme.shapes.chip,

@@ -32,6 +32,7 @@ import top.wkbin.taixu.core.model.RuntimeState
 import top.wkbin.taixu.runtime.DistributionCatalog
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import androidx.compose.foundation.layout.heightIn
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator
@@ -59,7 +60,7 @@ internal fun SystemSetupPage(viewModel: OnboardingViewModel?, modifier: Modifier
     )
 
     LazyColumn(
-        modifier = modifier,
+        modifier = modifier.runtimeListScrollEffects(),
         contentPadding = runtimeContentPadding(horizontal = 12.dp, top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {

@@ -39,6 +39,7 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeTextButton
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import androidx.compose.foundation.shape.CircleShape
 
 /** 群聊「工作」面板：成员实时状态 + 持久化委派进度，支持展开详情与取消。 */
@@ -87,7 +88,7 @@ internal fun GroupWorkDialog(
         },
         text = {
             LazyColumn(
-                modifier = Modifier.heightIn(max = 480.dp),
+                modifier = Modifier.heightIn(max = 480.dp).runtimeListScrollEffects(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = "members-title") {

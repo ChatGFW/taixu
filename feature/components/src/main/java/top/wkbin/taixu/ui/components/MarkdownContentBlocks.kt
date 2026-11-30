@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import top.wkbin.taixu.core.markdown.*
 import top.wkbin.taixu.ui.theme.chatReadingTypography
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 @Composable
 internal fun CodeBlock(block: MdCodeBlock) {
@@ -149,7 +150,7 @@ internal fun TableBlock(table: MdTable) {
     Box(
         Modifier
             .fillMaxWidth()
-            .background(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), RoundedCornerShape(8.dp)),
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), 8.dp),
     ) {
         Column(
             Modifier
@@ -240,7 +241,7 @@ internal fun QuoteBlock(block: MdQuote) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .background(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(6.dp))
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), 6.dp)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         block.lines.forEach { line ->
