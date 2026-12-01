@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import top.wkbin.taixu.R
 import top.wkbin.taixu.lifecycle.ProcessingPowerLease
 import top.wkbin.taixu.lifecycle.RuntimeLifecycleSupervisor
+import top.wkbin.taixu.runtime.SandboxNetworkPolicyMonitor
 import top.wkbin.taixu.runtime.shell.ProcessRegistry
 import top.wkbin.taixu.runtime.SshServiceManager
 import top.wkbin.taixu.runtime.FtpServiceManager
@@ -33,6 +34,7 @@ class RuntimeForegroundService : Service() {
     val ftpServiceManager: FtpServiceManager by inject()
     val lifeCycleSupervisor: RuntimeLifecycleSupervisor by inject()
     private val persistentServices: PersistentToolServices by inject()
+    private val networkPolicyMonitor: SandboxNetworkPolicyMonitor by inject()
     private var recoveryJob: Job? = null
     /** 停止后的沙箱进程清理作用域：独立于服务生命周期，服务销毁后也要跑完。 */
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -73,6 +75,7 @@ class RuntimeForegroundService : Service() {
             stopSelfResult(startId)
             cleanupScope.launch {
                 recoveryJob?.cancelAndJoin()
+                networkPolicyMonitor.stop()
                 runCatching { persistentServices.disableAll() }.onFailure { Log.w(TAG, "关闭服务自启动失败", it) }
                 runCatching { localServiceLauncher.stopAll() }
                 runCatching { processRegistry.stopAll() }
@@ -84,6 +87,7 @@ class RuntimeForegroundService : Service() {
         }
         startForeground(NOTIFICATION_ID, notification())
         acquireLease()
+        networkPolicyMonitor.start()
         if (recoveryJob?.isActive != true) recoveryJob = cleanupScope.launch {
             while (true) {
                 try { lifeCycleSupervisor.refreshActiveLeases(); persistentServices.check() }
@@ -110,6 +114,7 @@ class RuntimeForegroundService : Service() {
 
     override fun onDestroy() {
         recoveryJob?.cancel()
+        networkPolicyMonitor.stop()
         releaseLease()
         cleanupScope.launch {
             runCatching { ftpServiceManager.stop() }

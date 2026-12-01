@@ -184,6 +184,7 @@ val runtimeModule = module {
 
     single<RuntimePathManager> { RuntimePathManager(context = get(), rootfsValidator = get()) }
     single { RuntimeSafeModeTracker(java.io.File(get<RuntimePathManager>().metadataDir, "safe-mode.json")) }
+    single { top.wkbin.taixu.runtime.SandboxNetworkPolicyMonitor(context = get(), pathManager = get(), logger = get()) }
 
     single<SshServiceManager> {
         SshServiceManager(
