@@ -137,7 +137,7 @@ internal fun SkillsAndMcpSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 380.dp),
+                    .weight(1f, fill = false),
             ) {
                 if (selectedTab == 0) {
                     // Skills 列表

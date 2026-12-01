@@ -125,18 +125,6 @@ internal fun LocalLlmContent(
     RuntimeSettingsScaffold(
         title = "本地 LLM", onBack = onBack,
         statusText = topBarStatus,
-        actions = {
-            if (serviceState is LocalLlmServiceState.Running) {
-                RuntimeOutlinedButton(
-                    onClick = { viewModel?.stop() },
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                ) {
-                    RuntimeIcon(RuntimeIconName.Stop, Modifier.size(16.dp))
-                    Spacer(Modifier.size(4.dp))
-                    Text("停止")
-                }
-            }
-        },
     ) {
         item {
             RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
@@ -431,7 +419,7 @@ private fun ServiceStatusCard(
                 )
                 Spacer(Modifier.weight(1f))
                 if (running != null) {
-                    RuntimeOutlinedButton(onClick = stop, modifier = Modifier.size(48.dp), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
+                    RuntimeOutlinedButton(onClick = stop, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)) {
                         RuntimeIcon(RuntimeIconName.Stop, Modifier.size(16.dp))
                         Spacer(Modifier.size(4.dp))
                         Text("停止")

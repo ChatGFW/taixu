@@ -285,16 +285,7 @@ fun SkillSecurityAuditDialog(
             }
         },
         confirmButton = {
-            if (isBlocked) {
-                RuntimeTextButton(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = RuntimeTheme.colorScheme.error,
-                    ),
-                ) {
-                    Text("已阻断")
-                }
-            } else {
+            if (!isBlocked) {
                 RuntimeTextButton(
                     onClick = onConfirmInstall,
                     enabled = !isCommitting,

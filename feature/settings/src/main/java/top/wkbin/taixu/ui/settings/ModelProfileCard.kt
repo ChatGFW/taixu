@@ -91,11 +91,14 @@ internal fun ModelProfileCard(
                     RuntimeIcon(RuntimeIconName.More, Modifier.size(20.dp))
                 }
             },
-            bottomAction = {
-                RuntimeActionRow {
-                    if (!model.isActive) RuntimeFilledTonalButton(onActivate) { Text("设为默认") }
-                    RuntimeTextButton(onEdit) { Text("编辑") }
+            bottomAction = if (!model.isActive) {
+                {
+                    RuntimeActionRow {
+                        RuntimeFilledTonalButton(onActivate) { Text("设为默认") }
+                    }
                 }
+            } else {
+                null
             },
             onClick = onEdit,
         ) {

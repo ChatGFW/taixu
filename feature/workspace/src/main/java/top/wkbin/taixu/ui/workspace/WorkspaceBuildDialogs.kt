@@ -491,11 +491,18 @@ internal fun BuildProgressDialog(
                     }
                 }
             } else {
-                TextButton(onClick = onCancelBuild) {
-                    Text(stringResource(R.string.workspace_stop_build), fontWeight = FontWeight.Medium)
-                }
-                TextButton(onClick = onHideDialog) {
-                    Text(stringResource(R.string.workspace_background), fontWeight = FontWeight.Medium)
+                TextButton(
+                    onClick = onCancelBuild,
+                    colors = top.wkbin.taixu.ui.miuix.ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(
+                        stringResource(R.string.workspace_stop_build),
+                        color = RuntimeTheme.colorScheme.onError,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
         },

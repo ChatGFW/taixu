@@ -177,13 +177,12 @@ private fun CreateKeystoreDialog(
 
     RuntimeAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.fillMaxWidth(),
+        title = { Text(stringResource(R.string.workshop_signing_create)) },
+        text = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Text(stringResource(R.string.workshop_signing_create))
                 if (!createError.isNullOrBlank()) {
                     val displayReason = if (createError == "环境不完整" || createError?.contains("环境") == true) {
                         "环境不完整"
@@ -191,21 +190,24 @@ private fun CreateKeystoreDialog(
                         createError?.replace(Regex("^(生成|创建)签名失败[：:]?\\s*"), "") ?: ""
                     }
                     Text(
-                        text = "（创建签名失败:$displayReason）",
-                        style = RuntimeTheme.typography.titleSmall,
+                        text = "创建签名失败：$displayReason",
+                        style = RuntimeTheme.typography.bodySmall,
                         color = RuntimeTheme.colorScheme.error,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-            }
-        },
-        text = {
-            Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
                 Text(stringResource(R.string.workshop_signing_create_hint), style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                RuntimeOutlinedButton(
+                    onClick = {
+                        createError = null
+                        val newDraft = generateDefaultSigningDraft(draft.name)
+                        draft = newDraft
+                        validityInput = newDraft.validityYears.toString()
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.workshop_signing_default))
+                }
                 SigningField(stringResource(R.string.workshop_signing_field_name), draft.name) {
                     createError = null
                     draft = draft.copy(name = it)
@@ -266,20 +268,7 @@ private fun CreateKeystoreDialog(
             }
         },
         dismissButton = {
-
-                RuntimeTextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.workspace_cancel)) }
-                RuntimeTextButton(
-                    onClick = {
-                        createError = null
-                        val newDraft = generateDefaultSigningDraft(draft.name)
-                        draft = newDraft
-                        validityInput = newDraft.validityYears.toString()
-                    },
-                    enabled = !busy,
-                ) {
-                    Text(stringResource(R.string.workshop_signing_default))
-                }
-
+            RuntimeTextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.workspace_cancel)) }
         },
     )
 }

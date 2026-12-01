@@ -8,6 +8,8 @@ import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -129,7 +131,12 @@ internal fun rememberMarkdownExporter(messages: List<HarnessMessage>): () -> Uni
             onDismissRequest = { showExportChoice = false },
             title = { Text("安全导出会话") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     Text(
                         "两种方式均会自动脱敏 API Key、Bearer Token 与密码字段。",
                         style = RuntimeTheme.typography.bodySmall,
@@ -161,7 +168,8 @@ internal fun rememberMarkdownExporter(messages: List<HarnessMessage>): () -> Uni
                     ) { Text("导出加密离线回放 (.html + #k 口令)") }
                 }
             },
-            confirmButton = {
+            confirmButton = {},
+            dismissButton = {
                 RuntimeTextButton(onClick = { showExportChoice = false }) { Text("取消") }
             },
         )

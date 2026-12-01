@@ -60,7 +60,12 @@ internal fun FailureMemoryPanel(sessionId: String, access: FailureMemoryAccess) 
                 style = RuntimeTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             if (!state?.records.isNullOrEmpty()) {
                 RuntimeTextButton(onClick = { state?.let(delete) }, enabled = !busy) {
-                    Text(stringResource(R.string.chat_confirm_clear), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                        stringResource(R.string.chat_confirm_clear),
+                        color = RuntimeTheme.colorScheme.error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }
@@ -80,7 +85,11 @@ internal fun FailureMemoryPanel(sessionId: String, access: FailureMemoryAccess) 
                             Text(record.toolName, style = RuntimeTheme.typography.labelLarge, maxLines = 1,
                                 overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                             RuntimeTextButton(onClick = { delete(reviewed.copy(records = listOf(record))) }, enabled = !busy) {
-                                Text(stringResource(R.string.chat_confirm_delete), maxLines = 1)
+                                Text(
+                                    stringResource(R.string.chat_confirm_delete),
+                                    color = RuntimeTheme.colorScheme.error,
+                                    maxLines = 1,
+                                )
                             }
                         }
                         val kind = when (record.kind) {

@@ -117,7 +117,6 @@ internal fun LocalToolCenterContent(
     Box(modifier = Modifier.fillMaxSize()) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
@@ -611,46 +610,38 @@ internal fun LocalToolCenterContent(
                     }
                 },
                 confirmButton = {
-
-                        if (hasErrors) {
-                            TextButton(
-                                onClick = {
-                                    val fullLogs = toolLogs.map { "[${it.event}] ${it.message}" }
-                                    viewModel?.viewLogs(null)
-                                    onStartAiHealing(toolId, toolName, fullLogs)
-                                },
-                                shape = RuntimeTheme.shapes.medium,
-                            ) {
-                                RuntimeIcon(
-                                    name = RuntimeIconName.Brain,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Spacer(Modifier.width(4.dp))
-                                Text("🧠 AI 自愈", fontWeight = FontWeight.Medium)
-                            }
+                    if (hasErrors) {
+                        TextButton(
+                            onClick = {
+                                val fullLogs = toolLogs.map { "[${it.event}] ${it.message}" }
+                                viewModel?.viewLogs(null)
+                                onStartAiHealing(toolId, toolName, fullLogs)
+                            },
+                            shape = RuntimeTheme.shapes.medium,
+                        ) {
+                            RuntimeIcon(name = RuntimeIconName.Brain, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("🧠 AI 自愈", fontWeight = FontWeight.Medium)
                         }
+                    } else {
                         TextButton(
                             onClick = {
                                 val fullLogs = toolLogs.joinToString("\n") { "[${it.event}] ${it.message}" }
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                val clip = ClipData.newPlainText("tool_logs", fullLogs)
-                                clipboard?.setPrimaryClip(clip)
+                                clipboard?.setPrimaryClip(ClipData.newPlainText("tool_logs", fullLogs))
                                 Toast.makeText(context, "日志已复制到剪贴板", Toast.LENGTH_SHORT).show()
                             },
                             enabled = toolLogs.isNotEmpty(),
-                        ) {
-                            Text("复制")
+                        ) { Text("复制") }
+                    }
+                },
+                dismissButton = {
+                    if (toolLogs.isNotEmpty()) {
+                        TextButton(onClick = { viewModel?.clearLogs(toolId) }) {
+                            Text("清空", color = RuntimeTheme.colorScheme.error)
                         }
-                        TextButton(
-                            onClick = { viewModel?.clearLogs(toolId) },
-                            enabled = toolLogs.isNotEmpty(),
-                        ) {
-                            Text("清空")
-                        }
-                        TextButton(onClick = { viewModel?.viewLogs(null) }) {
-                            Text("关闭")
-                        }
-
+                    }
+                    TextButton(onClick = { viewModel?.viewLogs(null) }) { Text("关闭") }
                 },
             )
         }
@@ -690,18 +681,17 @@ internal fun LocalToolCenterContent(
                     }
                 },
                 confirmButton = {
-
-                        TextButton(
-                            onClick = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                clipboard?.setPrimaryClip(ClipData.newPlainText("TaiXu Bundle Install Log", componentInstallLog.joinToString("\n")))
-                                // 与工具日志复制行为保持一致，复制后给出反馈
-                                Toast.makeText(context, "日志已复制到剪贴板", Toast.LENGTH_SHORT).show()
-                            },
-                            enabled = componentInstallLog.isNotEmpty(),
-                        ) { Text("复制") }
-                        TextButton(onClick = { showBundleInstallLog = false }) { Text("关闭") }
-
+                    TextButton(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("TaiXu Bundle Install Log", componentInstallLog.joinToString("\n")))
+                            Toast.makeText(context, "日志已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                        },
+                        enabled = componentInstallLog.isNotEmpty(),
+                    ) { Text("复制") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBundleInstallLog = false }) { Text("关闭") }
                 },
             )
         }

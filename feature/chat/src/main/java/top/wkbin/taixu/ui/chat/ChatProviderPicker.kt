@@ -5,6 +5,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import top.wkbin.taixu.ui.miuix.ButtonDefaults
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.*
@@ -125,8 +126,14 @@ internal fun ModelDialog(
             title = { Text(stringResource(R.string.chat_delete_model_title)) },
             text = { Text(stringResource(R.string.chat_delete_model_message)) },
             confirmButton = {
-                RuntimeTextButton(onClick = { deleteTargetId = null; onDelete(targetId) }) {
-                    Text(stringResource(R.string.chat_confirm_delete))
+                RuntimeTextButton(
+                    onClick = { deleteTargetId = null; onDelete(targetId) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text(stringResource(R.string.chat_confirm_delete), color = RuntimeTheme.colorScheme.onError)
                 }
             },
             dismissButton = { RuntimeTextButton({ deleteTargetId = null }) { Text(stringResource(R.string.chat_cancel)) } },

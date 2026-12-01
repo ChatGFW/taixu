@@ -318,6 +318,7 @@ private fun TwinPhoneTakeOverBar(
             color = RuntimeTheme.colorScheme.onSurface,
             style = RuntimeTheme.typography.bodySmall,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         RuntimeTextButton(onClick = onCancel) { Text("停止") }
         RuntimeButton(onClick = onTakeOver) { Text("我来") }
@@ -367,6 +368,7 @@ private fun TwinPhoneWaitBar(
             color = RuntimeTheme.colorScheme.onSurface,
             style = RuntimeTheme.typography.bodySmall,
             maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
         RuntimeTextButton(onClick = onCancel) { Text(cancelLabel) }
         RuntimeButton(onClick = onResume) { Text(resumeLabel) }

@@ -153,7 +153,7 @@ internal fun BotExternalRuntimePanel(
                 style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium),
                 color = RuntimeTheme.colorScheme.primary,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            top.wkbin.taixu.ui.components.RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
                 RuntimeOutlinedButton(onClick = {
                     copyText(context, "太墟外部运行时令牌", token)
                     onClearIssued()
@@ -205,7 +205,7 @@ internal fun BotExternalRuntimePanel(
                     )
                 }
                 RuntimeOutlinedButton(onClick = { onRevoke(token.id) }, enabled = !busy) {
-                    Text(if (expired) "清理" else "撤销")
+                    Text(if (expired) "清理" else "撤销", color = RuntimeTheme.colorScheme.error)
                 }
             }
         }

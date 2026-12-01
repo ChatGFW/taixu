@@ -79,11 +79,15 @@ internal fun McpServerDetailDialog(
 
     RuntimeSelectionSheet(
         title = server.name, subtitle = server.transportType.name, onDismissRequest = onDismiss,
-        actions = {
-            RuntimeActionRow(modifier = Modifier.fillMaxWidth(), spacing = RuntimeSpacing.dialogActionGap, scrollable = true) {
-                onEdit?.let { action -> OutlinedButton(onClick = action) { Text("编辑") } }
-                if (!server.isBuiltin) TextButton(onClick = onDelete) { Text("删除服务", color = RuntimeTheme.colorScheme.error) }
+        actions = if (onEdit != null || !server.isBuiltin) {
+            {
+                RuntimeActionRow(modifier = Modifier.fillMaxWidth(), spacing = RuntimeSpacing.dialogActionGap, scrollable = true) {
+                    onEdit?.let { action -> OutlinedButton(onClick = action) { Text("编辑") } }
+                    if (!server.isBuiltin) TextButton(onClick = onDelete) { Text("删除服务", color = RuntimeTheme.colorScheme.error) }
+                }
             }
+        } else {
+            null
         },
     ) {
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),

@@ -173,8 +173,12 @@ fun ModelProfilesScreen(
                         viewModel?.deleteModel(target.id)
                         modelPendingDelete = null
                     },
+                    colors = top.wkbin.taixu.ui.miuix.ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
                 ) {
-                    Text("确认删除")
+                    Text("确认删除", color = RuntimeTheme.colorScheme.onError)
                 }
             },
             dismissButton = {

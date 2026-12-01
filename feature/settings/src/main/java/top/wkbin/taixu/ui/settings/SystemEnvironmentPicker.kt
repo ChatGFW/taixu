@@ -72,14 +72,23 @@ internal fun SystemEnvironmentPicker(
             RuntimeOutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { choose = false; onInstallLocal() }) { Text("安装本地 Linux") }
             RuntimeOutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { choose = false; viewModel.clear(); addRemote = true }) { Text("连接服务器") }
         } },
-        confirmButton = { RuntimeTextButton(onClick = { choose = false }) { Text("取消") } },
+        confirmButton = {},
+        dismissButton = { RuntimeTextButton(onClick = { choose = false }) { Text("取消") } },
     )
     if (addRemote) RemoteServerDialog(viewModel) { addRemote = false }
     editing?.let { target -> key(target.id) { RemoteServerDialog(viewModel, target) { editing = null } } }
     remove?.let { server -> RuntimeAlertDialog(
         onDismissRequest = { remove = null }, title = { Text("移除 ${server.name}？") },
         text = { Text("仅移除手机保存的连接与凭证，服务器文件保留。已绑定该服务器的会话需结束后重新选择环境。") },
-        confirmButton = { RuntimeTextButton(onClick = { viewModel.remove(server.id); remove = null }) { Text("移除") } },
+        confirmButton = {
+            RuntimeTextButton(
+                onClick = { viewModel.remove(server.id); remove = null },
+                colors = top.wkbin.taixu.ui.miuix.ButtonDefaults.buttonColors(
+                    containerColor = RuntimeTheme.colorScheme.error,
+                    contentColor = RuntimeTheme.colorScheme.onError,
+                ),
+            ) { Text("移除", color = RuntimeTheme.colorScheme.onError) }
+        },
         dismissButton = { RuntimeTextButton(onClick = { remove = null }) { Text("取消") } },
     ) }
 }

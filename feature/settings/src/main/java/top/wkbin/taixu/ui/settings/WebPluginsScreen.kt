@@ -45,9 +45,11 @@ fun WebPluginsScreen(onOpen: (String, String, String) -> Unit, onBack: () -> Uni
                 Text(manifest.description, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 if (manifest.plugin!!.webSource == "PROOT_STATIC") Text(stringResource(R.string.web_packages_proot_label), style = RuntimeTheme.typography.labelMedium)
                 manifest.plugin!!.serviceToolId?.let { Text(stringResource(R.string.web_packages_service_label, it), style = RuntimeTheme.typography.labelMedium) }
-                RuntimeActionRow() {
-                    RuntimeTextButton(onClick = { onOpen(manifest.id, manifest.version, manifest.plugin!!.id) }, enabled = !state.busy) { Text(stringResource(R.string.web_packages_open)) }
-                    RuntimeTextButton(onClick = { removal = manifest }, enabled = !state.busy) { Text(stringResource(R.string.web_packages_remove)) }
+                RuntimeActionRow {
+                    top.wkbin.taixu.ui.components.RuntimeFilledTonalButton(onClick = { onOpen(manifest.id, manifest.version, manifest.plugin!!.id) }, enabled = !state.busy) { Text(stringResource(R.string.web_packages_open)) }
+                    RuntimeTextButton(onClick = { removal = manifest }, enabled = !state.busy) {
+                        Text(stringResource(R.string.web_packages_remove), color = RuntimeTheme.colorScheme.error)
+                    }
                 }
             }
         } }
@@ -87,7 +89,16 @@ fun WebPluginsScreen(onOpen: (String, String, String) -> Unit, onBack: () -> Uni
             onDismissRequest = { removal = null },
             title = { Text(stringResource(R.string.web_packages_remove_title)) },
             text = { Text(stringResource(R.string.web_packages_remove_detail, expected.name)) },
-            confirmButton = { RuntimeTextButton(onClick = { removal = null; model.remove(expected) }, enabled = !state.busy) { Text(stringResource(R.string.web_packages_remove)) } },
+            confirmButton = {
+                RuntimeTextButton(
+                    onClick = { removal = null; model.remove(expected) },
+                    enabled = !state.busy,
+                    colors = top.wkbin.taixu.ui.miuix.ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
+                ) { Text(stringResource(R.string.web_packages_remove), color = RuntimeTheme.colorScheme.onError) }
+            },
             dismissButton = { RuntimeTextButton(onClick = { removal = null }) { Text(stringResource(R.string.web_packages_cancel)) } },
         )
     }

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -48,24 +49,31 @@ private fun RemoteServersOverviewCard(
                 color = RuntimeTheme.colorScheme.onSurfaceVariant,
             )
             servers.forEach { server ->
-                RuntimeCard(
+                top.wkbin.taixu.ui.miuix.Surface(
                     modifier = Modifier.fillMaxWidth(),
                     onClick = { onOpen(server.id) },
                     shape = RuntimeTheme.shapes.large,
-                    containerColor = RuntimeTheme.colorScheme.surfaceContainerHigh,
+                    color = RuntimeTheme.colorScheme.surfaceContainerLowest,
                 ) {
                     Row(
+                        modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         RuntimeIcon(RuntimeIconName.Server, Modifier.size(22.dp))
                         Column(Modifier.weight(1f)) {
-                            Text(server.name, style = RuntimeTheme.typography.titleSmall, maxLines = 1)
+                            Text(
+                                server.name,
+                                style = RuntimeTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            )
                             Text(
                                 "${server.username}@${server.host}:${server.port}",
                                 style = RuntimeTheme.typography.bodySmall,
                                 color = RuntimeTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         }
                         RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(18.dp), RuntimeTheme.colorScheme.outline)

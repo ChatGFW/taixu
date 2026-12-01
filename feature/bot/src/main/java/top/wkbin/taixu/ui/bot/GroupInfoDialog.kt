@@ -190,7 +190,11 @@ internal fun GroupInfoDialog(
                         onDelete()
                     },
                     enabled = !deleting,
-                ) { Text(stringResource(R.string.fbot_delete)) }
+                    colors = top.wkbin.taixu.ui.miuix.ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
+                ) { Text(stringResource(R.string.fbot_delete), color = RuntimeTheme.colorScheme.onError) }
             },
             dismissButton = {
                 RuntimeTextButton(onClick = { confirmDelete = false }) {

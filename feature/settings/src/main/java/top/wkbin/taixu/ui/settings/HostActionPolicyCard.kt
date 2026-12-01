@@ -125,10 +125,7 @@ internal fun HostActionPolicyCard(viewModel: SettingsViewModel?) {
                 },
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            top.wkbin.taixu.ui.components.RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
                     onClick = {
                         val result = HostActionPolicy.validateAndParse(draft)
@@ -140,7 +137,6 @@ internal fun HostActionPolicyCard(viewModel: SettingsViewModel?) {
                         }
                     },
                     enabled = !saving,
-                    modifier = Modifier.weight(1f),
                 ) { Text("校验") }
                 OutlinedButton(
                     onClick = {
@@ -149,7 +145,6 @@ internal fun HostActionPolicyCard(viewModel: SettingsViewModel?) {
                         Toast.makeText(context, "已恢复出厂默认", Toast.LENGTH_SHORT).show()
                     },
                     enabled = viewModel != null && !saving,
-                    modifier = Modifier.weight(1f),
                 ) { Text("默认") }
                 Button(
                     onClick = {
@@ -167,7 +162,6 @@ internal fun HostActionPolicyCard(viewModel: SettingsViewModel?) {
                         }
                     },
                     enabled = viewModel != null && !saving,
-                    modifier = Modifier.weight(1f),
                 ) { Text(if (saving) "…" else "保存") }
             }
         }

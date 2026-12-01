@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.miuix.ButtonDefaults
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -306,6 +307,10 @@ internal fun SessionsSideDrawer(
                         deleteTargetId = null
                         onDelete(targetId)
                     },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = RuntimeTheme.colorScheme.error,
+                        contentColor = RuntimeTheme.colorScheme.onError,
+                    ),
                 ) {
                     Text(stringResource(R.string.chat_confirm_delete), color = RuntimeTheme.colorScheme.onError)
                 }

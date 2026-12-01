@@ -366,12 +366,8 @@ internal fun ChatAdaptiveLayout(
                     }
                 }
             }
-        } else {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (browserPage) Modifier.clearAndSetSemantics {} else Modifier),
-            ) {
+        } else if (!browserPage) {
+            Box(Modifier.fillMaxWidth()) {
                 CompositionLocalProvider(LocalRuntimeChromeBackdrop provides toolbarBackdrop) {
                     topBar(openBrowser, browserActivityTick > lastSeenBrowserTick, toggle, surfaceSwitch)
                 }

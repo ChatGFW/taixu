@@ -28,10 +28,13 @@ internal fun TerminalRestoreWarnings(viewModel: TerminalViewModel?) {
                 failures.forEach { failure ->
                     Text(failure.label, style = RuntimeTheme.typography.titleSmall)
                     Text(failure.message, style = RuntimeTheme.typography.bodySmall)
-                    RuntimeTextButton(onClick = { viewModel.removeFailedRestoration(failure.id) }) { Text("移除记录") }
+                    RuntimeTextButton(onClick = { viewModel.removeFailedRestoration(failure.id) }) {
+                        Text("移除记录", color = RuntimeTheme.colorScheme.error)
+                    }
                 }
             }
         },
-        confirmButton = { RuntimeTextButton(onClick = { expanded = false }) { Text("关闭") } },
+        confirmButton = {},
+        dismissButton = { RuntimeTextButton(onClick = { expanded = false }) { Text("关闭") } },
     )
 }
