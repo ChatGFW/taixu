@@ -30,6 +30,7 @@ internal fun TerminalConsoleBar(
     onOpenSessions: () -> Unit,
     sessionsAnchor: SpotlightAnchor?,
     modifier: Modifier = Modifier,
+    contentColor: Color = Color.White,
 ) {
     Row(
         modifier = modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
@@ -40,11 +41,13 @@ internal fun TerminalConsoleBar(
                 RuntimeIconName.Back,
                 stringResource(R.string.terminal_back),
                 onClick = onBack,
+                tint = contentColor,
             )
             onOpenNavigation != null -> ConsoleIconButton(
                 RuntimeIconName.Menu,
                 stringResource(R.string.terminal_open_navigation),
                 onClick = onOpenNavigation,
+                tint = contentColor,
             )
         }
 
@@ -55,9 +58,10 @@ internal fun TerminalConsoleBar(
             stringResource(R.string.terminal_sessions),
             onClick = onOpenSessions,
             modifier = sessionsAnchor?.let { Modifier.spotlightAnchor(it) } ?: Modifier,
+            tint = contentColor,
         )
     }
-    HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+    HorizontalDivider(color = contentColor.copy(alpha = 0.18f))
 }
 
 /** 顶栏小图标钮：36dp 触控面，顶栏总高停在 40dp 一线。 */

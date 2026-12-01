@@ -4,6 +4,7 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -24,10 +25,12 @@ val LocalRuntimeChromeBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null
 
 /** Page backdrop for frosted bars; null where runtime shaders are unavailable (below Android 13). */
 @Composable
-fun rememberRuntimeBackdrop(): LayerBackdrop? {
+fun rememberRuntimeBackdrop(
+    transparent: Boolean = false,
+): LayerBackdrop? {
     if (!isRuntimeShaderSupported()) return null
-    val surface = MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop(backgroundColor = surface)
+    val background = if (transparent) Color.Unspecified else MiuixTheme.colorScheme.surface
+    return rememberLayerBackdrop(backgroundColor = background)
 }
 
 /** Records the scrolling content so bars layered above it can blur it. */

@@ -33,7 +33,11 @@ import androidx.compose.ui.unit.sp
  * CTRL/ALT 激活时以细描边 + 全亮文字提示；上下各留空隙，不贴分割线与导航栏。
  */
 @Composable
-internal fun TerminalExtraKeys(bridge: TaiXuTerminalBridge, hapticsEnabled: Boolean) {
+internal fun TerminalExtraKeys(
+    bridge: TaiXuTerminalBridge,
+    hapticsEnabled: Boolean,
+    contentColor: Color = Color.White,
+) {
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive by remember { mutableStateOf(false) }
     Column(
@@ -48,28 +52,28 @@ internal fun TerminalExtraKeys(bridge: TaiXuTerminalBridge, hapticsEnabled: Bool
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            ExtraKey("ESC", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("ESC", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendEscape()
             }
-            ExtraKey("TAB", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("TAB", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendTab()
             }
-            ExtraKey("/", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("/", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendString("/")
             }
-            ExtraKey("-", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("-", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendString("-")
             }
-            ExtraKey("~", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("~", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendString("~")
             }
-            ExtraKey("HOME", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("HOME", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendHome()
             }
-            ExtraKey("▲", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("▲", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendArrowUp()
             }
-            ExtraKey("END", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("END", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendEnd()
             }
         }
@@ -83,6 +87,7 @@ internal fun TerminalExtraKeys(bridge: TaiXuTerminalBridge, hapticsEnabled: Bool
                 Modifier.weight(1f),
                 isActive = ctrlActive,
                 hapticsEnabled = hapticsEnabled,
+                contentColor = contentColor,
             ) {
                 bridge.toggleControlKey()
                 ctrlActive = bridge.isControlKeyActive()
@@ -92,26 +97,27 @@ internal fun TerminalExtraKeys(bridge: TaiXuTerminalBridge, hapticsEnabled: Bool
                 Modifier.weight(1f),
                 isActive = altActive,
                 hapticsEnabled = hapticsEnabled,
+                contentColor = contentColor,
             ) {
                 bridge.toggleAltKey()
                 altActive = bridge.isAltKeyActive()
             }
-            ExtraKey("|", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("|", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendString("|")
             }
-            ExtraKey("^C", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("^C", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendSigInt()
             }
-            ExtraKey("^D", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("^D", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendEof()
             }
-            ExtraKey("◀", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("◀", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendArrowLeft()
             }
-            ExtraKey("▼", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("▼", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendArrowDown()
             }
-            ExtraKey("▶", Modifier.weight(1f), hapticsEnabled = hapticsEnabled) {
+            ExtraKey("▶", Modifier.weight(1f), hapticsEnabled = hapticsEnabled, contentColor = contentColor) {
                 bridge.sendArrowRight()
             }
         }
@@ -124,6 +130,7 @@ private fun ExtraKey(
     modifier: Modifier = Modifier,
     isActive: Boolean = false,
     hapticsEnabled: Boolean = true,
+    contentColor: Color = Color.White,
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
@@ -137,13 +144,13 @@ private fun ExtraKey(
         ),
         shape = RuntimeTheme.shapes.extraSmall,
         color = Color.Transparent,
-        border = if (isActive) BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)) else null,
+        border = if (isActive) BorderStroke(1.dp, contentColor.copy(alpha = 0.45f)) else null,
     ) {
         Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
             Text(
                 label,
                 style = RuntimeTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                color = Color.White.copy(alpha = if (isActive) 1f else 0.90f),
+                color = contentColor.copy(alpha = if (isActive) 1f else 0.90f),
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
             )

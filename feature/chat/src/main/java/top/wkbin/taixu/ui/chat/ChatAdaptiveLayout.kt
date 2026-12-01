@@ -54,6 +54,7 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeWidthClass
+import top.wkbin.taixu.ui.theme.LocalChatBackgroundActive
 
 /** Chat area needed before the companion pane can sit beside the conversation. */
 private val DockedCompanionMinWidth = 680.dp
@@ -277,7 +278,11 @@ internal fun ChatAdaptiveLayout(
             ?: presenceAspect.takeIf { it > 0.05f }
             ?: (9f / 19.5f)
         // 对话层先画；分身层后叠（聊天小窗 / 手机大窗）。
-        val toolbarBackdrop = if (!phonePage && !coverChrome) rememberRuntimeBackdrop() else null
+        val toolbarBackdrop = if (!phonePage && !coverChrome) {
+            rememberRuntimeBackdrop(transparent = LocalChatBackgroundActive.current)
+        } else {
+            null
+        }
         if (!phonePage) {
             Box(
                 Modifier.fillMaxSize()

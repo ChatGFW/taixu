@@ -81,7 +81,7 @@ fun TerminalScreen(
     val installedDistros by viewModel?.installedDistros?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val remoteServers by viewModel?.remoteServerProfiles?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val configuredFontSize by viewModel?.terminalFontSize?.collectAsStateWithLifecycle() ?: previewStateOf(0)
-    val colorScheme by viewModel?.terminalColorScheme?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    val colorScheme by viewModel?.terminalColorScheme?.collectAsStateWithLifecycle() ?: previewStateOf("obsidian")
     val hapticsEnabled by viewModel?.terminalHapticsEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -154,6 +154,11 @@ fun TerminalScreen(
         fontSizeSp = configuredFontSize.toFloat()
     }
 
+    LaunchedEffect(colorScheme, handles) {
+        applyTerminalColorScheme(colorScheme, handles.map { it.termuxSession })
+        bridge.terminalView?.onScreenUpdated()
+    }
+
     val navigateBack = {
         if (!isLeaving) {
             isLeaving = true
@@ -181,6 +186,7 @@ fun TerminalScreen(
                 onOpenNavigation = if (showBackButton) null else LocalAppNavigation.current,
                 onOpenSessions = { showSessions = true },
                 sessionsAnchor = sessionsAnchor,
+                contentColor = termText,
             )
 
             TerminalRestoreWarnings(viewModel)
@@ -229,6 +235,7 @@ fun TerminalScreen(
                                 factory = { ctx ->
                                     TaiXuTerminalHost(ctx).also { host ->
                                         // Client before attachSession (updateSize → onEmulatorSet).
+                                        applyTerminalColorScheme(colorScheme, listOf(session))
                                         bridge.terminalView = host.terminalView
                                         host.terminalView.setTextSize(fontPx)
                                         appliedFontPx = fontPx
@@ -252,12 +259,12 @@ fun TerminalScreen(
                 }
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.15f))
+            HorizontalDivider(color = termText.copy(alpha = 0.18f))
 
             // PC-standard two-row ExtraKeys (Android-PRoot-Engine):
             // Row1: ESC TAB / - ~ HOME ▲ END
             // Row2: CTRL ALT | ^C ^D ◀ ▼ ▶
-            TerminalExtraKeys(bridge, hapticsEnabled)
+            TerminalExtraKeys(bridge, hapticsEnabled, contentColor = termText)
         }
 
         if ("terminal_sessions" !in firstUseGuidesShown) {

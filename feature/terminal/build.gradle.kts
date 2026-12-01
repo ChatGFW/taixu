@@ -15,4 +15,6 @@ dependencies {
     implementation(libs.termux.terminal.view) {
         exclude(group = "com.termux", module = "terminal-emulator")
     }
+
+    testImplementation(libs.junit)
 }
