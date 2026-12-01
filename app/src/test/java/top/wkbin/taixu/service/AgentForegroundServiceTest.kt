@@ -1,6 +1,7 @@
 package top.wkbin.taixu.service
 
 import android.app.Application
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
@@ -139,6 +140,35 @@ class AgentForegroundServiceTest {
         start()
         controller.get().onStartCommand(Intent().setAction(AgentForegroundService.ACTION_STOP), 0, 2)
         assertEquals(setOf("one", "two"), control.cancelled.toSet())
+    }
+
+    @Test fun `redacts sensitive session details on lock screen and reveals after unlock`() {
+        val keyguard = context.getSystemService(KeyguardManager::class.java)
+        shadowOf(keyguard).setKeyguardLocked(true)
+
+        states("secret-chat" to SessionRunState.RUNNING)
+        control.sessionStatuses.value = mapOf("secret-chat" to "正在修改 private-token.env")
+        start()
+
+        val lockedNotice = notice("secret-chat")
+        assertNotNull(lockedNotice.publicVersion)
+        assertEquals(Notification.VISIBILITY_PRIVATE, lockedNotice.visibility)
+        assertFalse(lockedNotice.extras.getString(Notification.EXTRA_TITLE).orEmpty().contains("secret-chat"))
+        assertFalse(text("secret-chat").contains("private-token.env"))
+        assertEquals("太墟 · 任务运行中", lockedNotice.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+
+        states("secret-chat" to SessionRunState.COMPLETED)
+        val lockedSettled = notice("secret-chat")
+        assertEquals("太墟 · 任务已完成", lockedSettled.extras.getString(Notification.EXTRA_TITLE))
+        assertTrue(lockedSettled.actions.isNullOrEmpty())
+
+        shadowOf(keyguard).setKeyguardLocked(false)
+        context.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val revealed = notice("secret-chat")
+        assertEquals("任务 secret-chat · 任务已完成", revealed.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals(1, revealed.actions.size)
     }
 
     private class FakeControl : SessionControl {

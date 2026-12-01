@@ -5,8 +5,10 @@ import android.app.NotificationChannel
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
@@ -51,8 +53,24 @@ class AgentForegroundService : Service() {
     private var idleStop: Job? = null
     private val started = linkedMapOf<String, Long>()
     private val titles = mutableMapOf<String, String>()
-    /** 最近一次实际发布的通知内容指纹；2 秒轮询仅在内容变化时才真正 notify。 */
+    /** 最近一次实际发布的通知内容指纹；2 秒轮询仅在内容或锁屏态变化时才真正 notify。 */
     private val lastRendered = mutableMapOf<String, String>()
+    private val settledWhileLocked = linkedMapOf<String, SettledSnapshot>()
+    private var unlockReceiverRegistered = false
+
+    private data class SettledSnapshot(
+        val title: String,
+        val state: SessionRunState,
+        val status: String?,
+    )
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT) return
+            render(harnessLoop.sessionRunStates.value, harnessLoop.sessionStatuses.value)
+            revealLockedSettledNotifications()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -63,6 +81,15 @@ class AgentForegroundService : Service() {
             setSound(null, null)
         })
         manager.deleteNotificationChannel("taixu-agent-capsule-v4")
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                unlockReceiver,
+                IntentFilter(Intent.ACTION_USER_PRESENT),
+                ContextCompat.RECEIVER_EXPORTED,
+            )
+            unlockReceiverRegistered = true
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -103,9 +130,20 @@ class AgentForegroundService : Service() {
         val ended = started.keys.toSet() - active
         ended.forEach { id ->
             val state = states[id]
-            if (state == null) manager.cancel(id, AgentNotifications.SESSION_ID)
-            else publish(id, AgentNotifications.SESSION_ID,
-                notifications.settled(id, titles[id].orEmpty(), state, statuses[id]))
+            if (state == null) {
+                manager.cancel(id, AgentNotifications.SESSION_ID)
+                settledWhileLocked.remove(id)
+            } else {
+                val sessionTitle = titles[id].orEmpty()
+                val sessionStatus = statuses[id]
+                if (notifications.isDeviceLocked()) {
+                    settledWhileLocked[id] = SettledSnapshot(sessionTitle, state, sessionStatus)
+                } else {
+                    settledWhileLocked.remove(id)
+                }
+                publish(id, AgentNotifications.SESSION_ID,
+                    notifications.settled(id, sessionTitle, state, sessionStatus))
+            }
             started.remove(id)
             titles.remove(id)
             lastRendered.remove(id)
@@ -140,13 +178,14 @@ class AgentForegroundService : Service() {
     }
 
     private fun render(states: Map<String, SessionRunState>, statuses: Map<String, String>) {
+        val locked = notifications.isDeviceLocked()
         val lines = started.keys.mapNotNull { id ->
             val state = states[id]?.takeIf { it in NOTIFIABLE_AGENT_STATES } ?: return@mapNotNull null
             val text = agentNotificationProgress(state, statuses[id], harnessLoop.messagesForSession(id).value)
             val waiting = state == SessionRunState.WAITING_APPROVAL
             // 已用时由通知头部的 chronometer 自走，无需为刷新秒数每 2 秒重发通知：
             // 内容指纹未变化时跳过 notify，避免灌满系统通知与 logcat events 缓冲区。
-            val fingerprint = "${titles[id]}·$waiting·$text"
+            val fingerprint = "$locked·${titles[id]}·$waiting·$text"
             if (lastRendered[id] != fingerprint) {
                 lastRendered[id] = fingerprint
                 publish(id, AgentNotifications.SESSION_ID,
@@ -159,12 +198,22 @@ class AgentForegroundService : Service() {
         val waiting = started.keys.count { states[it] == SessionRunState.WAITING_APPROVAL }
         val summaryTitle = "太墟 · $running 个执行中 / $waiting 个等待批准"
         val summaryText = lines.take(6).joinToString("\n\n")
-        val summaryFingerprint = "$summaryTitle·${running == 0}·$summaryText"
+        val summaryFingerprint = "$locked·$summaryTitle·${running == 0}·$summaryText"
         if (lastRendered[SUMMARY_RENDER_KEY] != summaryFingerprint) {
             lastRendered[SUMMARY_RENDER_KEY] = summaryFingerprint
             publish(null, AgentNotifications.SUMMARY_ID, notifications.running(null,
                 summaryTitle, summaryText,
                 started.values.minOrNull() ?: System.currentTimeMillis(), running == 0))
+        }
+    }
+
+    private fun revealLockedSettledNotifications() {
+        if (notifications.isDeviceLocked() || settledWhileLocked.isEmpty()) return
+        val snapshot = settledWhileLocked.toMap()
+        settledWhileLocked.clear()
+        snapshot.forEach { (id, info) ->
+            publish(id, AgentNotifications.SESSION_ID,
+                notifications.settled(id, info.title, info.state, info.status))
         }
     }
 
@@ -175,6 +224,11 @@ class AgentForegroundService : Service() {
     private fun releaseLease() { lease?.close(); lease = null }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        if (unlockReceiverRegistered) {
+            runCatching { unregisterReceiver(unlockReceiver) }
+            unlockReceiverRegistered = false
+        }
+        settledWhileLocked.clear()
         scope.cancel()
         releaseLease()
         super.onDestroy()

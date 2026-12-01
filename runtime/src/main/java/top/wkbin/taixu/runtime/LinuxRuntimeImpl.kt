@@ -383,7 +383,7 @@ class LinuxRuntimeImpl(
 
         val installedList = pathManager.listInstalledDistroIds()
         val effectiveDistro = if (selectedDistroId in installedList) selectedDistroId else installedList.firstOrNull() ?: selectedDistroId
-        pathManager.ensureDistroDirectories(effectiveDistro)
+        pathManager.ensureDistroDirectories(effectiveDistro); pathManager.cleanupStalePtyMarkers(effectiveDistro)
         _activeDistroId.value = effectiveDistro
         refreshInstalledDistros()
 

@@ -3,40 +3,10 @@ package top.wkbin.taixu.ui.chat
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import top.wkbin.taixu.core.common.files.AttachmentSelectionBudget
 import top.wkbin.taixu.core.common.files.BoundedStreamCopy
 import top.wkbin.taixu.core.common.files.PayloadTooLargeException
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
-import top.yukonga.miuix.kmp.basic.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import top.wkbin.taixu.feature.chat.R
-import top.wkbin.taixu.ui.components.RuntimeIcon
-import top.wkbin.taixu.ui.theme.semanticColors
-import top.wkbin.taixu.ui.components.RuntimeIconName
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -90,6 +60,7 @@ object AttachmentHelper {
         uri: Uri,
         isImage: Boolean,
         sessionId: String? = null,
+        maxBytes: Long = BoundedStreamCopy.DEFAULT_MAX_ATTACHMENT_BYTES,
     ): AttachmentProcessResult {
         val contentResolver = context.contentResolver
         var name = if (isImage) "image_${System.currentTimeMillis()}.jpg" else "file_${System.currentTimeMillis()}"
@@ -107,7 +78,7 @@ object AttachmentHelper {
         }
 
         // 预检：cursor 能拿到真实大小时，超限直接拦截，避免先复制再中止浪费 IO。
-        val limit = BoundedStreamCopy.DEFAULT_MAX_ATTACHMENT_BYTES
+        val limit = maxBytes.coerceAtLeast(0L)
         if (exceedsLimit(size, limit)) {
             return AttachmentProcessResult.TooLarge(name, size, limit)
         }
@@ -122,7 +93,7 @@ object AttachmentHelper {
                 BoundedStreamCopy.copyToFile(
                     input = input,
                     targetFile = targetFile,
-                    maxBytes = BoundedStreamCopy.DEFAULT_MAX_ATTACHMENT_BYTES,
+                    maxBytes = limit,
                     policy = BoundedStreamCopy.OverflowPolicy.ABORT,
                 )
             } ?: return AttachmentProcessResult.Failed(name)
@@ -252,15 +223,23 @@ object AttachmentHelper {
         isImage: Boolean,
         sessionId: String? = null,
     ): AttachmentProcessOutcome {
+        val budget = AttachmentSelectionBudget()
         val results = mutableListOf<AttachmentProcessResult>()
-        try { uris.forEach { results += processUri(context, it, isImage, sessionId) } }
-        catch (e: CancellationException) {
+        try {
+            uris.take(budget.maxFiles).forEachIndexed { idx, uri ->
+                val handle = "$idx:${uri}"
+                val result = processUri(context, uri, isImage, sessionId, budget.maxBytesForNext(handle))
+                if (result is AttachmentProcessResult.Success) budget.recordAccepted(handle, result.attachment.sizeBytes)
+                results += result
+            }
+        } catch (e: CancellationException) {
             results.filterIsInstance<AttachmentProcessResult.Success>().forEach { AttachmentDocumentPreparation.delete(it.attachment) }
             throw e
         }
         val items = results.mapNotNull { (it as? AttachmentProcessResult.Success)?.attachment }
         val tooLargeCount = results.count { it is AttachmentProcessResult.TooLarge }
         val failedCount = results.count { it is AttachmentProcessResult.Failed }
+        val overflowNotice = AttachmentSelectionBudget.formatCountOverflowNotice(uris.size, budget.maxFiles)
         val notice = buildAttachmentNotice(
             tooLargeCount = tooLargeCount,
             failedCount = failedCount,
@@ -268,7 +247,8 @@ object AttachmentHelper {
             tooLargeMessage = { count, label -> context.getString(R.string.chat_attachment_too_large, count, label) },
             failedMessage = { count -> context.getString(R.string.chat_attachment_process_failed, count) },
         )
-        return AttachmentProcessOutcome(items, (listOfNotNull(notice) + items.mapNotNull { it.documentNotice }).distinct().joinToString("；").ifEmpty { null })
+        val notices = (listOfNotNull(overflowNotice, notice) + items.mapNotNull { it.documentNotice }).distinct()
+        return AttachmentProcessOutcome(items, notices.joinToString("；").ifEmpty { null })
     }
 
     fun formatFileSize(bytes: Long): String {
@@ -301,95 +281,5 @@ object AttachmentHelper {
         return runCatching {
             Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
         }.getOrDefault(bitmap)
-    }
-}
-
-/**
- * 待发送附件预览栏
- */
-@Composable
-fun AttachmentPreviewRow(
-    attachments: List<ChatAttachment>,
-    onRemove: (ChatAttachment) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (attachments.isEmpty()) return
-
-    LazyRow(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        items(attachments, key = { it.id }) { item ->
-            Surface(
-                shape = RuntimeTheme.shapes.small,
-                color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                border = androidx.compose.foundation.BorderStroke(
-                    0.8.dp,
-                    RuntimeTheme.colorScheme.primary.copy(alpha = 0.35f),
-                ),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (item.isImage) RuntimeTheme.colorScheme.primary.copy(alpha = 0.15f)
-                                else semanticColors().success.copy(alpha = 0.15f),
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RuntimeIcon(
-                            name = if (item.isImage) RuntimeIconName.Image else RuntimeIconName.Attach,
-                            modifier = Modifier.size(13.dp),
-                            tint = if (item.isImage) RuntimeTheme.colorScheme.onSurface else semanticColors().success,
-                        )
-                    }
-
-                    Column(modifier = Modifier.widthIn(max = 180.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = item.name,
-                            style = RuntimeTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                            color = RuntimeTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = listOfNotNull(AttachmentHelper.formatFileSize(item.sizeBytes), item.documentNotice).joinToString(" · "),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-
-                    val removeLabel = stringResource(R.string.chat_remove_attachment)
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clickable { onRemove(item) }
-                            .semantics { contentDescription = removeLabel },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(18.dp)
-                                .clip(CircleShape)
-                                .background(RuntimeTheme.colorScheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RuntimeIcon(
-                                name = RuntimeIconName.Close,
-                                modifier = Modifier.size(10.dp),
-                                tint = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
     }
 }

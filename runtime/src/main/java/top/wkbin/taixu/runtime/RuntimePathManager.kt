@@ -1,6 +1,7 @@
 package top.wkbin.taixu.runtime
 
 import android.content.Context
+import top.wkbin.taixu.runtime.proot.ProotTempFilesCleaner
 import top.wkbin.taixu.runtime.rootfs.RootfsValidator
 import java.io.File
 
@@ -8,6 +9,8 @@ class RuntimePathManager(
     context: Context,
     private val rootfsValidator: RootfsValidator,
 ) {
+    private val appContext: Context = context.applicationContext ?: context
+    internal fun applicationContext(): Context = appContext
     private val appFilesDir: File = context.filesDir
     val bundledProotFile: File = File(context.applicationInfo.nativeLibraryDir, "libproot.so")
     private val nativeLibraryDir: File = File(context.applicationInfo.nativeLibraryDir)
@@ -216,6 +219,7 @@ class RuntimePathManager(
             .orEmpty()
             .filter { it.name.startsWith(".pty-") }
             .forEach { it.delete() }
+        ProotTempFilesCleaner.prune(tmpDir)
     }
 
     /**
@@ -245,6 +249,7 @@ class RuntimePathManager(
             }
         }
         return buildMap {
+            putAll(GuestResourceBudget.environmentFor(appContext))
             put("PROOT_L2S_DIR", File(rfs, ".l2s").apply { mkdirs() }.absolutePath)
             if (isUsableNativeArtifact(bundledProotLoaderFile, MIN_PROOT_LOADER_BYTES)) {
                 put("PROOT_LOADER", bundledProotLoaderFile.absolutePath)

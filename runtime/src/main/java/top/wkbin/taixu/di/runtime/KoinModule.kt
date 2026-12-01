@@ -353,6 +353,7 @@ val runtimeModule = module {
             backendSelector = get<BackendSelector>(),
             sandboxCredentials = get(),
             safeModeTracker = get(),
+            redactor = getOrNull(),
         )
     }
     single<ProcessShellExecutor> { ProcessShellExecutor(pathManager = get()) }

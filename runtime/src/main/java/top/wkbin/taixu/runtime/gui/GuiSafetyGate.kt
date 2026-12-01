@@ -36,6 +36,10 @@ class GuiSafetyGate(
     @Volatile
     private var lastScreen: ScreenSnapshot? = null
 
+    @Volatile
+    internal var turnEpoch: Long = 0L
+        private set
+
     fun configure(
         newMode: GuiSafetyMode? = null,
         newUnlocks: GuiSafetyUnlocks? = null,
@@ -56,6 +60,7 @@ class GuiSafetyGate(
     fun resetTurn() {
         turnApproved = false
         lastScreen = null
+        turnEpoch += 1L
     }
 
     fun recordObservation(observation: ScreenObservation) {
@@ -115,6 +120,32 @@ class GuiSafetyGate(
             )
         }
         return GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+    }
+
+    /**
+     * 先执行确定性安全评估；若命中需确认的敏感动作（[GuiSafetyVerdictKind.REQUIRE_CONFIRM]），
+     * 则挂起等待 [prompter]（如横幅通知「允许一次 / 本轮允许 / 拒绝」）的用户抉择。
+     * 硬拦截类规则（自身界面 / 受保护页 / 密码字段）绝不会弹窗绕过。
+     */
+    suspend fun evaluateAndConfirm(
+        action: GuiPrimitive,
+        prompter: GuiConfirmPrompter?,
+    ): GuiSafetyVerdict {
+        val verdict = evaluateAction(action)
+        if (verdict.kind != GuiSafetyVerdictKind.REQUIRE_CONFIRM || prompter == null) {
+            return verdict
+        }
+        return when (prompter.requestConfirmation(verdict, lastScreen?.packageName, allowRound = mode == GuiSafetyMode.TASK)) {
+            GuiConfirmDecision.ALLOW_ONCE -> GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+            GuiConfirmDecision.ALLOW_ROUND -> {
+                grantTurnApproval()
+                GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+            }
+            GuiConfirmDecision.DENY -> verdict.copy(
+                reason = "用户拒绝了敏感操作「${verdict.matchedTerm.orEmpty()}」",
+            )
+            GuiConfirmDecision.UNAVAILABLE -> verdict
+        }
     }
 
     fun evaluateTargetPackage(packageName: String?): GuiSafetyVerdict {

@@ -1,6 +1,11 @@
 package top.wkbin.taixu.runtime.gui
 
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
 import android.graphics.Rect
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -93,5 +98,121 @@ class GuiSafetyGateTest {
 
         assertFalse(gate.configure(newUnlocks = GuiSafetyUnlocks(allowSecretFields = true), taskBusy = true))
         assertEquals(GuiSafetyVerdictKind.BLOCK_OWN_APP, gate.evaluateTargetPackage("top.wkbin.taixu").kind)
+    }
+
+    @Test
+    fun interactiveConfirmHandlesAllowOnceAllowRoundDenyAndNeverPromptsForHardBlocks() = runBlocking {
+        val screen = ScreenObservation(
+            packageName = "com.example.shop",
+            activityName = ".PayActivity",
+            nodes = listOf(
+                GuiNode(
+                    id = 1,
+                    text = "立即支付",
+                    contentDesc = "",
+                    resourceId = "btn_submit",
+                    className = "android.widget.Button",
+                    packageName = "com.example.shop",
+                    clickable = true,
+                    scrollable = false,
+                    editable = false,
+                    bounds = Rect(100, 700, 900, 820),
+                ),
+                GuiNode(
+                    id = 2,
+                    text = "支付密码",
+                    contentDesc = "",
+                    resourceId = "password",
+                    className = "android.widget.EditText",
+                    packageName = "com.example.shop",
+                    clickable = true,
+                    scrollable = false,
+                    editable = true,
+                    bounds = Rect(100, 500, 900, 620),
+                ),
+            ),
+        )
+
+        val askGate = GuiSafetyGate("top.wkbin.taixu", initialMode = GuiSafetyMode.ASK)
+        askGate.recordObservation(screen)
+        var prompts = 0
+        val hardBlock = askGate.evaluateAndConfirm(
+            GuiPrimitive.PasteText("secret"),
+            object : GuiConfirmPrompter {
+                override suspend fun requestConfirmation(
+                    verdict: GuiSafetyVerdict,
+                    packageName: String?,
+                    allowRound: Boolean,
+                ): GuiConfirmDecision {
+                    prompts++
+                    return GuiConfirmDecision.ALLOW_ONCE
+                }
+            },
+        )
+        assertEquals(GuiSafetyVerdictKind.BLOCK_SECRET_FIELD, hardBlock.kind)
+        assertEquals(0, prompts)
+
+        val denied = askGate.evaluateAndConfirm(
+            GuiPrimitive.Tap(400, 760),
+            object : GuiConfirmPrompter {
+                override suspend fun requestConfirmation(
+                    verdict: GuiSafetyVerdict,
+                    packageName: String?,
+                    allowRound: Boolean,
+                ): GuiConfirmDecision {
+                    assertFalse(allowRound)
+                    return GuiConfirmDecision.DENY
+                }
+            },
+        )
+        assertFalse(denied.allowed)
+        assertTrue(denied.reason?.contains("用户拒绝") == true)
+
+        val allowOnce = askGate.evaluateAndConfirm(
+            GuiPrimitive.Tap(400, 760),
+            object : GuiConfirmPrompter {
+                override suspend fun requestConfirmation(
+                    verdict: GuiSafetyVerdict,
+                    packageName: String?,
+                    allowRound: Boolean,
+                ): GuiConfirmDecision = GuiConfirmDecision.ALLOW_ONCE
+            },
+        )
+        assertTrue(allowOnce.allowed)
+        assertEquals(GuiSafetyVerdictKind.REQUIRE_CONFIRM, askGate.evaluateAction(GuiPrimitive.Tap(400, 760)).kind)
+
+        val taskGate = GuiSafetyGate("top.wkbin.taixu", initialMode = GuiSafetyMode.TASK)
+        taskGate.recordObservation(screen)
+        var taskPrompts = 0
+        val prompter = object : GuiConfirmPrompter {
+            override suspend fun requestConfirmation(
+                verdict: GuiSafetyVerdict,
+                packageName: String?,
+                allowRound: Boolean,
+            ): GuiConfirmDecision {
+                taskPrompts++
+                assertTrue(allowRound)
+                return GuiConfirmDecision.ALLOW_ROUND
+            }
+        }
+        assertTrue(taskGate.evaluateAndConfirm(GuiPrimitive.Tap(400, 760), prompter).allowed)
+        assertTrue(taskGate.evaluateAndConfirm(GuiPrimitive.Tap(400, 760), prompter).allowed)
+        assertEquals(1, taskPrompts)
+    }
+
+    @Test
+    fun marksSensitiveClipboardExtraAndClearsSecretClip() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        assertEquals(GuiSafetyRules.SECRET_MASK, GuiClipboardHelper.previewForResult("my-otp-99", secret = true))
+        assertEquals("hello", GuiClipboardHelper.previewForResult("hello", secret = false))
+
+        assertTrue(GuiClipboardHelper.writeClip(context, "my-otp-99", secret = true))
+        val clip = clipboard.primaryClip
+        assertEquals(true, clip?.description?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE))
+
+        assertTrue(GuiClipboardHelper.clearClip(context))
+        val clearedText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
+        assertEquals("", clearedText)
     }
 }

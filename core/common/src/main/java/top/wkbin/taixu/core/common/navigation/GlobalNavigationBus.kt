@@ -22,6 +22,9 @@ sealed interface AppNavigationTarget {
 
     /** 打开 Agent 会话（通知点入；按 sessionId 定位群聊或独立会话） */
     data class AgentSession(val sessionId: String? = null, val groupId: String? = null) : AppNavigationTarget
+
+    /** 从系统控制中心快捷磁贴拉起并弹出新建会话。 */
+    data object NewChat : AppNavigationTarget
 }
 
 /**

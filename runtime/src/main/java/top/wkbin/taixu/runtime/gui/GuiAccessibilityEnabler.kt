@@ -1,29 +1,33 @@
 package top.wkbin.taixu.runtime.gui
 
-import android.content.ComponentName
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.delay
 import top.wkbin.taixu.core.common.shell.ShellQuote
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
 /**
- * With Shizuku/Root, programmatically enable [TaiXuGuiAccessibilityService]
+ * With Shizuku/Root, programmatically enable or rebind [TaiXuGuiAccessibilityService]
  * via Secure settings — no manual trip to 无障碍 settings.
+ * Handles both missing entries (ADD) and "listed but unbound / 无法运行" zombie states (REBIND).
  */
 class GuiAccessibilityEnabler(
     private val context: Context,
     private val privilegeManager: PrivilegeManager,
 ) {
-    @Volatile private var lastAttemptAt = 0L
-    @Volatile private var lastOk = false
+    private val keeperPlan = AccessibilityKeeperPlan(
+        componentPackage = context.packageName,
+        componentClass = TaiXuGuiAccessibilityService::class.java.name,
+    )
 
     /**
-     * @return true if the gesture service is connected (already was, or just enabled).
+     * @return true if the gesture service is connected (already was, or just enabled/rebound).
      */
     suspend fun ensureEnabled(): Boolean {
+        val now = SystemClock.elapsedRealtime()
         if (AccessibilityGestureBridge.isAvailable()) {
-            lastOk = true
+            keeperPlan.next(listedServices = null, connected = true, nowElapsedMs = now)
             return true
         }
         val info = privilegeManager.getPrivilegeInfo()
@@ -31,59 +35,70 @@ class GuiAccessibilityEnabler(
             Log.d(TAG, "skip a11y auto-enable: not privileged (${info.mode})")
             return false
         }
-        val now = System.currentTimeMillis()
-        if (lastOk && now - lastAttemptAt < SUCCESS_COOLDOWN_MS) {
-            return AccessibilityGestureBridge.isAvailable()
-        }
-        if (!lastOk && now - lastAttemptAt < FAIL_COOLDOWN_MS) {
+
+        val read = privilegeManager.executeShellCommand("settings get secure enabled_accessibility_services")
+        if (!read.success) {
+            Log.w(TAG, "read enabled_accessibility_services failed: ${read.stderr}")
             return false
         }
-        lastAttemptAt = now
-
-        val component = ComponentName(context, TaiXuGuiAccessibilityService::class.java).flattenToString()
-        val read = privilegeManager.executeShellCommand("settings get secure enabled_accessibility_services")
         val currentRaw = read.stdout.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
         val current = if (currentRaw == "null") "" else currentRaw
-        val services = current.split(':')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .toMutableList()
-        if (services.none { it.equals(component, ignoreCase = true) || it.endsWith("/${TaiXuGuiAccessibilityService::class.java.name}") }) {
-            services += component
+
+        val step = keeperPlan.next(listedServices = current, connected = false, nowElapsedMs = now)
+        if (step == AccessibilityKeeperPlan.Step.NONE) {
+            return AccessibilityGestureBridge.isAvailable()
         }
-        val joined = services.joinToString(":")
-        val putServices = privilegeManager.executeShellCommand(
-            "settings put secure enabled_accessibility_services ${ShellQuote.of(joined)}",
-        )
-        val putFlag = privilegeManager.executeShellCommand("settings put secure accessibility_enabled 1")
-        if (!putServices.success || !putFlag.success) {
-            Log.w(
-                TAG,
-                "a11y auto-enable shell failed: services=${putServices.stderr} flag=${putFlag.stderr}",
-            )
-            lastOk = false
-            return false
+
+        val ok = when (step) {
+            AccessibilityKeeperPlan.Step.ADD -> writeServices(keeperPlan.withService(current), enable = true)
+            AccessibilityKeeperPlan.Step.REBIND -> {
+                if (!writeServices(keeperPlan.withoutService(current), enable = false)) {
+                    false
+                } else {
+                    // 让 AccessibilityManagerService 感知摘除后再重新挂载，恢复「无法运行」僵尸绑定
+                    delay(REBIND_GAP_MS)
+                    val refreshedRead = privilegeManager.executeShellCommand("settings get secure enabled_accessibility_services")
+                    val latest = refreshedRead.stdout.lineSequence().map { it.trim() }
+                        .firstOrNull { it.isNotEmpty() && it != "null" }.orEmpty()
+                    writeServices(keeperPlan.withService(latest), enable = true)
+                }
+            }
+            AccessibilityKeeperPlan.Step.NONE -> true
         }
-        Log.i(TAG, "a11y auto-enable requested for $component")
+        if (!ok) return false
 
         repeat(20) {
             if (AccessibilityGestureBridge.isAvailable()) {
-                lastOk = true
-                Log.i(TAG, "a11y gesture service connected after auto-enable")
+                keeperPlan.next(listedServices = null, connected = true, nowElapsedMs = SystemClock.elapsedRealtime())
+                Log.i(TAG, "a11y gesture service connected after $step")
                 return true
             }
             delay(100)
         }
-        lastOk = AccessibilityGestureBridge.isAvailable()
-        if (!lastOk) {
-            Log.w(TAG, "a11y settings written but service not connected yet")
+        Log.w(TAG, "a11y settings written ($step) but service not connected yet")
+        return AccessibilityGestureBridge.isAvailable()
+    }
+
+    private suspend fun writeServices(joined: String, enable: Boolean): Boolean {
+        val putServices = privilegeManager.executeShellCommand(
+            "settings put secure enabled_accessibility_services ${ShellQuote.of(joined)}",
+        )
+        if (!putServices.success) {
+            Log.w(TAG, "a11y put services failed: ${putServices.stderr}")
+            return false
         }
-        return lastOk
+        if (enable) {
+            val putFlag = privilegeManager.executeShellCommand("settings put secure accessibility_enabled 1")
+            if (!putFlag.success) {
+                Log.w(TAG, "a11y put enabled flag failed: ${putFlag.stderr}")
+                return false
+            }
+        }
+        return true
     }
 
     private companion object {
         const val TAG = "TaiXu-GuiA11yEnable"
-        const val SUCCESS_COOLDOWN_MS = 30_000L
-        const val FAIL_COOLDOWN_MS = 5_000L
+        const val REBIND_GAP_MS = 1_000L
     }
 }

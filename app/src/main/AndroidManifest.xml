@@ -202,6 +202,17 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/taixu_gui_accessibility_service" />
         </service>
+        <!-- 系统下拉控制中心快捷磁贴：一键开启太墟新对话 -->
+        <service
+            android:name=".service.QuickNewChatTileService"
+            android:exported="true"
+            android:icon="@drawable/taixu_notification"
+            android:label="@string/taixu_tile_new_chat_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

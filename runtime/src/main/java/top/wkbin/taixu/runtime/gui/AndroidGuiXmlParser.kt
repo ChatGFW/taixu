@@ -22,12 +22,14 @@ data class GuiNode(
 
     fun toCompactString(): String = buildString {
         append("[$id] ")
+        val safeText = ScreenPiiMasker.mask(text)
+        val safeDesc = ScreenPiiMasker.mask(contentDesc)
         // text 与 content-desc 同值时合并：大量控件两者本就重复，逐行重复输出纯属浪费
-        if (text.isNotBlank() && text == contentDesc) {
-            append("text=\"$text\" ")
+        if (safeText.isNotBlank() && safeText == safeDesc) {
+            append("text=\"$safeText\" ")
         } else {
-            if (text.isNotBlank()) append("text=\"$text\" ")
-            if (contentDesc.isNotBlank()) append("desc=\"$contentDesc\" ")
+            if (safeText.isNotBlank()) append("text=\"$safeText\" ")
+            if (safeDesc.isNotBlank()) append("desc=\"$safeDesc\" ")
         }
         // resource-id 去掉包名前缀（多为 com.xxx:id/）；click_text 命中判断仍按完整 resourceId 做 contains，不受影响
         if (resourceId.isNotBlank()) append("id=\"${resourceId.substringAfterLast('/')}\" ")

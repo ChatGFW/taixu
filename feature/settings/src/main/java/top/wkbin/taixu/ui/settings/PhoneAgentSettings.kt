@@ -133,7 +133,12 @@ fun PhoneAgentSettingsScreen(
     val skills by viewModel?.skills?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val safetyMode by viewModel?.safetyMode?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyMode.TASK)
     val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var restrictedState by remember { mutableStateOf(RestrictedSettingsHelper.readState(context)) }
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel?.refreshSkills() }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+        restrictedState = RestrictedSettingsHelper.readState(context)
+    }
 
     RuntimeSettingsScaffold(title = "手机操作模型", onBack = onBack) {
         item(key = "intro") {
@@ -218,6 +223,17 @@ fun PhoneAgentSettingsScreen(
         message?.let { notice ->
             item(key = "message") {
                 NoticeBanner(text = notice, isError = phoneAgentConfigError(baseUrl, model, apiKey) == notice)
+            }
+        }
+        RestrictedSettingsHelper.guidanceSummary(restrictedState)?.let { restrictedHint ->
+            item(key = "restricted-settings") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NoticeBanner(text = restrictedHint, isError = true)
+                    RuntimeOutlinedButton(
+                        onClick = { RestrictedSettingsHelper.openAppDetails(context) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("前往应用信息 ⋮ → 允许受限制的设置") }
+                }
             }
         }
         item(key = "gui-safety") {

@@ -242,6 +242,9 @@ class MainActivity : AppCompatActivity() {
         val navigateTo = intentToHandle.getStringExtra("navigate_to")
         val isAdbLogcat = action == "top.wkbin.taixu.action.OPEN_ADB_LOGCAT" || navigateTo == "adb_logcat"
         if (isAdbLogcat) globalNavigationBus.navigateTo(AppNavigationTarget.AdbLogcat)
+        if (action == top.wkbin.taixu.service.QuickNewChatTileService.ACTION_NEW_CHAT) {
+            globalNavigationBus.navigateTo(AppNavigationTarget.NewChat)
+        }
         if (action == WorkflowForegroundService.ACTION_OPEN_RUN) {
             globalNavigationBus.navigateTo(
                 AppNavigationTarget.WorkflowRun(

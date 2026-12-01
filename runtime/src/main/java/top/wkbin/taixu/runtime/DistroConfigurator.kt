@@ -2,7 +2,6 @@ package top.wkbin.taixu.runtime
 
 import android.system.Os
 import java.io.File
-import java.nio.file.Files
 import top.wkbin.taixu.core.common.logging.AppLogger
 import top.wkbin.taixu.runtime.bridge.HostBridgeCliScript
 import top.wkbin.taixu.runtime.scripts.RuntimeAssetSynchronizer
@@ -318,22 +317,12 @@ class DistroConfigurator(
 
     fun configureDns(distroId: String = "ubuntu") {
         val etcDir = File(pathManager.rootfsDir(distroId), "etc")
-        etcDir.mkdirs()
-        val resolvConf = File(etcDir, "resolv.conf")
-        // Ubuntu/Debian OCI 镜像里 /etc/resolv.conf 通常是指向 /run/systemd/resolve/... 的符号链接，
-        // PRoot 沙箱无 systemd 运行导致链接悬空，直接写入会抛 FileNotFoundException: ENOENT，
-        // 必须先移除该链接（普通文件/悬空链接两种情况都要处理）再写入。
-        try {
-            val resolvPath = resolvConf.toPath()
-            if (Files.isSymbolicLink(resolvPath) || resolvConf.exists()) {
-                resolvConf.delete()
-            }
-        } catch (_: Exception) {
-            // 删除失败不阻塞后续写入尝试（writeText 会给出最终错误）
-        }
-        // single-request-reopen：glibc 把 A/AAAA 分到两个 socket，上游拒绝 AAAA 不再连累 A
-        // （PRoot 里 Node 偶发解析超时的根因）。musl 忽略该选项，无副作用。
-        resolvConf.writeText("nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions single-request-reopen\n")
+        SandboxDnsSync.sync(
+            etcDir = etcDir,
+            context = pathManager.applicationContext(),
+            source = DnsSyncSource.START,
+            logger = logger,
+        )
     }
 
     fun configureEnvironment(distroId: String = "ubuntu") {

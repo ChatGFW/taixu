@@ -26,41 +26,10 @@ data class ScreenObservation(
     val activityName: String,
     val nodes: List<GuiNode>,
     val rawXml: String = "",
+    internal val compactSummary: String? = null,
 ) {
-    fun toAgentSummary(maxNodes: Int = 80): String = buildString {
-        appendLine("【当前前台应用】$packageName (Activity: $activityName)")
-        if (nodes.isEmpty()) {
-            appendLine("【屏幕控件】当前界面未检测到交互节点或正在加载动画中")
-        } else {
-            val shown = selectForDisplay(maxNodes)
-            appendLine("【交互与可视节点】(共 ${nodes.size} 个，展示 ${shown.size} 个；id 省略包名前缀，@x,y 为控件中心坐标可直接用于点击)")
-            shown.forEach { node ->
-                appendLine("- ${node.toCompactString()}")
-            }
-            if (shown.size < nodes.size) {
-                appendLine("[其余 ${nodes.size - shown.size} 个节点已省略（可交互控件优先保留）...]")
-            }
-        }
-    }
-
-    /**
-     * 挑选要展示的节点。节点按 DFS 先序产出，直接 take(maxNodes) 会把排在后面的可交互控件
-     * （屏幕底部/右侧的发送、悬浮按钮等）整段截掉，模型看不到就不会去点。
-     * 因此先保证 editable/clickable/scrollable 控件入选，剩余名额再按原顺序补纯文本节点；
-     * 返回时仍按原顺序，保持模型对界面布局与阅读顺序的认知。
-     */
-    private fun selectForDisplay(maxNodes: Int): List<GuiNode> {
-        if (nodes.size <= maxNodes) return nodes
-        val interactive = nodes.filter { it.editable || it.clickable || it.scrollable }
-        if (interactive.size >= maxNodes) return interactive.take(maxNodes)
-        val keepIds = interactive.mapTo(HashSet()) { it.id }
-        val textBudget = maxNodes - keepIds.size
-        nodes.asSequence()
-            .filter { it.id !in keepIds }
-            .take(textBudget)
-            .forEach { keepIds.add(it.id) }
-        return nodes.filter { it.id in keepIds }
-    }
+    fun toAgentSummary(maxNodes: Int = 80): String =
+        if (maxNodes == 80 && compactSummary != null) compactSummary else ScreenObservationDiffer.formatFullSummary(this, maxNodes)
 }
 
 class HostGuiController(
@@ -69,7 +38,9 @@ class HostGuiController(
     private val toolkit: HostGuiToolkit,
     private val hud: WorkflowGuiHudBridge,
     val safetyGate: GuiSafetyGate = GuiSafetyGate(context.packageName),
+    private val confirmPrompter: GuiConfirmPrompter = GuiNotificationConfirmGate(context),
 ) {
+    private val screenDiffer = ScreenObservationDiffer()
     /**
      * 感知屏幕状态：获取当前前台应用、Activity 及 UI 控件树
      */
@@ -99,11 +70,12 @@ class HostGuiController(
                 // rawXml 不再随观察结果持有：uiautomator 全量 XML 可达数 MB，挂存会让每次
                 // screen_observe 都把整棵节点树常驻 Java 堆（无人消费的死重，曾致 target
                 // footprint OOM）。解析所需的瞬态字符串在此作用域结束后即可被 GC 回收。
-                ScreenObservation(
+                val base = ScreenObservation(
                     packageName = foreground.first,
                     activityName = foreground.second,
                     nodes = nodes,
                 ).also(safetyGate::recordObservation)
+                base.copy(compactSummary = screenDiffer.format(base, turnEpoch = safetyGate.turnEpoch))
             }
         } finally {
             hud.endScreenOp()
@@ -137,14 +109,14 @@ class HostGuiController(
     }
 
     suspend fun execute(action: GuiPrimitive): Result<String> {
-        val verdict = safetyGate.evaluateAction(action)
+        val verdict = safetyGate.evaluateAndConfirm(action, confirmPrompter)
         if (!verdict.allowed) {
             return Result.failure(GuiSafetyBlockedException(verdict))
         }
         hud.beginScreenOp(actionHudLabel(action))
         return try {
             runCatching {
-                val result = toolkit.execute(action)
+                val result = toolkit.execute(action, secret = safetyGate.isCurrentSecretTarget())
                 if (result.success) result.toAgentLine() else error(result.toAgentLine())
             }
         } finally {

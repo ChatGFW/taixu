@@ -46,6 +46,10 @@ import top.wkbin.taixu.ui.components.RuntimeDropdownField
 import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.NoticeBanner
+import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
+import top.wkbin.taixu.ui.settings.RestrictedSettingsHelper
+import top.wkbin.taixu.ui.settings.RestrictedSettingsState
 import top.wkbin.taixu.ui.settings.successStatusColor
 import top.wkbin.taixu.ui.settings.warningStatusColor
 import top.wkbin.taixu.ui.components.RuntimeSettingsScaffold
@@ -62,10 +66,12 @@ fun PermissionGuideScreen(
 
     // 状态刷新
     var statusMap by remember { mutableStateOf(mapOf<KeepaliveTopic, Boolean>()) }
+    var restrictedState by remember { mutableStateOf(RestrictedSettingsState.CLEAR) }
     fun refreshStatuses() {
         statusMap = KeepaliveTopic.entries.associateWith { topic ->
             PermissionGuideRepository.checkStatus(context, topic)
         }
+        restrictedState = RestrictedSettingsHelper.readState(context)
     }
 
     LaunchedEffect(Unit) {
@@ -221,6 +227,17 @@ fun PermissionGuideScreen(
                         RuntimeIcon(RuntimeIconName.OpenInNew, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text("直达系统对应设置页")
+                    }
+
+                    val restrictedHint = if (selectedTopic == KeepaliveTopic.FLOATING_OVERLAY) {
+                        RestrictedSettingsHelper.guidanceSummary(restrictedState)
+                    } else null
+                    if (restrictedHint != null) {
+                        NoticeBanner(text = restrictedHint, isError = true)
+                        RuntimeOutlinedButton(
+                            onClick = { RestrictedSettingsHelper.openAppDetails(context) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("打开应用信息 ⋮ 放行受限制的设置") }
                     }
                 }
             }

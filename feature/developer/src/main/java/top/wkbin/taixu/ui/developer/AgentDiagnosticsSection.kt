@@ -104,6 +104,8 @@ internal fun AgentDiagnosticsSection(
     BrowserControlDiagnosticsCard(diagnostics)
     Spacer(Modifier.height(10.dp))
     MessageFeedbackDiagnosticsCard(diagnostics)
+    Spacer(Modifier.height(10.dp))
+    ProcessExitDiagnosticsCard()
 }
 
 @Composable

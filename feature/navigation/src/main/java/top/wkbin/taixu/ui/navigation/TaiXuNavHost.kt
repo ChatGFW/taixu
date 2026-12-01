@@ -143,15 +143,14 @@ fun TaiXuNavHost(
                     if (groupId != null) activeStack.pushRaw(GroupChatDestination(groupId))
                     else if (!sessionId.isNullOrBlank() && sessionId != "all") chatViewModel.switchSession(sessionId)
                 }
+                AppNavigationTarget.NewChat -> { navigateMain(MainDestination.Agent); showNewSession = true }
             }
             globalNavigationBus.clearLatest(target)
         }
     }
 
     fun NavBackStack<NavKey>.push(from: NavKey, destination: NavKey) {
-        if (lastOrNull() == from && lastOrNull() != destination) {
-            add(destination)
-        }
+        if (lastOrNull() == from && lastOrNull() != destination) add(destination)
     }
 
     fun popBack() {

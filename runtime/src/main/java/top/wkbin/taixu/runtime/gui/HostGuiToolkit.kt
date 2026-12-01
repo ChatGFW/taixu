@@ -1,14 +1,8 @@
 package top.wkbin.taixu.runtime.gui
 
 import android.accessibilityservice.AccessibilityService
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -27,7 +21,7 @@ class HostGuiToolkit(
     private val privilegeManager: PrivilegeManager,
     private val accessibilityEnabler: GuiAccessibilityEnabler,
 ) {
-    suspend fun execute(action: GuiPrimitive): GuiExecResult = withContext(Dispatchers.IO) {
+    suspend fun execute(action: GuiPrimitive, secret: Boolean = false): GuiExecResult = withContext(Dispatchers.IO) {
         // Privileged devices: grant ourselves accessibility so gestures work without user UI.
         runCatching { accessibilityEnabler.ensureEnabled() }
         when (action) {
@@ -49,7 +43,7 @@ class HostGuiToolkit(
                     .let { it.copy(message = "滚动 ${action.direction.name.lowercase()} · ${it.message}") }
             }
             is GuiPrimitive.Key -> key(action.key)
-            is GuiPrimitive.PasteText -> pasteText(action.text)
+            is GuiPrimitive.PasteText -> pasteText(action.text, secret)
         }
     }
 
@@ -161,57 +155,64 @@ class HostGuiToolkit(
         return GuiExecResult(false, "按键失败：${key.name.lowercase()}", attempts = attempts)
     }
 
-    private suspend fun pasteText(text: String): GuiExecResult {
-        return GuiClipboardLock.use { pasteTextLocked(text) }
+    private suspend fun pasteText(text: String, secret: Boolean = false): GuiExecResult {
+        return GuiClipboardLock.use { pasteTextLocked(text, secret) }
     }
 
-    private suspend fun pasteTextLocked(text: String): GuiExecResult {
+    private suspend fun pasteTextLocked(text: String, secret: Boolean): GuiExecResult {
         val attempts = mutableListOf<GuiAttempt>()
         if (text.isEmpty()) {
             return GuiExecResult(false, "粘贴文本为空")
         }
+        val preview = GuiClipboardHelper.previewForResult(text, secret)
 
         // 0) 首选无障碍直接设值：支持任意 Unicode，且能读回校验，不依赖剪贴板与键盘快捷键
-        trySetFocusedText(text, attempts)?.let { return it }
+        trySetFocusedText(text, preview, secret, attempts)?.let { return it }
 
-        // 1) 剪贴板粘贴（快且稳），失败不中断，继续 input text
-        val clipOk = writeClipboard(text)
+        // 1) 剪贴板粘贴（快且稳），敏感场景附加 EXTRA_IS_SENSITIVE 并在结束后清理剪贴板
+        val clipOk = GuiClipboardHelper.writeClip(context, text, secret)
         attempts += GuiAttempt(
             GuiBackendId.CLIPBOARD,
             clipOk,
             if (clipOk) "已写入 ${text.length} 字" else "写入剪贴板失败",
         )
         if (clipOk) {
-            runCatching {
-                privilegeManager.executeShellCommand(
-                    "cmd clipboard set-primary-clip text/plain ${ShellQuote.of(text)} >/dev/null 2>&1 || true",
+            try {
+                if (!secret) {
+                    runCatching {
+                        privilegeManager.executeShellCommand(
+                            "cmd clipboard set-primary-clip text/plain ${ShellQuote.of(text)} >/dev/null 2>&1 || true",
+                        )
+                    }
+                }
+                delay(180)
+                val pasteKey = GuiKey.PASTE
+                for (backend in listOf(GuiBackendId.CMD_INPUT, GuiBackendId.BIN_INPUT)) {
+                    val cmd = if (backend == GuiBackendId.CMD_INPUT) {
+                        "cmd input keyevent ${pasteKey.keyCode}"
+                    } else {
+                        "/system/bin/input keyevent ${pasteKey.keyCode}"
+                    }
+                    val res = privilegeManager.executeShellCommand(cmd)
+                    if (res.success) {
+                        return GuiExecResult(true, "已通过剪贴板粘贴（${text.length} 字）：$preview", backend, attempts)
+                    }
+                    attempts += GuiAttempt(backend, false, "KEYCODE_PASTE: ${res.stderr.ifBlank { "exit=${res.exitCode}" }}")
+                }
+                val chord = privilegeManager.executeShellCommand(
+                    "/system/bin/input keycombination 113 50 || cmd input keycombination 113 50 || /system/bin/input keyevent 113 50",
                 )
-            }
-            delay(180)
-            val pasteKey = GuiKey.PASTE
-            for (backend in listOf(GuiBackendId.CMD_INPUT, GuiBackendId.BIN_INPUT)) {
-                val cmd = if (backend == GuiBackendId.CMD_INPUT) {
-                    "cmd input keyevent ${pasteKey.keyCode}"
-                } else {
-                    "/system/bin/input keyevent ${pasteKey.keyCode}"
+                if (chord.success) {
+                    return GuiExecResult(true, "已通过 Ctrl+V 粘贴（${text.length} 字）：$preview", GuiBackendId.BIN_INPUT, attempts)
                 }
-                val res = privilegeManager.executeShellCommand(cmd)
-                if (res.success) {
-                    return GuiExecResult(true, "已通过剪贴板粘贴（${text.length} 字）：$text", backend, attempts)
-                }
-                attempts += GuiAttempt(backend, false, "KEYCODE_PASTE: ${res.stderr.ifBlank { "exit=${res.exitCode}" }}")
+                attempts += GuiAttempt(GuiBackendId.BIN_INPUT, false, "Ctrl+V: ${chord.stderr.ifBlank { "exit=${chord.exitCode}" }}")
+            } finally {
+                if (secret) GuiClipboardHelper.clearClip(context)
             }
-            val chord = privilegeManager.executeShellCommand(
-                "/system/bin/input keycombination 113 50 || cmd input keycombination 113 50 || /system/bin/input keyevent 113 50",
-            )
-            if (chord.success) {
-                return GuiExecResult(true, "已通过 Ctrl+V 粘贴（${text.length} 字）：$text", GuiBackendId.BIN_INPUT, attempts)
-            }
-            attempts += GuiAttempt(GuiBackendId.BIN_INPUT, false, "Ctrl+V: ${chord.stderr.ifBlank { "exit=${chord.exitCode}" }}")
         }
 
         // 2) 粘贴失败（或剪贴板不可用）→ 始终尝试 input text（含中文）
-        val typed = tryInputText(text, attempts)
+        val typed = tryInputText(text, preview, attempts)
         if (typed != null) return typed
 
         return GuiExecResult(false, "粘贴与 input text 均失败", attempts = attempts)
@@ -223,14 +224,19 @@ class HostGuiToolkit(
      * 降级链（剪贴板 / input text）是追加式的，只有在从未被接受（可确认没写入）时才降级，
      * 否则会造成文本重复——对发消息这类场景，重复比失败更糟。
      */
-    private suspend fun trySetFocusedText(text: String, attempts: MutableList<GuiAttempt>): GuiExecResult? {
+    private suspend fun trySetFocusedText(
+        text: String,
+        preview: String,
+        secret: Boolean,
+        attempts: MutableList<GuiAttempt>,
+    ): GuiExecResult? {
         if (!AccessibilityGestureBridge.isAvailable()) return null
         var accepted = false
         repeat(2) { round ->
             if (!TaiXuGuiAccessibilityService.setFocusedText(text)) {
                 attempts += GuiAttempt(GuiBackendId.ACCESSIBILITY, false, "ACTION_SET_TEXT 不被当前输入框接受")
                 return if (accepted) {
-                    GuiExecResult(true, "已设置文本（${text.length} 字，未通过读回校验）：$text", GuiBackendId.ACCESSIBILITY, attempts)
+                    GuiExecResult(true, "已设置文本（${text.length} 字，未通过读回校验）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
                 } else {
                     null
                 }
@@ -245,33 +251,37 @@ class HostGuiToolkit(
                         true,
                         "第 ${round + 1} 次设值成功，焦点节点未暴露 text，无法读回校验",
                     )
-                    return GuiExecResult(true, "已设置文本（${text.length} 字，无法读回校验）：$text", GuiBackendId.ACCESSIBILITY, attempts)
+                    return GuiExecResult(true, "已设置文本（${text.length} 字，无法读回校验）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
                 }
                 actual.contains(text) -> {
                     attempts += GuiAttempt(GuiBackendId.ACCESSIBILITY, true, "第 ${round + 1} 次设值并读回校验通过")
-                    return GuiExecResult(true, "已设置文本并校验通过（${text.length} 字）：$text", GuiBackendId.ACCESSIBILITY, attempts)
+                    return GuiExecResult(true, "已设置文本并校验通过（${text.length} 字）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
                 }
                 else -> attempts += GuiAttempt(
                     GuiBackendId.ACCESSIBILITY,
                     false,
-                    "第 ${round + 1} 次读回不匹配：$actual",
+                    "第 ${round + 1} 次读回不匹配：${if (secret) GuiSafetyRules.SECRET_MASK else actual}",
                 )
             }
         }
         // 曾被接受但始终读不回目标文本：不再降级，避免追加式后端写出重复内容
-        return GuiExecResult(true, "已设置文本（${text.length} 字，读回校验未通过）：$text", GuiBackendId.ACCESSIBILITY, attempts)
+        return GuiExecResult(true, "已设置文本（${text.length} 字，读回校验未通过）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
     }
 
     /**
      * `input text` 回退：整串 → 短串分块。不要用外层单引号包中文（部分 ROM 会 NPE）。
      */
-    private suspend fun tryInputText(text: String, attempts: MutableList<GuiAttempt>): GuiExecResult? {
+    private suspend fun tryInputText(
+        text: String,
+        preview: String,
+        attempts: MutableList<GuiAttempt>,
+    ): GuiExecResult? {
         val escaped = escapeForInputText(text)
         for (backend in listOf(GuiBackendId.CMD_INPUT, GuiBackendId.BIN_INPUT)) {
             val prefix = if (backend == GuiBackendId.CMD_INPUT) "cmd input" else "/system/bin/input"
             val res = privilegeManager.executeShellCommand("$prefix text $escaped")
             if (res.success) {
-                return GuiExecResult(true, "已 input text（${text.length} 字）：$text", backend, attempts)
+                return GuiExecResult(true, "已 input text（${text.length} 字）：$preview", backend, attempts)
             }
             attempts += GuiAttempt(backend, false, "input text: ${res.stderr.ifBlank { "exit=${res.exitCode}" }}")
         }
@@ -293,7 +303,7 @@ class HostGuiToolkit(
                 delay(30)
             }
             if (okCount == text.length) {
-                return GuiExecResult(true, "已分字 input text（$okCount 字）：$text", GuiBackendId.BIN_INPUT, attempts)
+                return GuiExecResult(true, "已分字 input text（$okCount 字）：$preview", GuiBackendId.BIN_INPUT, attempts)
             }
             if (okCount > 0) {
                 attempts += GuiAttempt(GuiBackendId.BIN_INPUT, false, "分字仅成功 $okCount/${text.length}")
@@ -344,23 +354,6 @@ class HostGuiToolkit(
 
     private fun ok(backend: GuiBackendId, detail: String) = true to GuiAttempt(backend, true, detail)
     private fun fail(backend: GuiBackendId, detail: String) = false to GuiAttempt(backend, false, detail)
-
-    private fun writeClipboard(text: String): Boolean {
-        val latch = CountDownLatch(1)
-        var error: Throwable? = null
-        Handler(Looper.getMainLooper()).post {
-            try {
-                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                clipboard.setPrimaryClip(ClipData.newPlainText("taixu-gui", text))
-            } catch (t: Throwable) {
-                error = t
-            } finally {
-                latch.countDown()
-            }
-        }
-        if (!latch.await(3, TimeUnit.SECONDS)) return false
-        return error == null
-    }
 
     private companion object {
         const val TAG = "TaiXu-GuiToolkit"

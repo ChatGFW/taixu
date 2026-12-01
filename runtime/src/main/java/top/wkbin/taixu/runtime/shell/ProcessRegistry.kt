@@ -1,5 +1,7 @@
 package top.wkbin.taixu.runtime.shell
 
+import top.wkbin.taixu.core.common.logging.SensitiveDataRedactor
+import top.wkbin.taixu.core.common.logging.StreamingSecretLineRedactor
 import top.wkbin.taixu.core.model.StorageMountBinding
 import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
@@ -80,12 +82,14 @@ class ProcessRegistryImpl internal constructor(
     private val scope: CoroutineScope,
     private val reclaimer: SandboxPortReclaimer? = null,
     private val safeModeTracker: RuntimeSafeModeTracker? = null,
+    private val redactor: SensitiveDataRedactor? = null,
 ) : ProcessRegistry {
     constructor(
         pathManager: RuntimePathManager,
         backendSelector: BackendSelector,
         sandboxCredentials: SandboxCredentialStore? = null,
         safeModeTracker: RuntimeSafeModeTracker? = null,
+        redactor: SensitiveDataRedactor? = null,
     ) : this(
         RegistrySessionFactory { command, distroId, mounts ->
             val safeDistro = distroId?.lowercase()?.trim()?.takeIf { it.isNotBlank() }
@@ -113,6 +117,7 @@ class ProcessRegistryImpl internal constructor(
         // tracer（随 APK 解出的 native 库目录）。两者都算本运行时的进程，才可能被回收。
         SandboxPortReclaimer(listOfNotNull(pathManager.baseDir, pathManager.bundledProotFile.parentFile)),
         safeModeTracker,
+        redactor,
     )
 
     private class Entry(val id: String) {
@@ -169,11 +174,13 @@ class ProcessRegistryImpl internal constructor(
                 logs.append(key, "[TaiXu] 正在启动服务进程...")
             }
             var streamFailed = false
+            val lineRedactor = StreamingSecretLineRedactor(redactor)
             try {
                 session.output.collect { terminalOutput ->
                     terminalOutput.text.lineSequence()
                         .filter { it.isNotBlank() }
-                        .forEach { line ->
+                        .forEach { rawLine ->
+                            val line = lineRedactor.redactLine(rawLine)
                             logKeys.forEach { logs.append(it, line) }
                         }
                 }
