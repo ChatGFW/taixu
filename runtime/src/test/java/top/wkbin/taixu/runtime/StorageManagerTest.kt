@@ -61,7 +61,14 @@ class StorageManagerTest {
         write(File(context.filesDir.parentFile, "app_webview/data"), 8)
         val usage = manager.inspect()
         assertEquals(151L, usage.totalManagedBytes)
-        assertEquals(6, usage.categories.size)
+        assertEquals(STORAGE_CATEGORY_INFO.size, usage.categories.size)
+        assertEquals(usage.totalManagedBytes, usage.categories.sumOf { c -> c.entries.sumOf { it.bytes } })
+        assertEquals(11, usage.totalFiles)
+        assertEquals(usage.totalFiles, usage.categories.sumOf { it.fileCount })
+        val sdk = usage.categories.single { it.id == "toolchains" }.entries.single { it.name == "android" }
+        assertEquals("debian", sdk.group)
+        assertEquals(13L, sdk.bytes)
+        assertEquals(10L, usage.categories.single { it.id == "system" }.entries.single { it.name.contains("/usr") }.bytes)
         val gradle = usage.categories.single { it.id == "cache" }.entries.single()
         assertEquals(30L, gradle.reclaimableBytes)
         assertTrue(gradle.path!!.startsWith(paths.homeDir("debian").absolutePath))
@@ -129,7 +136,7 @@ class StorageManagerTest {
         val log = write(File(paths.logsDir, "a.log.1"))
         val attachment = write(File(paths.attachmentsDir, "unique.txt"))
         val usage = manager.inspect()
-        val logEntry = usage.categories.single { it.id == "app_data" }.entries.single { it.cleanable }
+        val logEntry = usage.categories.single { it.id == "logs" }.entries.single { it.cleanable }
         assertTrue(manager.clearEntry("cache", logEntry.id).isFailure)
         assertTrue(manager.clearEntry("app_data", "../../outside").isFailure)
         assertTrue(manager.clearCategory("unknown").isFailure)
@@ -167,6 +174,32 @@ class StorageManagerTest {
         assertTrue(manager.quickSafeClean().isFailure)
         assertTrue(valuable.exists())
     }
+    @Test fun scanProducesTypeAgeSizeAndLargestFileStatistics() = runBlocking {
+        write(File(paths.homeDir("debian"), "models/llm.gguf"), 4096)
+        write(File(paths.workspaceDir, "app/src/Main.kt"), 64, old = false)
+        write(File(paths.rootfsDir("debian"), "var/cache/apt/archives/pkg.deb"), 512)
+        val usage = manager.inspect()
+        val types = usage.fileTypes.associateBy { it.id }
+        assertEquals(4096L, types.getValue("model").bytes)
+        assertEquals(64L, types.getValue("code").bytes)
+        assertEquals(512L, types.getValue("archive").bytes)
+        assertEquals(usage.totalFiles, usage.ageBuckets.sumOf { it.fileCount })
+        assertEquals(usage.totalManagedBytes, usage.sizeBuckets.sumOf { it.bytes })
+        assertEquals(64L, usage.ageBuckets.single { it.id == "week" }.bytes)
+        val top = usage.largestFiles.first()
+        assertEquals(4096L, top.bytes)
+        assertEquals("debian:~/models/llm.gguf", top.displayPath)
+        assertEquals("home", top.categoryId)
+        assertEquals("app", usage.categories.single { it.id == "projects" }.entries.single().group)
+        assertEquals(512L, manager.cleanDependencyCaches().getOrNull())
+    }
+    @Test fun fileTypeClassificationCoversCommonArtifacts() {
+        assertEquals("log", StorageStatsCollector.typeOf("agent.log.3.gz"))
+        assertEquals("binary", StorageStatsCollector.typeOf("libfoo.so.1"))
+        assertEquals("archive", StorageStatsCollector.typeOf("tool.tar.zst"))
+        assertEquals("other", StorageStatsCollector.typeOf("README"))
+        assertEquals("model", StorageStatsCollector.typeOf("taixu.db-wal"))
+    }
     @Test fun runtimeGateExcludesCleanupAndNewCommands() = runBlocking {
         val gate = StorageActivityGate()
         val entered = CompletableDeferred<Unit>()
@@ -182,6 +215,7 @@ class StorageManagerTest {
         gate.activity { }
     }
     private class TestContext(private val root: File) : ContextWrapper(null) {
+        override fun getApplicationContext(): android.content.Context = this
         override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }
         override fun getCacheDir(): File = File(root, "cache").apply { mkdirs() }
         override fun getCodeCacheDir(): File = File(root, "code_cache").apply { mkdirs() }
