@@ -284,16 +284,17 @@ class BrowserViewModel(
     }
 
     fun onOpenSnapshot() {
-        val s = eventBus.snapshot.value?.snapshot
-        if (s != null) _snapshotSheet.value = SnapshotSheetState(url = s.url, title = s.title, snapshot = s)
+        eventBus.snapshot.value?.snapshot?.let { _snapshotSheet.value = SnapshotSheetState(it.url, it.title, it); return }
+        viewModelScope.launch {
+            runCatching { val e = registry.getDefault(); e.snapshot(e.activeTab() ?: error("当前没有已打开的页面标签")) }
+                .onSuccess { _snapshotSheet.value = SnapshotSheetState(it.url, it.title, it) }
+                .onFailure { _toolMessage.value = it.message ?: "无法抓取页面快照" }
+        }
     }
     fun dismissSnapshot() { _snapshotSheet.value = null }
     fun dismissToolMessage() { _toolMessage.value = null }
 
-    override fun onCleared() {
-        humanControl.stop()
-        super.onCleared()
-    }
+    override fun onCleared() { humanControl.stop(); super.onCleared() }
 
     fun activeWebView(): WebView? =
         (runCatching { registry.getDefault() }.getOrNull() as? InAppBrowserViewProvider)?.activeWebView()

@@ -28,7 +28,9 @@ import androidx.compose.foundation.layout.size
 import top.yukonga.miuix.kmp.basic.Icon
 import top.wkbin.taixu.feature.a2uipoc.miuix.MiuixA2uiDefaults
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.*
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
@@ -39,7 +41,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.unit.dp
 
-/** A Jetpack Compose Material 3 implementation of the A2UI Basic Catalog `"Icon"` component. */
+/** A Jetpack Compose Miuix implementation of the A2UI Basic Catalog `"Icon"` component. */
 internal object MiuixA2uiBasicCatalogV1Icon : A2uiBasicCatalogV1.Icon {
 
     @Composable
@@ -48,13 +50,13 @@ internal object MiuixA2uiBasicCatalogV1Icon : A2uiBasicCatalogV1.Icon {
         accessibility: A2uiBasicCatalogV1.AccessibilityAttributes?,
         modifier: Modifier,
     ) {
-        val icon =
+        val icon: ResolvedA2uiIcon? =
             when (source) {
                 is A2uiBasicCatalogV1.Icon.BuiltIn -> {
-                    miuixIconFromName(source.value)
+                    miuixSymbolFromName(source.value)?.let(ResolvedA2uiIcon::Symbol)
                 }
                 is A2uiBasicCatalogV1.Icon.SvgPath -> {
-                    rememberVectorFromPath(source.svgPath)
+                    rememberVectorFromPath(source.svgPath)?.let(ResolvedA2uiIcon::Vector)
                 }
                 is A2uiBasicCatalogV1.Icon.Unrecognized -> {
                     null
@@ -74,34 +76,48 @@ internal object MiuixA2uiBasicCatalogV1Icon : A2uiBasicCatalogV1.Icon {
             },
             label = "IconTransition",
         ) { state ->
-            if (state == null) {
-                SideEffect(source) {
-                    val errorMessage =
-                        when (source) {
-                            is A2uiBasicCatalogV1.Icon.BuiltIn ->
-                                "Unknown icon '${source.value}'. Expected a valid icon token or " +
-                                    "an object with 'svgPath'."
-                            is A2uiBasicCatalogV1.Icon.SvgPath ->
-                                "Failed to parse SVG path '${source.svgPath}'."
-                            is A2uiBasicCatalogV1.Icon.Unrecognized ->
-                                "Unknown icon '${source.name}'. Expected a valid icon token or " +
-                                    "an object with 'svgPath'."
-                        }
+            when (state) {
+                null -> {
+                    SideEffect(source) {
+                        val errorMessage =
+                            when (source) {
+                                is A2uiBasicCatalogV1.Icon.BuiltIn ->
+                                    "Unknown icon '${source.value}'. Expected a valid icon token or " +
+                                        "an object with 'svgPath'."
+                                is A2uiBasicCatalogV1.Icon.SvgPath ->
+                                    "Failed to parse SVG path '${source.svgPath}'."
+                                is A2uiBasicCatalogV1.Icon.Unrecognized ->
+                                    "Unknown icon '${source.name}'. Expected a valid icon token or " +
+                                        "an object with 'svgPath'."
+                            }
 
-                    // TODO(b/549592297): Add the path to the problematic property in the error
-                    //  context once available.
-                    reportError(A2uiException.A2uiRuntimeException(message = errorMessage))
+                        // TODO(b/549592297): Add the path to the problematic property in the error
+                        //  context once available.
+                        reportError(A2uiException.A2uiRuntimeException(message = errorMessage))
+                    }
+
+                    MiuixA2uiDefaults.LoadingIndicator(modifier = Modifier.size(24.dp))
                 }
-
-                MiuixA2uiDefaults.LoadingIndicator(modifier = Modifier.size(24.dp))
-            } else {
-                Icon(
-                    imageVector = state,
-                    contentDescription = accessibility?.toContentDescription(),
-                )
+                is ResolvedA2uiIcon.Symbol -> {
+                    Icon(
+                        painter = rememberSymbolPainter(state.value),
+                        contentDescription = accessibility?.toContentDescription(),
+                    )
+                }
+                is ResolvedA2uiIcon.Vector -> {
+                    Icon(
+                        imageVector = state.value,
+                        contentDescription = accessibility?.toContentDescription(),
+                    )
+                }
             }
         }
     }
+}
+
+private sealed interface ResolvedA2uiIcon {
+    data class Symbol(val value: VariableSymbol) : ResolvedA2uiIcon
+    data class Vector(val value: ImageVector) : ResolvedA2uiIcon
 }
 
 @Composable
@@ -126,65 +142,65 @@ private fun rememberVectorFromPath(pathData: String): ImageVector? =
 
 private val DefaultSvgFill = SolidColor(Color.Black)
 
-private fun miuixIconFromName(name: String): ImageVector? = when (name) {
-"accountCircle" -> MiuixIcons.Glass.ContactsCircle
-    "add" -> MiuixIcons.Glass.Add
-    "arrowBack" -> MiuixIcons.Glass.Back
-    "arrowForward" -> MiuixIcons.Glass.ChevronForward
-    "attachFile" -> MiuixIcons.Glass.Link
-    "calendarToday" -> MiuixIcons.Glass.Months
-    "call" -> MiuixIcons.Glass.Phone
-    "camera" -> MiuixIcons.Glass.CameraOutline
-    "check" -> MiuixIcons.Glass.Ok
-    "close" -> MiuixIcons.Glass.Close
-    "delete" -> MiuixIcons.Glass.Delete
-    "download" -> MiuixIcons.Glass.Download
-    "edit" -> MiuixIcons.Glass.Edit
-    "event" -> MiuixIcons.Glass.Alarm
-    "error" -> MiuixIcons.Glass.Report
-    "fastForward" -> MiuixIcons.Glass.Forward
-    "favorite" -> MiuixIcons.Glass.StarFill
-    "favoriteOff" -> MiuixIcons.Glass.StarOutline
-    "folder" -> MiuixIcons.Glass.FolderOutline
-    "help" -> MiuixIcons.Glass.Help
-    "home" -> MiuixIcons.Glass.HomeOutline
-    "info" -> MiuixIcons.Glass.Info
-    "locationOn" -> MiuixIcons.Glass.Location
-    "lock" -> MiuixIcons.Glass.LockOutline
-    "lockOpen" -> MiuixIcons.Glass.UnlockOutline
-    "mail" -> MiuixIcons.Glass.Email
-    "menu" -> MiuixIcons.Glass.Sidebar
-    "moreVert" -> MiuixIcons.Glass.More
-    "moreHoriz" -> MiuixIcons.Glass.More
-    "notificationsOff" -> MiuixIcons.Glass.NotificationMuted
-    "notifications" -> MiuixIcons.Glass.NotificationOutline
-    "pause" -> MiuixIcons.Glass.Pause
-    "payment" -> MiuixIcons.Glass.BankCards
-    "person" -> MiuixIcons.Glass.Contacts
-    "phone" -> MiuixIcons.Glass.Phone
-    "photo" -> MiuixIcons.Glass.ImageOutline
-    "play" -> MiuixIcons.Glass.Play
-    "print" -> MiuixIcons.Glass.PrintOutline
-    "refresh" -> MiuixIcons.Glass.Refresh
-    "rewind" -> MiuixIcons.Glass.Back
-    "search" -> MiuixIcons.Glass.Search
-    "send" -> MiuixIcons.Glass.Send
-    "settings" -> MiuixIcons.Glass.SettingsOutline
-    "share" -> MiuixIcons.Glass.Share
-    "shoppingCart" -> MiuixIcons.Glass.Store
-    "skipNext" -> MiuixIcons.Glass.Forward
-    "skipPrevious" -> MiuixIcons.Glass.Back
-    "star" -> MiuixIcons.Glass.StarFill
-    "starHalf" -> MiuixIcons.Glass.StarOutline
-    "starOff" -> MiuixIcons.Glass.StarOutline
-    "stop" -> MiuixIcons.Glass.Pause
-    "upload" -> MiuixIcons.Glass.UploadCloud
-    "visibility" -> MiuixIcons.Glass.Show
-    "visibilityOff" -> MiuixIcons.Glass.Hide
-    "volumeDown" -> MiuixIcons.Glass.VolumeUp
-    "volumeMute" -> MiuixIcons.Glass.VolumeOff
-    "volumeOff" -> MiuixIcons.Glass.VolumeOff
-    "volumeUp" -> MiuixIcons.Glass.VolumeUp
-    "warning" -> MiuixIcons.Glass.Report
+private fun miuixSymbolFromName(name: String): VariableSymbol? = when (name) {
+    "accountCircle" -> MiuixIcons.Symbol.ContactsCircle
+    "add" -> MiuixIcons.Symbol.Add
+    "arrowBack" -> MiuixIcons.Symbol.Back
+    "arrowForward" -> MiuixIcons.Symbol.ChevronForward
+    "attachFile" -> MiuixIcons.Symbol.Link
+    "calendarToday" -> MiuixIcons.Symbol.Months
+    "call" -> MiuixIcons.Symbol.Phone
+    "camera" -> MiuixIcons.Symbol.TakePhoto
+    "check" -> MiuixIcons.Symbol.Ok
+    "close" -> MiuixIcons.Symbol.Close1
+    "delete" -> MiuixIcons.Symbol.Delete
+    "download" -> MiuixIcons.Symbol.Download
+    "edit" -> MiuixIcons.Symbol.Edit
+    "event" -> MiuixIcons.Symbol.Alarm
+    "error" -> MiuixIcons.Symbol.Report
+    "fastForward" -> MiuixIcons.Symbol.Forward
+    "favorite" -> MiuixIcons.Symbol.FavoritesFill
+    "favoriteOff" -> MiuixIcons.Symbol.Favorites
+    "folder" -> MiuixIcons.Symbol.Folder
+    "help" -> MiuixIcons.Symbol.Help
+    "home" -> MiuixIcons.Symbol.HomeScreen
+    "info" -> MiuixIcons.Symbol.Info
+    "locationOn" -> MiuixIcons.Symbol.Location
+    "lock" -> MiuixIcons.Symbol.Lock
+    "lockOpen" -> MiuixIcons.Symbol.Unlock
+    "mail" -> MiuixIcons.Symbol.Email
+    "menu" -> MiuixIcons.Symbol.Sidebar
+    "moreVert" -> MiuixIcons.Symbol.More
+    "moreHoriz" -> MiuixIcons.Symbol.More
+    "notificationsOff" -> MiuixIcons.Symbol.NotificationMuted
+    "notifications" -> MiuixIcons.Symbol.Notifications
+    "pause" -> MiuixIcons.Symbol.Pause
+    "payment" -> MiuixIcons.Symbol.BankCards
+    "person" -> MiuixIcons.Symbol.Contacts
+    "phone" -> MiuixIcons.Symbol.Phone
+    "photo" -> MiuixIcons.Symbol.Image
+    "play" -> MiuixIcons.Symbol.Play
+    "print" -> MiuixIcons.Symbol.Print
+    "refresh" -> MiuixIcons.Symbol.Refresh
+    "rewind" -> MiuixIcons.Symbol.Back
+    "search" -> MiuixIcons.Symbol.Search
+    "send" -> MiuixIcons.Symbol.Send
+    "settings" -> MiuixIcons.Symbol.Settings
+    "share" -> MiuixIcons.Symbol.Share
+    "shoppingCart" -> MiuixIcons.Symbol.Store
+    "skipNext" -> MiuixIcons.Symbol.Forward
+    "skipPrevious" -> MiuixIcons.Symbol.Back
+    "star" -> MiuixIcons.Symbol.Unstar
+    "starHalf" -> MiuixIcons.Symbol.Starred
+    "starOff" -> MiuixIcons.Symbol.Starred
+    "stop" -> MiuixIcons.Symbol.Pause
+    "upload" -> MiuixIcons.Symbol.UploadCloud
+    "visibility" -> MiuixIcons.Symbol.Show
+    "visibilityOff" -> MiuixIcons.Symbol.Hide
+    "volumeDown" -> MiuixIcons.Symbol.VolumeUp
+    "volumeMute" -> MiuixIcons.Symbol.VolumeOff
+    "volumeOff" -> MiuixIcons.Symbol.VolumeOff
+    "volumeUp" -> MiuixIcons.Symbol.VolumeUp
+    "warning" -> MiuixIcons.Symbol.Report
     else -> null
 }

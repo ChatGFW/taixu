@@ -207,7 +207,6 @@ class AgentPreferences(private val store: SettingsDataStore) {
     val phoneAgentConfig get() = store.phoneAgentConfig
     suspend fun setPhoneAgentConfig(value: PhoneAgentEndpoint) = store.setPhoneAgentConfig(value)
     val environmentPrivacyMode get() = store.environmentPrivacyMode
-    val allPlugins get() = store.allPlugins
     val maxConcurrentAgentTurns get() = store.maxConcurrentAgentTurns
     val defaultMaxConcurrentAgentTurns get() = SettingsDataStore.DEFAULT_MAX_CONCURRENT_AGENT_TURNS
     val defaultRoundLimitAutoContinuations get() = SettingsDataStore.DEFAULT_ROUND_LIMIT_AUTO_CONTINUATIONS
@@ -238,7 +237,6 @@ class AgentPreferences(private val store: SettingsDataStore) {
     suspend fun setContextFoldingRatioPercent(value: Int) = store.setContextFoldingRatioPercent(value)
     suspend fun setMaxToolsPerRound(value: Int) = store.setMaxToolsPerRound(value)
     suspend fun setMaxConsecutiveFailures(value: Int) = store.setMaxConsecutiveFailures(value)
-    suspend fun setPluginEnabled(pluginId: String, enabled: Boolean) = store.setPluginEnabled(pluginId, enabled)
 }
 
 class OnboardingPreferences(private val store: SettingsDataStore) {

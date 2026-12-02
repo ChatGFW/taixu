@@ -12,7 +12,7 @@ Compose / miuix 相关的全部约定与踩坑约束。改 `feature/*/src/main/j
 
 - 所有 UI 走 miuix（或其 `feature/components` / `feature/miuix` 包装）。禁止引入 `androidx.compose.material3`。**优先直接用库原件**（见 [组件库](https://compose-miuix-ui.github.io/miuix/zh_CN/components/)）：搜索用 `InputField` / `SearchBar`；顶栏更多用 `WindowIconDropdownMenu`；设置下拉用 `WindowDropdownPreference` / `WindowSpinnerPreference`；角标用 `Badge`；底栏抽屉用 `WindowBottomSheet`；弹窗用 `WindowDialog` / `RuntimeAlertDialog`。仅在需要太墟语义别名或跨页一致性时保留 `Runtime*` 薄包装，禁止再手搓 Material 式 `ExposedDropdownMenu` / 自绘搜索胶囊 / 自绘更多菜单。
 - 容器用 `RuntimeCard`；按钮用 `RuntimeButton` / `RuntimeFilledTonalButton` / `RuntimeOutlinedButton` / `RuntimeTextButton` / `RuntimeIconButton`；开关与进度用 `RuntimeSwitch` / `Runtime*ProgressIndicator`。
-- 返回图标走 `RuntimeIconName.Back` → `MiuixIcons.Glass.Back`（见 `RuntimeMiuixIcons`）。工具栏 / 输入区 / 侧栏圆形操作对齐 miuix `IconButton`：**40dp** 底 + 约 **20dp** 图标；禁止 Material 48dp touch-target 或库默认 **60dp FAB** 撑大实心底；新建入口优先顶栏 `actions` / `RuntimeIconMenu`。
+- 返回图标走 `RuntimeIconName.Back` → `MiuixIcons.Symbol.Back`（内置可变符号库 `miuix-icons-symbol`，见 `RuntimeMiuixIcons`；按需通过 `RuntimeIconWeights` 调整可变字重，偏好与下拉尾部箭头统一对齐库 `Light` 字重）。工具栏 / 输入区 / 侧栏圆形操作对齐 miuix `IconButton`：**40dp** 底 + 约 **20dp** 图标；禁止 Material 48dp touch-target 或库默认 **60dp FAB** 撑大实心底；新建入口优先顶栏 `actions` / `RuntimeIconMenu`。
 - **自定义形状用 squircle modifier**（`top.yukonga.miuix.kmp.squircle.*`）。非 miuix 组件的手搓形状**不要**用 `RoundedCornerShape` 做 clip/background。按性能选：
   - 非点击纯色背景 → `squircleBackground`（无 offscreen layer，**不要再 clip**）
   - 图片 / 必须裁剪 → `squircleClip`（一个 offscreen layer）

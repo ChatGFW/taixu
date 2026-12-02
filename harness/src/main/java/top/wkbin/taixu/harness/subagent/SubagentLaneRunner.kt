@@ -279,7 +279,7 @@ class SubagentLaneRunner(
         val toolCallMode = model.effectiveToolCallMode
         val failureMemory = operations.failureMemoryBlock(sessionId, laneName)
         return isolatedProviderMessages(
-            messages = treeStore.load(sessionId, laneName),
+            messages = treeStore.loadTaskBranch(sessionId, laneName),
             systemPrompt = laneSystemPrompt(toolCallMode),
             forceFinalAnswer = forceFinalAnswer,
             toolCallMode = toolCallMode,

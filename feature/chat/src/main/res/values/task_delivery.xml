@@ -39,4 +39,8 @@
     <string name="delivery_preview_too_large">预览支持最大 1 MiB，正在尝试用系统应用打开</string>
     <string name="delivery_preview_binary">二进制文件将交给系统应用打开</string>
     <string name="delivery_preview_unreadable">无法读取预览，正在尝试用系统应用打开</string>
+    <string name="delivery_green_build_verified">验证状态：已在最终修改后通过构建级检查</string>
+    <string name="delivery_green_check_verified">验证状态：已在最终修改后通过编译/单测检查</string>
+    <string name="delivery_green_stale">验证提醒：先前检查通过后又有文件修改，尚未重新验证</string>
+    <string name="delivery_green_unverified">验证状态：本轮修改后未观察到构建或测试命令通过</string>
 </resources>

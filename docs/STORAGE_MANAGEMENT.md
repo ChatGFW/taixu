@@ -19,7 +19,8 @@
 
 ## 清理边界
 
-- 推荐清理仅覆盖超过 7 天的 `.log.gz`、`.log.数字`、`.log.数字.gz` 归档日志。它会失去历史诊断信息，不再宣称“零副作用”。
+- 推荐安全清理覆盖：超过 7 天的 `.log.gz` / `.log.数字` / `.log.数字.gz` 归档日志、超过 7 天的内置浏览器截图缓存（`cacheDir/taixu-browser/screenshots/*.png`），以及宿主进程已退出的 `proot-<pid>-XXXXXX` 临时胶水目录（经 `SecureDirectoryStream` + PID 存活校验）。归档日志清理会失去历史诊断信息，不再宣称“零副作用”。
+- 可选每日自动维护（`PeriodicStorageCleanupWorker`，默认关闭、支持仅充电时运行）：后台仅执行上述推荐安全清理与到期（7 天）工作区回收站批次清空，绝不自动清理依赖缓存、项目缓存或工作区用户文件；遇到活动终端/任务自动退避重试，静默写入运行摘要不弹通知打扰。
 - 请求诊断存档位于 `noBackupFilesDir/request-diagnostics/requests.enc`，加密保留最多八个活跃会话、每会话八次脱敏请求预览，随会话删除清理。系统备份不包含它，推荐日志清理不删除它；详见 [`CONTEXT_DIAGNOSTICS.md`](CONTEXT_DIAGNOSTICS.md)。
 - 依赖缓存属于按需清理：可能增加下载与构建时间，影响离线使用。只处理白名单路径中的旧文件；保留锁文件、partial、近期文件、Pub 全局工具、pnpm store、npm npx 环境、Go 解压源码、Gradle Wrapper 分发版和 Yarn 解压缓存。
 - 项目清理要求工程标志文件，当前仅支持根目录 `.gradle` / `.dart_tool` 的旧文件。不根据 `build`、`target`、`dist`、`out` 名称推断可删除内容。多模块与自定义输出目录尚未提供自动清理。
@@ -29,6 +30,26 @@
 - 清理与通过 LinuxRuntime 启动的命令互斥，活动终端、后台服务、初始化和环境安装期间拒绝清理；清理时阻止新命令启动。普通命令之间仍允许并发。
 
 检查和删除并非文件系统事务，无法对绕过应用运行时的并发写入提供绝对保证。当前不宣称拥有全系统进程锁。若后续加入下载包、插件安装资源或用户文件清理，应先接入相应所有者的事务/引用检查，而不是扩大目录白名单。
+
+## 工作区文件登记与分级清理
+
+目标：不让 Agent 清理时靠目录名猜，文件从创建时就带登记信息，清理按登记与规则执行。
+
+- **自动登记（宿主侧，零模型负担）**：`WorkspaceFileRegistrar` 在 `write`/`edit`、`download`、构建产物观察（`BuildArtifactObserver` 新增/变化的 APK）成功后，把 `(workspace, 相对路径, 会话, 来源工具, 分类, 生命周期, 能否删, 能否重建, sha256, 大小)` 写入 Room 表 `workspace_file_registry`（DB 92→93）。`write` 工具只新增可选的 `lifecycle`（permanent/temp/cache）与 `purpose`；省略时按路径/扩展名推断，源码与配置默认不可删。登记失败只会让文件按“未登记”处理，不影响工具结果。
+- **托管临时区** `.taixu-tmp/`：一次性脚本、抓包、中间输出放这里，无论是否登记都视为低风险临时文件，用于兜底 Shell 命令产生的文件。
+- **分级**（`WorkspaceCleanupClassifier`）：
+  - `LOW_RISK`：托管临时区、登记为 temp 的文件、超过 7 天的登记日志；
+  - `RECOMMENDED`：登记的缓存、构建产物、下载文件；
+  - `REVIEW_ONLY`：可删但长期（30 天）未改动的持久文件，需逐项确认；
+  - `PROTECTED`：**未登记文件**、源码/配置/用户文件、密钥与敏感文件（`.env*`、`*.key/.pem/.jks/.keystore/.p12/.pfx`、文件名含 secret/credential）、当前会话登记的文件、Git 受保护路径。`apply` 遇到受保护文件整体拒绝。
+- **先出计划再执行**：`generatePlan` 只读扫描并缓存计划（`plan_id`），展示体积、用途、来源会话、建议方式与恢复说明；`applyPlan` 只按计划执行，执行前复核大小、mtime、fileKey，变化即跳过；与 LinuxRuntime 命令互斥（`withStorageCleanup`）。
+- **回收站** `.taixu-trash/<batchId>/`：默认同分区原子移动并写 manifest，保留 7 天，可按批次撤销（原路径已有同名文件时跳过、不覆盖）。≥100 MB 的可重建产物推荐 `DIRECT` 直接释放空间，避免“删了不释放”；回收站本身可 `purge` 立即释放。
+- **清理日志**：每次执行写入 `workspace_cleanup_logs`，新会话通过 `inventory` 先读登记汇总、未登记统计、回收站占用与最近清理记录。
+- **Agent 工具**：内置插件 `taixu.workspace-cleanup` 提供 `inventory` / `plan` / `apply` / `trash-list` / `trash-restore` / `trash-purge`，经 `use_capability` 调用，走插件审批与 PLAN 拦截。
+
+- **Git 保护与存储页 UI**：`feature:git` 的 `JGitWorkspaceProtectionProvider` 已通过 `WorkspaceGitProtectionProvider` 接入 `WorkspaceCleanupEngine`，自动保护已跟踪及未提交改动文件；「存储管理」页概览内已集成工作区登记清理与回收站卡片（`StorageWorkspaceCleanupSection.kt`），支持按工作区生成分级计划、勾选确认执行、撤销回收站批次与清空释放空间。
+
+已知边界：Shell 直接生成在托管临时区之外的文件不会自动登记，按未登记默认保留。
 
 ## 后续更有效的空间管理
 

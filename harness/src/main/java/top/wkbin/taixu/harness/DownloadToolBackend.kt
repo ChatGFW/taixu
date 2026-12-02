@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.network.FileDownloader
+import top.wkbin.taixu.core.model.WorkspaceFileCategory
 import top.wkbin.taixu.harness.core.ToolBackend
 import top.wkbin.taixu.harness.environment.LocalExecutionDownloads
 import top.wkbin.taixu.harness.environment.SessionExecutionEnvironments
@@ -34,6 +35,7 @@ class DownloadToolBackend(
     private val fileAccess: WorkspaceFileAccess,
     private val mutationSnapshots: WorkspaceMutationSnapshots,
     private val environments: SessionExecutionEnvironments? = null,
+    private val fileRegistrar: WorkspaceFileRegistrar? = null,
 ) : ToolBackend<DownloadToolRequest, Pair<Boolean, String>> {
 
     override suspend fun execute(request: DownloadToolRequest): Pair<Boolean, String> {
@@ -46,7 +48,17 @@ class DownloadToolBackend(
         if (request.args["destination"]?.jsonPrimitive?.content?.trim()?.isNotBlank() == true) {
             mutationSnapshots.before(request.sessionId, activeFileAccess, JsonArgs.requireString(request.args, "destination"))
         }
-        return executeDownload(request.args, downloads, request.progressReporter, request.metadata, environment?.logicalWorkspace ?: request.workspace)
+        val outcome = executeDownload(request.args, downloads, request.progressReporter, request.metadata, environment?.logicalWorkspace ?: request.workspace)
+        if (outcome.first) {
+            val destination = JsonArgs.requireString(request.args, "destination")
+            fileRegistrar?.recordArtifact(
+                workspace = request.workspace, path = destination, sessionId = request.sessionId,
+                originTool = "download", category = WorkspaceFileCategory.DOWNLOAD,
+                purpose = "HTTPS 下载：${request.args["url"]?.jsonPrimitive?.content.orEmpty().take(160)}",
+                sizeBytes = activeFileAccess.fileSizeOrNull(destination.trim().trimStart('/')) ?: 0L,
+            )
+        }
+        return outcome
     }
 
     private suspend fun executeDownload(

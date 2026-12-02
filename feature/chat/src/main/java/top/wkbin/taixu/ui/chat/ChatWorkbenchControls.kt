@@ -1,11 +1,15 @@
 package top.wkbin.taixu.ui.chat
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.model.ChatTopToolbarAction
@@ -14,12 +18,17 @@ import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.events.HarnessEvent
 import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.ui.components.*
+import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 /**
- * 顶栏「更多」抽屉正文。操作仍是原来的入口，只把双列大卡片收成横排小块，
- * 让手机高度里少滚一段才能点到底部动作。
+ * 顶栏「更多」工作台控制抽屉：
+ * 1. 顶部快捷入口栏（工作空间/环境/窗口，单卡等分横排）
+ * 2. 「会话控制」（运行与模型状态 2×2 均衡网格，奇数末项自动铺满整行）
+ * 3. 「会话内容」（记忆/大纲/导出/自动朗读开关，统一列表卡）
  */
 @Composable
 internal fun ChatWorkbenchSheetBody(
@@ -47,75 +56,184 @@ internal fun ChatWorkbenchSheetBody(
     onFloatingChat: (() -> Unit)?,
     closeThen: (() -> Unit) -> () -> Unit,
 ) {
+    val quickEntries = buildList {
+        if (ChatTopToolbarAction.BROWSER !in pinned && onOpenBrowser != null) {
+            add(WorkbenchAction(RuntimeIconName.Globe, stringResource(R.string.chat_browser_entry),
+                onClick = closeThen(onOpenBrowser), highlighted = browserHighlight))
+        }
+        if (ChatTopToolbarAction.REPOSITORY !in pinned && onOpenRepository != null) {
+            add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_repository),
+                onClick = closeThen(onOpenRepository), highlighted = repositoryHighlight))
+        }
+        if (ChatTopToolbarAction.TOOLCHAIN !in pinned) {
+            add(WorkbenchAction(RuntimeIconName.Wrench, stringResource(R.string.chat_toolchain_entry),
+                detail = if (toolchainHighlight) stringResource(R.string.chat_workbench_tools_attention) else null,
+                onClick = closeThen(onOpenToolchain), highlighted = toolchainHighlight))
+        }
+        if (ChatTopToolbarAction.FLOATING_CHAT !in pinned && onFloatingChat != null) {
+            add(WorkbenchAction(RuntimeIconName.OpenInNew, stringResource(R.string.chat_workbench_floating_window),
+                onClick = closeThen(onFloatingChat)))
+        }
+        if (ChatTopToolbarAction.BOTS !in pinned) {
+            add(WorkbenchAction(MainDestination.Bots.icon, stringResource(MainDestination.Bots.labelRes),
+                onClick = closeThen(onOpenBots)))
+        }
+        if (ChatTopToolbarAction.WORKSPACE !in pinned) {
+            add(WorkbenchAction(MainDestination.Workspace.icon, stringResource(MainDestination.Workspace.labelRes),
+                onClick = closeThen(onOpenWorkshop)))
+        }
+    }
+
+    val rounds = events.count { it is HarnessEvent.ProviderRoundStarted }
+    val runtimeControls = buildList {
+        if (ChatTopToolbarAction.RUN_MODE !in pinned) {
+            add(WorkbenchAction(runModeIcon(runMode), stringResource(R.string.chat_menu_run_mode),
+                stringResource(if (runMode == RunMode.PLAN) R.string.chat_run_mode_plan else R.string.chat_run_mode_build),
+                closeThen(onOpenRunModes)))
+        }
+        if (ChatTopToolbarAction.REASONING !in pinned && onOpenReasoning != null) {
+            add(WorkbenchAction(RuntimeIconName.Sparkles, stringResource(R.string.chat_reasoning_effort),
+                stringResource(R.string.chat_reasoning_action), closeThen(onOpenReasoning)))
+        }
+        if (ChatTopToolbarAction.BRANCHES !in pinned) {
+            add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_branches_title),
+                branch?.name ?: stringResource(R.string.chat_main_line), closeThen(onOpenBranches)))
+        }
+        if (ChatTopToolbarAction.RUNTIME !in pinned) {
+            add(WorkbenchAction(RuntimeIconName.Logs, stringResource(R.string.chat_runtime_overview),
+                if (running) stringResource(R.string.chat_round_number, rounds)
+                else stringResource(R.string.chat_menu_runtime_subtitle, events.size),
+                closeThen(onOpenRuntime), highlighted = running))
+        }
+    }
+
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        ChatWorkspaceBar(
-            onOpenBrowser = onOpenBrowser.takeUnless { ChatTopToolbarAction.BROWSER in pinned }?.let(closeThen),
-            browserHighlight = browserHighlight,
-            onOpenRepository = onOpenRepository.takeUnless { ChatTopToolbarAction.REPOSITORY in pinned }?.let(closeThen),
-            repositoryHighlight = repositoryHighlight,
-        )
-        SessionActions(
+        if (quickEntries.isNotEmpty()) {
+            WorkbenchQuickDock(quickEntries)
+        }
+        if (runtimeControls.isNotEmpty()) {
+            Column {
+                RuntimeSectionTitle(stringResource(R.string.chat_workbench_session))
+                WorkbenchActionGrid(runtimeControls)
+            }
+        }
+        SessionContentCard(
             pinned = pinned,
-            onOpenBots = onOpenBots,
-            onOpenWorkshop = onOpenWorkshop,
+            speech = speech.takeUnless { ChatTopToolbarAction.SPEECH in pinned },
             onOpenMemory = onOpenMemory,
             onOpenOutline = onOpenOutline,
             onExportMarkdown = onExportMarkdown,
             closeThen = closeThen,
         )
-        ChatWorkbenchControls(
-            runMode, branch, events, running,
-            closeThen(onOpenRunModes), closeThen(onOpenBranches),
-            closeThen(onOpenRuntime), closeThen(onOpenToolchain), toolchainHighlight,
-            onReasoning = onOpenReasoning.takeUnless { ChatTopToolbarAction.REASONING in pinned }?.let(closeThen),
-            onFloatingChat = onFloatingChat.takeUnless { ChatTopToolbarAction.FLOATING_CHAT in pinned }?.let(closeThen),
-            speech = speech.takeUnless { ChatTopToolbarAction.SPEECH in pinned }
-                ?.let { toggle -> toggle.copy(onToggle = closeThen(toggle.onToggle)) },
-            hideRunMode = ChatTopToolbarAction.RUN_MODE in pinned,
-            hideBranches = ChatTopToolbarAction.BRANCHES in pinned,
-            hideRuntime = ChatTopToolbarAction.RUNTIME in pinned,
-            hideToolchain = ChatTopToolbarAction.TOOLCHAIN in pinned,
+    }
+}
+
+/** 顶部快捷入口栏：常规字号下收进一张圆角卡片内等分横排；大字号退化为网格避免截断。 */
+@Composable
+private fun WorkbenchQuickDock(actions: List<WorkbenchAction>) {
+    if (LocalDensity.current.fontScale > 1.3f) {
+        WorkbenchActionGrid(actions)
+        return
+    }
+    val columns = if (actions.size <= 4) actions.size else 3
+    RuntimeSheetCard(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            actions.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    row.forEach { action ->
+                        WorkbenchQuickDockItem(action, Modifier.weight(1f))
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchQuickDockItem(action: WorkbenchAction, modifier: Modifier = Modifier) {
+    val colors = RuntimeTheme.colorScheme
+    val accent = action.highlighted
+    val iconContainer = if (accent) colors.tertiaryContainer else colors.surfaceContainerHigh
+    val iconTint = if (accent) colors.onTertiaryContainer else colors.onSurface.copy(alpha = 0.85f)
+    Column(
+        modifier = modifier
+            .squircleSurface(Color.Transparent, 12.dp)
+            .clickable(role = Role.Button, onClick = action.onClick)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier.size(38.dp).squircleBackground(iconContainer, 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            RuntimeIcon(action.icon, Modifier.size(20.dp), iconTint)
+        }
+        Text(
+            text = action.label,
+            style = RuntimeTheme.typography.labelMedium,
+            color = if (accent) colors.primary else colors.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun SessionActions(
+private fun SessionContentCard(
     pinned: Set<ChatTopToolbarAction>,
-    onOpenBots: () -> Unit,
-    onOpenWorkshop: () -> Unit,
+    speech: ChatSpeechToggle?,
     onOpenMemory: () -> Unit,
     onOpenOutline: () -> Unit,
     onExportMarkdown: (() -> Unit)?,
     closeThen: (() -> Unit) -> () -> Unit,
 ) {
-    val rows = buildList {
-        if (ChatTopToolbarAction.BOTS !in pinned) {
-            add(WorkbenchAction(MainDestination.Bots.icon, stringResource(MainDestination.Bots.labelRes), onClick = closeThen(onOpenBots)))
-        }
-        if (ChatTopToolbarAction.WORKSPACE !in pinned) {
-            add(WorkbenchAction(MainDestination.Workspace.icon, stringResource(MainDestination.Workspace.labelRes), onClick = closeThen(onOpenWorkshop)))
-        }
+    val rows = buildList<@Composable () -> Unit> {
         if (ChatTopToolbarAction.MEMORY !in pinned) {
-            add(WorkbenchAction(RuntimeIconName.Brain, stringResource(R.string.chat_memory_sheet_title), onClick = closeThen(onOpenMemory)))
+            add { WorkbenchRow(RuntimeIconName.Brain, stringResource(R.string.chat_memory_sheet_title), closeThen(onOpenMemory)) }
         }
         if (ChatTopToolbarAction.OUTLINE !in pinned) {
-            add(WorkbenchAction(RuntimeIconName.List, stringResource(R.string.chat_outline_title), onClick = closeThen(onOpenOutline)))
+            add { WorkbenchRow(RuntimeIconName.List, stringResource(R.string.chat_outline_title), closeThen(onOpenOutline)) }
         }
-        if (ChatTopToolbarAction.EXPORT_MARKDOWN !in pinned) {
-            onExportMarkdown?.let { handler ->
-                add(WorkbenchAction(RuntimeIconName.Save, stringResource(R.string.chat_export_markdown), onClick = closeThen(handler)))
+        if (ChatTopToolbarAction.EXPORT_MARKDOWN !in pinned && onExportMarkdown != null) {
+            add { WorkbenchRow(RuntimeIconName.Save, stringResource(R.string.chat_export_markdown), closeThen(onExportMarkdown)) }
+        }
+        speech?.let { toggle ->
+            add {
+                RuntimeSwitchPreference(
+                    title = stringResource(R.string.chat_workbench_speech_title),
+                    checked = toggle.enabled,
+                    onCheckedChange = { toggle.onToggle() },
+                    startAction = {
+                        RuntimeIcon(
+                            if (toggle.enabled) RuntimeIconName.VolumeOn else RuntimeIconName.VolumeOff,
+                            Modifier.padding(end = 14.dp).size(20.dp),
+                            if (toggle.enabled) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    insideMargin = WorkbenchRowMargin,
+                )
             }
         }
     }
     if (rows.isEmpty()) return
     Column {
-        RuntimeSectionTitle(stringResource(R.string.chat_workbench_session))
+        RuntimeSectionTitle(stringResource(R.string.chat_workbench_session_content))
         RuntimeSheetCard {
-            rows.forEach { row -> WorkbenchRow(row.icon, row.label, row.onClick) }
+            rows.forEachIndexed { index, row ->
+                if (index > 0) {
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 14.dp),
+                        color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                }
+                row()
+            }
         }
     }
 }
@@ -185,7 +303,7 @@ private data class WorkbenchAction(
     val highlighted: Boolean = false,
 )
 
-/** 字号很大时改单列，避免半宽格子把标签挤没。 */
+/** 字号很大时改单列；双列出现奇数末项时自动铺满整行，避免半行留白。 */
 @Composable
 private fun WorkbenchActionGrid(actions: List<WorkbenchAction>) {
     if (actions.isEmpty()) return
@@ -196,18 +314,18 @@ private fun WorkbenchActionGrid(actions: List<WorkbenchAction>) {
                 row.forEach { action ->
                     WorkbenchActionTile(action, Modifier.weight(1f).fillMaxHeight())
                 }
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }
 }
 
-/** 图标与标题横排，副标题跟在标题下；不再用纵向大卡片（内边距 16 + 最低 64）。 */
+/** 图标底块与标题/副标题横排，保持双列瓷砖视觉重心齐平。 */
 @Composable
 private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Modifier) {
     val colors = RuntimeTheme.colorScheme
     val accent = action.highlighted
     val contentColor = if (accent) colors.onTertiaryContainer else colors.onSurface
+    val iconContainer = if (accent) colors.onTertiaryContainer.copy(alpha = 0.12f) else colors.surfaceContainerHigh
     RuntimeSheetCard(
         modifier = modifier,
         containerColor = if (accent) colors.tertiaryContainer else null,
@@ -217,10 +335,18 @@ private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Mo
         Row(
             Modifier.fillMaxWidth().heightIn(min = 36.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            RuntimeIcon(action.icon, Modifier.size(20.dp),
-                if (accent) colors.onTertiaryContainer else colors.onSurface.copy(alpha = 0.8f))
+            Box(
+                Modifier.size(32.dp).squircleBackground(iconContainer, 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RuntimeIcon(
+                    action.icon,
+                    Modifier.size(18.dp),
+                    if (accent) colors.onTertiaryContainer else colors.onSurface.copy(alpha = 0.85f),
+                )
+            }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(action.label, style = RuntimeTheme.typography.labelLarge, color = contentColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -234,11 +360,16 @@ private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Mo
     }
 }
 
+private val WorkbenchRowMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+
 @Composable
 private fun WorkbenchRow(icon: RuntimeIconName, title: String, onClick: () -> Unit) {
     RuntimeArrowPreference(
         title = title,
-        startAction = { RuntimeIcon(icon, Modifier.padding(end = 16.dp).size(24.dp), RuntimeTheme.colorScheme.onSurfaceVariant) },
+        startAction = {
+            RuntimeIcon(icon, Modifier.padding(end = 14.dp).size(20.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+        },
         onClick = onClick,
+        insideMargin = WorkbenchRowMargin,
     )
 }

@@ -23,5 +23,7 @@
     <string name="chat_start_explore_prompt">请先查看当前工作区，说明有哪些文件和项目；如果还没有项目，请告诉我如何开始。</string>
     <string name="chat_workbench_workspace">工作空间</string>
     <string name="chat_workbench_session">会话控制</string>
+    <string name="chat_workbench_session_content">会话内容</string>
+    <string name="chat_workbench_speech_title">自动朗读</string>
     <string name="chat_workbench_tools_attention">有待处理项</string>
 </resources>

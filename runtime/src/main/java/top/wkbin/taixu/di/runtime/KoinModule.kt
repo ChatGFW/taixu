@@ -392,4 +392,5 @@ val runtimeModule = module {
         ExternalAgentRuntimeServer(gateway = get(), logger = get())
     }
     single<TarStreamExtractor> { TarStreamExtractor(logger = get()) }
+    includes(workspaceCleanupRuntimeModule)
 }

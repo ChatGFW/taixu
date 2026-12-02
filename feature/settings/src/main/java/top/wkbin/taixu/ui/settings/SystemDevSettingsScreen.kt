@@ -120,7 +120,6 @@ fun SystemDevSettingsScreen(
                         onClick = { showPhantomProcessDialog = true; viewModel?.refreshPhantomProcessLimit() })
                 }
             }
-            SafeModeStatusSection()
         }
         item {
             RuntimeSectionTitle("Android 系统调试与日志")
@@ -129,11 +128,13 @@ fun SystemDevSettingsScreen(
             }
         }
 
-        item {
-            RuntimeSectionTitle("太墟自定义迭代与实验")
-            PreferenceSegments {
-                row { SettingsRow(RuntimeIconName.Code, "自定义迭代（TaiXuDev）", "在手机沙盒中调用 AI 开发太墟自身并云端构建 APK", onClick = onOpenCustomIteration) }
-                row { SettingsRow(RuntimeIconName.Palette, stringResource(R.string.settings_feature_a2ui_title), stringResource(R.string.settings_feature_a2ui_subtitle), onClick = onOpenAdbLogcat.let { onOpenA2uiPoc }) }
+        if (developer) {
+            item {
+                RuntimeSectionTitle("太墟自定义迭代与实验")
+                PreferenceSegments {
+                    row { SettingsRow(RuntimeIconName.Code, "自定义迭代（TaiXuDev）", "在手机沙盒中调用 AI 开发太墟自身并云端构建 APK", onClick = onOpenCustomIteration) }
+                    row { SettingsRow(RuntimeIconName.Palette, stringResource(R.string.settings_feature_a2ui_title), stringResource(R.string.settings_feature_a2ui_subtitle), onClick = onOpenA2uiPoc) }
+                }
             }
         }
 

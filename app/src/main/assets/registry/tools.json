@@ -32,29 +32,6 @@
   },
   {
     "schemaVersion": 1,
-    "id": "hello-tool",
-    "name": "Hello Tool",
-    "description": "用于验证安装、启动、校验和回滚流程的内置测试工具。",
-    "dependencies": [],
-    "launchType": "one_shot",
-    "version": "1.0.0",
-    "latestVersion": "1.0.0",
-    "publisher": "TaiXu",
-    "category": "DEVELOPER_TOOL",
-    "architectures": ["ARM64"],
-    "permissions": ["WORKSPACE_READ", "WORKSPACE_WRITE"],
-    "installMethod": "SCRIPT",
-    "installSteps": [
-      "mkdir -p $TAIXU_TOOL_DIR/bin",
-      "printf '#!/bin/sh\\necho hello-tool 1.0.0\\n' > $TAIXU_TOOL_DIR/bin/hello-tool",
-      "chmod +x $TAIXU_TOOL_DIR/bin/hello-tool"
-    ],
-    "launchCommand": "hello-tool",
-    "verifyCommand": "hello-tool",
-    "commandLinks": ["hello-tool"]
-  },
-  {
-    "schemaVersion": 1,
     "id": "qemu-x86-64-compat",
     "name": "QEMU x86_64 兼容构建环境",
     "description": "可选的 ARM64 QEMU 用户态模拟器与隔离 x86_64 Ubuntu Base RootFS，仅用于第三方项目的兼容构建。",

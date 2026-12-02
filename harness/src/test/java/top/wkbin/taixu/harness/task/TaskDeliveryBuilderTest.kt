@@ -172,4 +172,32 @@ class TaskDeliveryBuilderTest {
         assertEquals(ConversationText.serialize(listOf(input)), ConversationText.serialize(listOf(input, delivery)))
         assertEquals(0, ContextWindowPolicy.estimateApiMessages(ApiMessageProjector.project(listOf(delivery), ToolCallMode.NATIVE, false)))
     }
+
+    @Test fun greenContractTracksVerifiedAndStaleStatesWithoutLeakingCommandText() {
+        val edit1 = ToolCall("edit-1", 2, HarnessTool.EDIT, buildJsonObject {
+            put("path", kotlinx.serialization.json.JsonPrimitive("Main.kt"))
+        })
+        val resEdit1 = ToolResult("res-edit-1", 3, "edit-1", true, "ok")
+        val testCall = ToolCall("test-1", 4, HarnessTool.BASE, buildJsonObject {
+            put("command", kotlinx.serialization.json.JsonPrimitive("SECRET_ENV=abc123 ./gradlew :harness:testDebugUnitTest"))
+        })
+        val resTest = ToolResult("res-test-1", 5, "test-1", true, "BUILD SUCCESSFUL")
+
+        val verifiedReport = build(listOf(edit1, resEdit1, testCall, resTest).map(::entry)).report
+        assertEquals(DeliveryVerificationState.VERIFIED, verifiedReport.verification.state)
+        assertEquals(DeliveryVerificationLevel.TARGETED_TESTS, verifiedReport.verification.level)
+        assertEquals("edit-1", verifiedReport.verification.lastMutationCallEntryId)
+        assertEquals("test-1", verifiedReport.verification.lastVerificationCallEntryId)
+        assertTrue(DeliveryGap.GOAL_NOT_VERIFIED in verifiedReport.gaps)
+        assertFalse(json.encodeToString(TaskDeliveryReport.serializer(), verifiedReport).contains("abc123"))
+
+        val edit2 = ToolCall("edit-2", 6, HarnessTool.WRITE, buildJsonObject {
+            put("path", kotlinx.serialization.json.JsonPrimitive("Main.kt"))
+        })
+        val resEdit2 = ToolResult("res-edit-2", 7, "edit-2", true, "ok")
+        val staleReport = build(listOf(edit1, resEdit1, testCall, resTest, edit2, resEdit2).map(::entry)).report
+        assertEquals(DeliveryVerificationState.STALE_AFTER_MUTATION, staleReport.verification.state)
+        assertEquals("edit-2", staleReport.verification.lastMutationCallEntryId)
+        assertEquals("test-1", staleReport.verification.lastVerificationCallEntryId)
+    }
 }

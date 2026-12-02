@@ -26,6 +26,7 @@ import top.wkbin.taixu.core.common.result.AppError
 import top.wkbin.taixu.core.common.result.AppResult
 import top.wkbin.taixu.core.common.result.ErrorCode
 import top.wkbin.taixu.runtime.proot.ProotMountLayout
+import top.wkbin.taixu.runtime.proot.ProotTempFilesCleaner
 
 /**
  * 每个文件按最长路径规则只归属一次。扫描结果同时产生清理计划；执行不解析 UI ID 为路径，
@@ -109,11 +110,16 @@ class StorageManager(
                 }
             })
         }
+        val tmpPath = storagePath(pathManager.tmpDir)
+        val staleProotBytes = ProotTempFilesCleaner.inspectStaleBytes(pathManager.tmpDir)
         val entries = totals.map { (rule, tally) ->
-            val reclaimable = targets[rule].orEmpty().sumOf { it.size }
+            val isProotTmp = rule.root == tmpPath && staleProotBytes > 0L
+            val reclaimable = if (isProotTmp) staleProotBytes else targets[rule].orEmpty().sumOf { it.size }
+            val risk = if (isProotTmp) StorageRiskLevel.SAFE else rule.risk
+            val hint = if (isProotTmp) "可安全清理宿主进程已退出的 proot-<pid>-* 残留目录；运行中会话不受影响" else rule.hint
             rule to StorageEntry(
-                id = rule.id, name = rule.name, detail = rule.hint, bytes = tally.bytes,
-                cleanable = reclaimable > 0, riskLevel = rule.risk, cleanupHint = rule.hint,
+                id = rule.id, name = rule.name, detail = hint, bytes = tally.bytes,
+                cleanable = reclaimable > 0, riskLevel = risk, cleanupHint = hint,
                 path = rule.root.toString(), reclaimableBytes = reclaimable,
                 group = rule.group, fileCount = tally.files, newestModified = tally.newest,
             )
@@ -218,10 +224,35 @@ class StorageManager(
         if (relative.any { it.toString() in setOf("partial", ".git") }) return false
         val name = path.fileName.toString()
         if (name == "lock" || name.endsWith(".lock") || name.endsWith(".part") || name.endsWith(".lck")) return false
-        return rule.cleanup != StorageCleanup.OLD_LOG || name.endsWith(".log.gz") || Regex(".*\\.log\\.[0-9]+(?:\\.gz)?").matches(name)
+        return when (rule.cleanup) {
+            StorageCleanup.OLD_LOG -> name.endsWith(".log.gz") || Regex(".*\\.log\\.[0-9]+(?:\\.gz)?").matches(name)
+            StorageCleanup.BROWSER_SCREENSHOT -> name.lowercase().endsWith(".png")
+            else -> true
+        }
     }
 
-    suspend fun quickSafeClean(): AppResult<Long> = clean { it.rule.risk == StorageRiskLevel.SAFE }
+    suspend fun quickSafeClean(): AppResult<Long> = clean(pruneDeadProot = true) { it.rule.risk == StorageRiskLevel.SAFE }
+
+    /** 安全清理宿主进程已消失的 PRoot 临时胶水目录。 */
+    suspend fun pruneDeadProotTempDirs(): AppResult<Long> = withContext(Dispatchers.IO) {
+        mutex.withLock {
+            runCatching {
+                var freed = 0L
+                runtime.value.withStorageCleanup {
+                    freed = ProotTempFilesCleaner.prune(pathManager.tmpDir).freedBytes
+                }
+                plans = emptyMap()
+                inspected = false
+                freed
+            }.fold(
+                onSuccess = { AppResult.Success(it) },
+                onFailure = {
+                    if (it is CancellationException) throw it
+                    AppResult.Failure(AppError(ErrorCode.IO, it.message ?: "清理 PRoot 残留目录失败", it))
+                },
+            )
+        }
+    }
 
     /** 历史 API 名保留：只清理已识别项目缓存，绝不猜测 build/dist/out/target 的用途。 */
     suspend fun cleanProjectBuildArtifacts(projectName: String? = null): AppResult<Long> = clean(requireMatch = projectName != null) { plan ->
@@ -233,10 +264,14 @@ class StorageManager(
     suspend fun cleanDependencyCaches(): AppResult<Long> = clean(requireMatch = true) { it.rule.cleanup == StorageCleanup.DEPENDENCY }
 
     suspend fun clearCategory(categoryId: String): AppResult<Unit> = clean(requireMatch = true) { it.rule.category == categoryId }.map { }
-    suspend fun clearEntry(categoryId: String, entryId: String): AppResult<Long> = clean(requireMatch = true) { it.rule.category == categoryId && it.rule.id == entryId }
+    suspend fun clearEntry(categoryId: String, entryId: String): AppResult<Long> {
+        val tmpEntryId = "logs:${storagePath(pathManager.tmpDir)}"
+        if (categoryId == "logs" && entryId == tmpEntryId) return pruneDeadProotTempDirs()
+        return clean(requireMatch = true) { it.rule.category == categoryId && it.rule.id == entryId }
+    }
     suspend fun clearCache(): AppResult<Unit> = clearCategory("cache")
 
-    private suspend fun clean(requireMatch: Boolean = false, select: (Plan) -> Boolean): AppResult<Long> =
+    private suspend fun clean(requireMatch: Boolean = false, pruneDeadProot: Boolean = false, select: (Plan) -> Boolean): AppResult<Long> =
         withContext(Dispatchers.IO) {
             mutex.withLock {
                 try {
@@ -247,6 +282,9 @@ class StorageManager(
                     var skipped = 0
                     var failed = 0
                     runtime.value.withStorageCleanup {
+                        if (pruneDeadProot) {
+                            released += ProotTempFilesCleaner.prune(pathManager.tmpDir).freedBytes
+                        }
                         for (plan in selected) for (target in plan.targets) {
                             currentCoroutineContext().ensureActive()
                             try {

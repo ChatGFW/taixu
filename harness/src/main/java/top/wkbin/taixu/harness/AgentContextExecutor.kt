@@ -29,6 +29,7 @@ class AgentContextExecutor(
                     ?: return false to "memory save 必须提供 value 参数"
                 if (key.length > MAX_MEMORY_KEY_CHARS) return false to "memory key 不能超过 $MAX_MEMORY_KEY_CHARS 字符"
                 if (value.length > MAX_MEMORY_VALUE_CHARS) return false to "memory value 不能超过 $MAX_MEMORY_VALUE_CHARS 字符"
+                validateMemoryHygiene(value)?.let { return false to it }
                 val kind = args["kind"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: "fact"
                 val scope = args["scope"]?.jsonPrimitive?.contentOrNull?.lowercase()
                     ?: if (workspace.isNotBlank()) "project" else "global"
@@ -36,8 +37,13 @@ class AgentContextExecutor(
                     ?: return false to "scope 仅支持 global/project/session，且 project/session 必须有对应上下文"
                 val subjectKey = args["subjectKey"]?.jsonPrimitive?.contentOrNull?.trim()
                     ?.takeIf { it.isNotBlank() } ?: key
+                val defaultVolatility = when (kind) {
+                    "user", "preference", "feedback", "rule" -> "user"
+                    "project", "project_info" -> "project"
+                    else -> "reference"
+                }
                 val volatility = args["volatility"]?.jsonPrimitive?.contentOrNull?.lowercase()
-                    ?.takeIf { it in setOf("reference", "project", "user") } ?: "reference"
+                    ?.takeIf { it in setOf("reference", "project", "user") } ?: defaultVolatility
                 val pinned = (args["pinned"]?.jsonPrimitive?.contentOrNull?.lowercase()) == "true"
                 val expiresAt = args["expiresAt"]?.jsonPrimitive?.contentOrNull?.toLongOrNull()
                 val now = System.currentTimeMillis()
@@ -181,6 +187,22 @@ class AgentContextExecutor(
     }
 
     private fun projectOwner(workspace: String): String = workspace.trim().trimEnd('/')
+
+    /**
+     * Memory hygiene guard (from claw-code `memory_store` / `prompt.rs`):
+     * prevents polluting long-term recall with fenced source-code dumps or raw stack traces.
+     */
+    private fun validateMemoryHygiene(value: String): String? {
+        if (value.contains("```") && value.length > 240) {
+            return "memory 仅用于保存精炼偏好、反馈纠正、项目背景与外部引用，禁止存入大段围栏代码块（```）；代码请写入工作区文件，临时排查草稿请用 scratchpad。"
+        }
+        if (RAW_STACK_TRACE.containsMatchIn(value)) {
+            return "禁止将原始异常堆栈直接存入长期 memory；临时报错与调试假说请改存 scratchpad。"
+        }
+        return null
+    }
+
+    private val RAW_STACK_TRACE = Regex("""(?m)^\s*at\s+[A-Za-z0-9_.$]+\([A-Za-z0-9_]+\.(?:kt|java):\d+\)|Traceback \(most recent call last\):""")
 
     /** 新鲜度判定：expiresAt 为 null 或晚于 now 视为新鲜（过期只降权，不删除）。 */
     private fun isFresh(memory: AgentMemoryEntity, now: Long): Boolean {

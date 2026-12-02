@@ -3,8 +3,10 @@ package top.wkbin.taixu.core.tools
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.core.database.AiModelRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.model.AiModelProfileExport
 import top.wkbin.taixu.core.model.AiProfileImportMode
+import top.wkbin.taixu.core.model.ModelGroupExport
 import java.util.UUID
 
 /**
@@ -14,11 +16,18 @@ import java.util.UUID
 class AiProfileWriter(
     private val aiModelDao: AiModelRepository,
     private val providerRepository: ModelCredentialStore,
+    private val modelGroupRepository: ModelGroupRepository? = null,
 ) {
+    constructor(
+        aiModelDao: AiModelRepository,
+        providerRepository: ModelCredentialStore,
+    ) : this(aiModelDao, providerRepository, null)
+
     suspend fun importProfiles(
         profiles: List<AiModelProfileExport>,
         mode: AiProfileImportMode,
-    ): Int = importModelProfiles(aiModelDao, providerRepository, profiles, mode)
+        groups: List<ModelGroupExport> = emptyList(),
+    ): Int = importModelProfiles(aiModelDao, providerRepository, profiles, mode, modelGroupRepository, groups)
 
     /** 解析多行 Key 文本为去重的 Key 列表 */
     fun parseApiKeys(raw: String): List<String> = raw

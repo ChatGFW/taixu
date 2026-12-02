@@ -25,9 +25,9 @@ class PluginNavigationTest {
             assertNotNull(pages.resolve(TerminalPlugin.page))
             assertNotNull(pages.resolve(BrowserPlugin.page))
             val platform = application.koin.get<NativePluginPlatform>()
-            assertNotNull(pages.resolve(WebPluginDemo.page))
-            assertNotNull(pages.resolve(WebPluginDemo.managedPage))
-            assertNotNull(pages.resolve(WebPluginDemo.prootPage))
+            assertNull(pages.resolve(WebPluginDemo.page))
+            assertNull(pages.resolve(WebPluginDemo.managedPage))
+            assertNull(pages.resolve(WebPluginDemo.prootPage))
             platform.plugins.forEach { plugin ->
                 assertTrue(plugin.entries.isNotEmpty())
                 plugin.entries.forEach { entry ->

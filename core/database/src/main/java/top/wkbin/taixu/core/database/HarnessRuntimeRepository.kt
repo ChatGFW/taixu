@@ -9,6 +9,8 @@ interface HarnessRuntimeRepository : HarnessQueueEditingRepository {
     suspend fun findLane(sessionId: String, laneName: String): HarnessLaneEntity?
     fun observeLanes(sessionId: String): Flow<List<HarnessLaneEntity>>
     suspend fun listEntries(sessionId: String): List<HarnessEntryEntity>
+    suspend fun listEntryHeaders(sessionId: String): List<HarnessEntryHeader> =
+        listEntries(sessionId).map { HarnessEntryHeader(it.sequence, it.id, it.parentId, it.createdAt, it.entryType, it.customType) }
     suspend fun listEntriesInRange(start: Long?, end: Long?): List<HarnessEntryEntity>
     suspend fun countEntriesInRange(start: Long?, end: Long?): Int
 
@@ -72,11 +74,10 @@ interface HarnessRuntimeRepository : HarnessQueueEditingRepository {
     }
     suspend fun branchWindow(sessionId: String, leafId: String?, minSequence: Long): List<HarnessEntryEntity> =
         branch(sessionId, leafId).filter { it.sequence >= minSequence || it.entryType == "recall_context" }
-    suspend fun latestBranchEntryOfType(
-        sessionId: String,
-        leafId: String?,
-        entryType: String,
-    ): HarnessEntryEntity? = branch(sessionId, leafId).lastOrNull { it.entryType == entryType }
+    suspend fun branchMessagesFrom(sessionId: String, leafId: String?, minSequence: Long, limit: Int): List<HarnessEntryEntity> =
+        branch(sessionId, leafId).filter { it.sequence >= minSequence && it.entryType == "message" }.takeLast(limit)
+    suspend fun latestBranchEntryOfType(sessionId: String, leafId: String?, entryType: String): HarnessEntryEntity? =
+        branch(sessionId, leafId).lastOrNull { it.entryType == entryType }
     suspend fun searchBranch(sessionId: String, leafId: String?, query: String, limit: Int): List<HarnessEntryEntity> =
         branch(sessionId, leafId).asReversed().filter { it.entryType == "message" && it.payloadJson.contains(query, ignoreCase = true) }.take(limit)
     /** 跨会话消息正文全文搜索（LIKE 通配符转义由实现负责）。 */
@@ -160,10 +161,9 @@ class RoomHarnessRuntimeRepository(
 
     override suspend fun findLane(sessionId: String, laneName: String) = dao.findLane(sessionId, laneName)
     override fun observeLanes(sessionId: String) = dao.observeLanes(sessionId)
-    override suspend fun listEntries(sessionId: String): List<HarnessEntryEntity> =
-        dao.listEntries(sessionId).map(::restoreFromStorage)
-    override suspend fun listEntriesInRange(start: Long?, end: Long?): List<HarnessEntryEntity> =
-        dao.listEntriesInRange(start, end).map(::restoreFromStorage)
+    override suspend fun listEntries(sessionId: String): List<HarnessEntryEntity> = dao.listEntries(sessionId).map(::restoreFromStorage)
+    override suspend fun listEntryHeaders(sessionId: String): List<HarnessEntryHeader> = dao.listEntryHeaders(sessionId)
+    override suspend fun listEntriesInRange(start: Long?, end: Long?): List<HarnessEntryEntity> = dao.listEntriesInRange(start, end).map(::restoreFromStorage)
     override suspend fun countEntriesInRange(start: Long?, end: Long?) = dao.countEntriesInRange(start, end)
 
     override suspend fun aggregateUsageInRange(start: Long?, end: Long?): List<UsageAggregateRow> =
@@ -219,16 +219,14 @@ class RoomHarnessRuntimeRepository(
         require(limit > 0) { "Branch tail limit must be positive" }
         return leafId?.let { dao.branchTail(sessionId, it, limit).map(::restoreFromStorage) }.orEmpty()
     }
-    override suspend fun branchWindow(sessionId: String, leafId: String?, minSequence: Long): List<HarnessEntryEntity> {
-        return leafId?.let { dao.branchWindow(sessionId, it, minSequence).map(::restoreFromStorage) }.orEmpty()
+    override suspend fun branchWindow(sessionId: String, leafId: String?, minSequence: Long): List<HarnessEntryEntity> =
+        leafId?.let { dao.branchWindow(sessionId, it, minSequence).map(::restoreFromStorage) }.orEmpty()
+    override suspend fun branchMessagesFrom(sessionId: String, leafId: String?, minSequence: Long, limit: Int): List<HarnessEntryEntity> {
+        require(limit > 0) { "Branch tail limit must be positive" }
+        return leafId?.let { dao.branchMessagesFrom(sessionId, it, minSequence, limit).map(::restoreFromStorage) }.orEmpty()
     }
-    override suspend fun latestBranchEntryOfType(
-        sessionId: String,
-        leafId: String?,
-        entryType: String,
-    ): HarnessEntryEntity? = leafId?.let {
-        dao.latestBranchEntryOfType(sessionId, it, entryType)?.let(::restoreFromStorage)
-    }
+    override suspend fun latestBranchEntryOfType(sessionId: String, leafId: String?, entryType: String): HarnessEntryEntity? =
+        leafId?.let { dao.latestBranchEntryOfType(sessionId, it, entryType)?.let(::restoreFromStorage) }
     override suspend fun searchBranch(sessionId: String, leafId: String?, query: String, limit: Int): List<HarnessEntryEntity> =
         leafId?.let {
             val escaped = likePattern(query)

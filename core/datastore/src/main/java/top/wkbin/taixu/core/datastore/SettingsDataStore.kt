@@ -9,8 +9,6 @@ import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import top.wkbin.taixu.core.model.AgentPlugin
-import top.wkbin.taixu.core.model.BuiltinPlugins
 import top.wkbin.taixu.core.model.EnvironmentVariable
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.core.model.RunningSendMode
@@ -846,28 +844,6 @@ class SettingsDataStore(
         .map { it[stringPreferencesKey("ftp_${normalizedDistroId(distroId)}_password")] }
         .first()
         ?.let(::decodeProtectedValue)
-
-    /** 获取所有 Plugin（预置），根据用户启用状态计算 isEnabled */
-    private val enabledPluginsKey = stringSetPreferencesKey("agent_enabled_plugin_ids")
-
-    val allPlugins: Flow<List<AgentPlugin>> = context.settingsDataStore.data.map { prefs ->
-        val defaults = BuiltinPlugins.presets
-            .filter { it.isEnabled }
-            .mapTo(mutableSetOf()) { it.id }
-        val enabledIds = prefs[enabledPluginsKey] ?: defaults
-        BuiltinPlugins.presets.map { plugin -> plugin.copy(isEnabled = plugin.id in enabledIds) }
-    }
-
-    suspend fun setPluginEnabled(pluginId: String, enabled: Boolean) {
-        context.settingsDataStore.edit { prefs ->
-            val defaults = BuiltinPlugins.presets
-                .filter { it.isEnabled }
-                .mapTo(mutableSetOf()) { it.id }
-            val current = (prefs[enabledPluginsKey] ?: defaults).toMutableSet()
-            if (enabled) current.add(pluginId) else current.remove(pluginId)
-            prefs[enabledPluginsKey] = current
-        }
-    }
 
     // 存储挂载配置 (PRoot -b 挂载点)
     private val mountDownloadKey = booleanPreferencesKey("mount_download_enabled")

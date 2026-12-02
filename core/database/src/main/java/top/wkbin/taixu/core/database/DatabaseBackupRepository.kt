@@ -99,6 +99,10 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
             val leaf = row["leafId"]
             require(leaf == JsonNull || entries[leaf]?.get("sessionId") == row["sessionId"]) { "备份会话分支不完整" }
         }
+        val groups = records.tables["model_groups"].orEmpty().mapTo(mutableSetOf()) { it["id"] }
+        records.tables["model_group_members"].orEmpty().forEach { row ->
+            require(row["groupId"] in groups) { "备份模型组成员关联不完整" }
+        }
     }
 
     private data class Column(val name: String, val type: String, val required: Boolean)

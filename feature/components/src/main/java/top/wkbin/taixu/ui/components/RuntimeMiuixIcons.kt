@@ -1,60 +1,60 @@
 package top.wkbin.taixu.ui.components
 
-import androidx.compose.ui.graphics.vector.ImageVector
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.glass.*
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.VariableSymbol
 
 /**
  * Only names whose miuix glyph carries the same meaning are mapped; everything else falls back to
  * the bundled drawable. A near-miss glyph (clock for globe, mind map for model) reads as a bug.
  */
-internal fun runtimeIconVector(name: RuntimeIconName): ImageVector? = when (name) {
-    RuntimeIconName.Home -> MiuixIcons.Glass.HomeOutline
-    RuntimeIconName.Settings, RuntimeIconName.NavSettings -> MiuixIcons.Glass.SettingsOutline
-    RuntimeIconName.Back -> MiuixIcons.Glass.Back
-    RuntimeIconName.Refresh -> MiuixIcons.Glass.Refresh
-    RuntimeIconName.Close -> MiuixIcons.Glass.Close
-    RuntimeIconName.Download -> MiuixIcons.Glass.Download
-    RuntimeIconName.Play -> MiuixIcons.Glass.Play
-    RuntimeIconName.More -> MiuixIcons.Glass.More
-    RuntimeIconName.Copy -> MiuixIcons.Glass.Copy
-    RuntimeIconName.Save -> MiuixIcons.Glass.Save
-    RuntimeIconName.Send -> MiuixIcons.Glass.Send
-    RuntimeIconName.Chat, RuntimeIconName.NavMessage -> MiuixIcons.Glass.Messages
-    RuntimeIconName.Camera -> MiuixIcons.Glass.CameraOutline
-    RuntimeIconName.Bookmark -> MiuixIcons.Glass.BookmarkOutline
-    RuntimeIconName.Key -> MiuixIcons.Glass.Key
+internal fun runtimeIconSymbol(name: RuntimeIconName): VariableSymbol? = when (name) {
+    RuntimeIconName.Home -> MiuixIcons.Symbol.HomeScreen
+    RuntimeIconName.Settings, RuntimeIconName.NavSettings -> MiuixIcons.Symbol.Settings
+    RuntimeIconName.Back -> MiuixIcons.Symbol.Back
+    RuntimeIconName.Refresh -> MiuixIcons.Symbol.Refresh
+    RuntimeIconName.Close -> MiuixIcons.Symbol.Close1
+    RuntimeIconName.Download -> MiuixIcons.Symbol.Download
+    RuntimeIconName.Play -> MiuixIcons.Symbol.Play
+    RuntimeIconName.More -> MiuixIcons.Symbol.More
+    RuntimeIconName.Copy -> MiuixIcons.Symbol.Copy
+    RuntimeIconName.Save -> MiuixIcons.Symbol.Save
+    RuntimeIconName.Send -> MiuixIcons.Symbol.Send
+    RuntimeIconName.Chat, RuntimeIconName.NavMessage -> MiuixIcons.Symbol.Messages
+    RuntimeIconName.Camera -> MiuixIcons.Symbol.TakePhoto
+    RuntimeIconName.Bookmark -> MiuixIcons.Symbol.Bookmark
+    RuntimeIconName.Key -> MiuixIcons.Symbol.Key
     RuntimeIconName.Folder, RuntimeIconName.FolderOpen, RuntimeIconName.Workspace,
-    RuntimeIconName.NavRepository -> MiuixIcons.Glass.FolderOutline
-    RuntimeIconName.File, RuntimeIconName.Document -> MiuixIcons.Glass.File
-    RuntimeIconName.Edit, RuntimeIconName.WriteDocument -> MiuixIcons.Glass.Edit
-    RuntimeIconName.Search -> MiuixIcons.Glass.Search
-    RuntimeIconName.Info -> MiuixIcons.Glass.Info
-    RuntimeIconName.Image -> MiuixIcons.Glass.ImageOutline
-    RuntimeIconName.VolumeOff -> MiuixIcons.Glass.VolumeOff
-    RuntimeIconName.VolumeOn -> MiuixIcons.Glass.VolumeUp
-    RuntimeIconName.Update -> MiuixIcons.Glass.Update
-    RuntimeIconName.Tune -> MiuixIcons.Glass.Tune
-    RuntimeIconName.Community -> MiuixIcons.Glass.Community
-    RuntimeIconName.Link -> MiuixIcons.Glass.Link
-    RuntimeIconName.Alarm -> MiuixIcons.Glass.Alarm
-    RuntimeIconName.Phone -> MiuixIcons.Glass.Phone
-    RuntimeIconName.ChevronRight -> MiuixIcons.Glass.ChevronForward
-    RuntimeIconName.ChevronDown -> MiuixIcons.Glass.ExpandMore
-    RuntimeIconName.ChevronUp -> MiuixIcons.Glass.ExpandLess
-    RuntimeIconName.NavDashboard -> MiuixIcons.Glass.GridView
-    RuntimeIconName.Trash -> MiuixIcons.Glass.Delete
-    RuntimeIconName.Check -> MiuixIcons.Glass.Ok
-    RuntimeIconName.Plus -> MiuixIcons.Glass.Add
-    RuntimeIconName.List -> MiuixIcons.Glass.ListView
-    RuntimeIconName.Palette -> MiuixIcons.Glass.Theme
-    RuntimeIconName.FolderDownload -> MiuixIcons.Glass.FileDownloads
-    RuntimeIconName.Visibility -> MiuixIcons.Glass.Show
-    RuntimeIconName.VisibilityOff -> MiuixIcons.Glass.Hide
-    RuntimeIconName.Mail -> MiuixIcons.Glass.Email
-    RuntimeIconName.History -> MiuixIcons.Glass.RecentTasks
-    RuntimeIconName.Checklist -> MiuixIcons.Glass.Tasks
-    RuntimeIconName.Reverse -> MiuixIcons.Glass.Undo
-    RuntimeIconName.Menu, RuntimeIconName.PanelLeftClose -> MiuixIcons.Glass.Sidebar
+    RuntimeIconName.NavRepository -> MiuixIcons.Symbol.Folder
+    RuntimeIconName.File, RuntimeIconName.Document -> MiuixIcons.Symbol.File
+    RuntimeIconName.Edit, RuntimeIconName.WriteDocument -> MiuixIcons.Symbol.Edit
+    RuntimeIconName.Search -> MiuixIcons.Symbol.Search
+    RuntimeIconName.Info -> MiuixIcons.Symbol.Info
+    RuntimeIconName.Image -> MiuixIcons.Symbol.Image
+    RuntimeIconName.VolumeOff -> MiuixIcons.Symbol.VolumeOff
+    RuntimeIconName.VolumeOn -> MiuixIcons.Symbol.VolumeUp
+    RuntimeIconName.Update -> MiuixIcons.Symbol.Update
+    RuntimeIconName.Tune -> MiuixIcons.Symbol.Tune
+    RuntimeIconName.Community -> MiuixIcons.Symbol.Community
+    RuntimeIconName.Link -> MiuixIcons.Symbol.Link
+    RuntimeIconName.Alarm -> MiuixIcons.Symbol.Alarm
+    RuntimeIconName.Phone -> MiuixIcons.Symbol.Phone
+    RuntimeIconName.ChevronRight -> MiuixIcons.Symbol.ChevronForward
+    RuntimeIconName.ChevronDown -> MiuixIcons.Symbol.PageDown
+    RuntimeIconName.ChevronUp -> MiuixIcons.Symbol.PageUp
+    RuntimeIconName.NavDashboard -> MiuixIcons.Symbol.GridView
+    RuntimeIconName.Trash -> MiuixIcons.Symbol.Delete
+    RuntimeIconName.Check -> MiuixIcons.Symbol.Ok
+    RuntimeIconName.Plus -> MiuixIcons.Symbol.Add
+    RuntimeIconName.List -> MiuixIcons.Symbol.ListView
+    RuntimeIconName.Palette -> MiuixIcons.Symbol.Theme
+    RuntimeIconName.FolderDownload -> MiuixIcons.Symbol.FileDownloads
+    RuntimeIconName.Visibility -> MiuixIcons.Symbol.Show
+    RuntimeIconName.VisibilityOff -> MiuixIcons.Symbol.Hide
+    RuntimeIconName.Mail -> MiuixIcons.Symbol.Email
+    RuntimeIconName.History -> MiuixIcons.Symbol.RecentTasks
+    RuntimeIconName.Checklist -> MiuixIcons.Symbol.Tasks
+    RuntimeIconName.Reverse -> MiuixIcons.Symbol.Undo
+    RuntimeIconName.Menu, RuntimeIconName.PanelLeftClose -> MiuixIcons.Symbol.Sidebar
     else -> null
 }

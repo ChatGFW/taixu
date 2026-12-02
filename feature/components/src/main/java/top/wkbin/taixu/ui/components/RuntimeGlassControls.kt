@@ -81,7 +81,7 @@ fun RuntimeSegmentedControl(
     }
 }
 
-/** 可横向滚动的多页签胶囊行（Miuix 0.9.5-rc02 GlassScrollableTabRow），适合 4 个及以上易挤压的页签。 */
+/** 可横向滚动的多页签胶囊行（Miuix GlassScrollableTabRow），适合 4 个及以上易挤压的页签。 */
 @Composable
 fun RuntimeScrollableTabRow(
     options: List<String>,

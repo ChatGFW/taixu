@@ -1,12 +1,12 @@
 package top.wkbin.taixu.harness.session
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.HarnessLaneEntity
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 import top.wkbin.taixu.harness.HarnessMessage
-import top.wkbin.taixu.harness.AssistantText
-import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.subagent.subagentTaskStartIndex
 enum class ConversationBranchKind { MAIN, BRANCH, SUBAGENT, HISTORY }
 
@@ -44,34 +44,35 @@ class LaneManager(
     /** Loads only the isolated child task, excluding the parent conversation shared before the fork. */
     suspend fun subagentTranscript(sessionId: String, laneName: String): List<HarnessMessage> {
         require(laneName.startsWith(SUBAGENT_PREFIX)) { "Not a subagent lane: $laneName" }
-        val fullPath = transcript(sessionId, laneName)
-        val taskStart = subagentTaskStartIndex(fullPath) ?: 0
-        return fullPath.drop(taskStart)
+        val loaded = treeStore.loadTaskBranch(sessionId, laneName)
+        val taskStart = subagentTaskStartIndex(loaded) ?: 0
+        return loaded.drop(taskStart)
     }
 
     /** Projects named lanes and otherwise-unreferenced tree leaves into a branch browser model. */
     suspend fun branches(sessionId: String): List<ConversationBranch> {
-        val entries = repository.listEntries(sessionId)
+        val headers = repository.listEntryHeaders(sessionId)
         val lanes = repository.observeLanes(sessionId).first()
+        currentCoroutineContext().ensureActive()
         val main = lanes.firstOrNull { it.name == SessionTreeStore.MAIN_LANE }
-        val entryMap = entries.associateBy { it.id }
-        val parentIds = entries.mapNotNullTo(mutableSetOf()) { it.parentId }
-        val leafIds = entries.asSequence().map { it.id }.filter { it !in parentIds }.toList()
+        val headerMap = headers.associateBy { it.id }
+        val parentIds = headers.mapNotNullTo(mutableSetOf()) { it.parentId }
+        val leafIds = headers.asSequence().map { it.id }.filter { it !in parentIds }.toList()
         val targets = (leafIds + lanes.mapNotNull { it.leafId } + listOfNotNull(main?.leafId)).distinct()
         val lanesByLeaf = lanes.filter { it.name != SessionTreeStore.MAIN_LANE }
             .groupBy { it.leafId }
-        val decodedMessages = mutableMapOf<String, HarnessMessage?>()
+        val decodedCache = BranchHeaderTree.newBoundedMessageCache()
+        suspend fun decodeById(id: String): HarnessMessage? {
+            if (decodedCache.containsKey(id)) return decodedCache[id]
+            val decoded = repository.findEntry(sessionId, id)?.let(treeStore::decode)
+            if (BranchHeaderTree.isCacheable(decoded)) decodedCache[id] = decoded
+            return decoded
+        }
 
         return targets.mapIndexed { index, leafId ->
-            val pathEntries = buildList {
-                var current = entryMap[leafId]
-                val visited = mutableSetOf<String>()
-                while (current != null && visited.add(current.id)) {
-                    add(current)
-                    current = current.parentId?.let { entryMap[it] }
-                }
-            }.asReversed()
-            val namedLane = pathEntries.asReversed().firstNotNullOfOrNull { entry ->
+            currentCoroutineContext().ensureActive()
+            val pathHeaders = BranchHeaderTree.buildPath(leafId, headerMap)
+            val namedLane = pathHeaders.asReversed().firstNotNullOfOrNull { entry ->
                 lanesByLeaf[entry.id]?.firstOrNull()
             }
             val kind = when {
@@ -80,15 +81,14 @@ class LaneManager(
                 leafId == main?.leafId -> ConversationBranchKind.MAIN
                 else -> ConversationBranchKind.HISTORY
             }
-            val pathMessages = pathEntries.mapNotNull { entry ->
-                if (!decodedMessages.containsKey(entry.id)) decodedMessages[entry.id] = treeStore.decode(entry)
-                decodedMessages[entry.id]
+            val anchor = if (kind == ConversationBranchKind.SUBAGENT) {
+                BranchHeaderTree.findTaskAnchor(pathHeaders, ::decodeById)
+            } else null
+            val scopedPathHeaders = when {
+                kind != ConversationBranchKind.SUBAGENT -> pathHeaders
+                anchor != null -> pathHeaders.dropWhile { it.id != anchor.first.id }
+                else -> pathHeaders.dropWhile { it.entryType != "message" }.ifEmpty { pathHeaders }
             }
-            val taskStart = if (kind == ConversationBranchKind.SUBAGENT) subagentTaskStartIndex(pathMessages) ?: 0 else 0
-            val scopedMessages = pathMessages.drop(taskStart)
-            val scopedPathEntries = if (kind == ConversationBranchKind.SUBAGENT && scopedMessages.isNotEmpty()) {
-                pathEntries.dropWhile { it.id != scopedMessages.first().id }
-            } else pathEntries
             val roleName = namedLane?.name.orEmpty()
                 .removePrefix(SUBAGENT_PREFIX)
                 .substringBefore(':')
@@ -100,34 +100,22 @@ class LaneManager(
                     .substringAfter(':', "分支 ${index + 1}")
                     .replace('-', ' ')
                 ConversationBranchKind.SUBAGENT -> {
-                    val taskName = scopedMessages.filterIsInstance<UserMessage>().firstOrNull()
-                        ?.text?.let(::subagentTaskTitle)
+                    val taskName = anchor?.second?.text?.let(::subagentTaskTitle)
                     if (taskName.isNullOrBlank()) roleName else "$taskName · $roleName"
                 }
                 ConversationBranchKind.HISTORY -> "历史分支 ${index + 1}"
             }
-            val preview = scopedMessages.asReversed().asSequence()
-                .firstNotNullOfOrNull { message ->
-                    when (message) {
-                        is AssistantText -> message.text.takeIf { it.isNotBlank() }?.let(::branchPreviewText)
-                        is UserMessage -> if (kind == ConversationBranchKind.SUBAGENT) {
-                            subagentTaskTitle(message.text)
-                        } else {
-                            message.text.takeIf { it.isNotBlank() }?.let(::branchPreviewText)
-                        }
-                        else -> null
-                    }
-                }.orEmpty()
-            val toolCallCount = scopedPathEntries.count { it.customType == "tool_call" }
+            val preview = BranchHeaderTree.findPreview(scopedPathHeaders, kind, ::decodeById)
+            val toolCallCount = scopedPathHeaders.count { it.customType == "tool_call" }
             ConversationBranch(
                 // Always key by leaf: one named lane can sit on many leaf paths (siblings/descendants).
                 id = namedLane?.let { "${it.name}@$leafId" } ?: "leaf:$leafId",
                 name = displayName,
                 laneName = namedLane?.name,
                 leafId = leafId,
-                depth = scopedPathEntries.size,
+                depth = scopedPathHeaders.size,
                 preview = preview,
-                updatedAt = pathEntries.lastOrNull()?.createdAt ?: namedLane?.updatedAt ?: 0L,
+                updatedAt = pathHeaders.lastOrNull()?.createdAt ?: namedLane?.updatedAt ?: 0L,
                 kind = kind,
                 isCurrent = leafId == main?.leafId,
                 isBusy = namedLane?.currentOperationId != null ||

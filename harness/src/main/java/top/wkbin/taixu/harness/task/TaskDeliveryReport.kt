@@ -18,6 +18,32 @@ data class TaskDeliveryReport(
     val historyComplete: Boolean,
     val gaps: List<DeliveryGap>,
     val createdAt: Long,
+    val verification: DeliveryVerification = DeliveryVerification(),
+)
+
+@Serializable
+enum class DeliveryVerificationState {
+    NO_CODE_MUTATION,
+    UNVERIFIED_MUTATION,
+    STALE_AFTER_MUTATION,
+    VERIFIED,
+}
+
+@Serializable
+enum class DeliveryVerificationLevel {
+    NONE,
+    TARGETED_TESTS,
+    PACKAGE_CHECK,
+    WORKSPACE_BUILD,
+}
+
+@Serializable
+data class DeliveryVerification(
+    val state: DeliveryVerificationState = DeliveryVerificationState.NO_CODE_MUTATION,
+    val level: DeliveryVerificationLevel = DeliveryVerificationLevel.NONE,
+    val lastMutationCallEntryId: String? = null,
+    val lastVerificationCallEntryId: String? = null,
+    val passingCheckCount: Int = 0,
 )
 
 @Serializable

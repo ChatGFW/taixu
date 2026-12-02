@@ -51,6 +51,27 @@ interface HarnessBranchQueries {
     """)
     suspend fun branchWindow(sessionId: String, leafId: String, minSequence: Long): List<HarnessEntryEntity>
 
+    @Query("""
+        WITH RECURSIVE branch AS (
+            SELECT * FROM harness_entries WHERE id = :leafId AND sessionId = :sessionId
+            UNION ALL
+            SELECT parent.* FROM harness_entries AS parent
+            JOIN branch AS child ON parent.id = child.parentId
+            WHERE parent.sessionId = :sessionId
+        )
+        SELECT * FROM (
+            SELECT * FROM branch
+            WHERE sequence >= :minSequence AND entryType = 'message'
+            ORDER BY sequence DESC LIMIT :limit
+        ) ORDER BY sequence
+    """)
+    suspend fun branchMessagesFrom(
+        sessionId: String,
+        leafId: String,
+        minSequence: Long,
+        limit: Int,
+    ): List<HarnessEntryEntity>
+
     /** Latest entry of one type on the selected immutable-tree branch. */
     @Query("""
         WITH RECURSIVE branch AS (

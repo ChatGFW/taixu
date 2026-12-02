@@ -107,7 +107,7 @@ internal fun EmptyChatGuidance(
                         .background(RuntimeTheme.colorScheme.primary),
                 )
                 Text(
-                    text = "Linux 沙箱就绪",
+                    text = "Linux 沙箱",
                     modifier = Modifier.padding(start = 6.dp),
                     style = RuntimeTheme.typography.labelSmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
@@ -199,7 +199,7 @@ internal fun EmptyChatGuidance(
 
 private fun defaultBentoCommands(context: Context): List<SlashCommandItem> = listOf(
     SlashCommandItem("/init", "开辟新工程", "向导化初始化 Android / Flutter / Web 模板", "请列出可初始化的项目模板，协助我创建一个新工程", RuntimeIconName.Code),
-    SlashCommandItem("/terminal", "演武终端", "进入 Linux PRoot 沙箱执行命令与编译", "请在 Linux 沙箱中检查当前开发环境并汇报工具链", RuntimeIconName.Terminal),
+    SlashCommandItem("/terminal", "检查开发环境", "在 Linux 沙箱中检查工具链与运行环境", "请在 Linux 沙箱中检查当前开发环境并汇报工具链", RuntimeIconName.Terminal),
     SlashCommandItem("/doctor", "环境体检自愈", "一键诊断 SDK、构建脚本与依赖环境", "请对当前开发环境执行体检并修复潜在环境缺陷", RuntimeIconName.Wrench),
     SlashCommandItem("/explore", "智能结对审计", "阅读项目结构、分析构建报错与代码重构", "请阅读当前工作区工程结构并分析关键逻辑与优化点", RuntimeIconName.Search),
 )

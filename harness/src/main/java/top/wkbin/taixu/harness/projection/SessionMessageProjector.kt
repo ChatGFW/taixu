@@ -343,6 +343,22 @@ class SessionMessageProjector(
             }
     }
 
+    /** 内存水位告警 / onTrimMemory 时释放所有非前台、非活跃流式的后台会话消息流。 */
+    fun trimMemory() {
+        val now = System.currentTimeMillis()
+        liveFlows.keys.toList().forEach { id ->
+            if (!tracker.isForeground(id) &&
+                (id !in streamingSessions || now - (streamingLastActivity[id] ?: 0L) > STREAM_STALE_MS)
+            ) {
+                if (liveFlows.remove(id) != null) {
+                    historyVersions.remove(id)
+                    lastAccess.remove(id)
+                    endStreamingInternal(id)
+                }
+            }
+        }
+    }
+
     companion object {
         /**
          * 内存中最多缓存的会话实时消息流数量。

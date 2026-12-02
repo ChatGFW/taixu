@@ -42,10 +42,14 @@ class SessionTreeStore(
     private val decodedBranches = LinkedHashMap<String, CachedBranch>(8, 0.75f, true)
 
     private suspend fun decodedBranch(sessionId: String, leafId: String?): List<HarnessMessage> {
+        currentCoroutineContext().ensureActive()
         synchronized(decodedBranches) {
             decodedBranches[sessionId]?.takeIf { it.leafId == leafId }?.messages?.get()?.let { return it }
         }
-        val loaded = repository.branch(sessionId, leafId).mapNotNull(::decode)
+        val loaded = repository.branch(sessionId, leafId).mapNotNull {
+            currentCoroutineContext().ensureActive()
+            decode(it)
+        }
         synchronized(decodedBranches) {
             decodedBranches[sessionId] = CachedBranch(leafId, SoftReference(loaded))
             if (decodedBranches.size > MAX_DECODED_BRANCHES) {
@@ -53,6 +57,11 @@ class SessionTreeStore(
             }
         }
         return loaded
+    }
+
+    /** 内存水位告警 / onTrimMemory 时释放可再生的全分支解码缓存。 */
+    fun trimMemory() {
+        synchronized(decodedBranches) { decodedBranches.clear() }
     }
 
     private suspend fun <T> withRetainedLaneLock(sessionId: String, laneName: String, block: suspend () -> T): T {
@@ -76,17 +85,33 @@ class SessionTreeStore(
     }
 
     /** 当前 lane 的叶子条目 id（无 lane 或空 lane 时为 null）。 */
-    suspend fun laneLeafId(sessionId: String, laneName: String = MAIN_LANE): String? =
-        runCatching { repository.findLane(sessionId, laneName)?.leafId }
-            .onFailure { if (it is CancellationException) throw it }.getOrNull()
+    suspend fun laneLeafId(sessionId: String, laneName: String = MAIN_LANE): String? = try {
+        repository.findLane(sessionId, laneName)?.leafId
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
-    suspend fun load(sessionId: String, laneName: String = MAIN_LANE): List<HarnessMessage> = runCatching {
+    suspend fun load(sessionId: String, laneName: String = MAIN_LANE): List<HarnessMessage> = try {
         val lane = repository.ensureLane(sessionId, laneName)
         repository.branchTail(sessionId, lane.leafId, MAX_LIVE_ENTRIES).mapNotNull(::decode)
-    }.onFailure { throwable ->
-        if (throwable is CancellationException) throw throwable
-        logger.e("Failed to load harness branch for $sessionId/$laneName: ${throwable.message}", throwable)
-    }.getOrDefault(emptyList())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        logger.e("Failed to load harness branch for $sessionId/$laneName: ${failure.message}", failure)
+        emptyList()
+    }
+
+    /** 仅加载隔离子任务（subagent / 执行者 lane）自身的历史，在 SQLite 侧跳过父会话历史条目与外置大文件。 */
+    suspend fun loadTaskBranch(sessionId: String, laneName: String): List<HarnessMessage> = try {
+        BranchHeaderTree.loadTaskBranch(repository, sessionId, laneName, MAX_LIVE_ENTRIES, ::decode)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        logger.e("Failed to load task branch for $sessionId/$laneName: ${failure.message}", failure)
+        emptyList()
+    }
 
     /** Read-only durable history; storage errors must not masquerade as an empty completed run. */
     suspend fun loadStrict(sessionId: String, laneName: String = MAIN_LANE): List<HarnessMessage> = try {
@@ -104,12 +129,14 @@ class SessionTreeStore(
         throw failure
     }
 
-    suspend fun loadAt(sessionId: String, leafId: String?): List<HarnessMessage> = runCatching {
+    suspend fun loadAt(sessionId: String, leafId: String?): List<HarnessMessage> = try {
         repository.branchTail(sessionId, leafId, MAX_LIVE_ENTRIES).mapNotNull(::decode)
-    }.onFailure { throwable ->
-        if (throwable is CancellationException) throw throwable
-        logger.e("Failed to load harness branch at $sessionId/$leafId: ${throwable.message}", throwable)
-    }.getOrDefault(emptyList())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        logger.e("Failed to load harness branch at $sessionId/$leafId: ${failure.message}", failure)
+        emptyList()
+    }
 
     suspend fun append(sessionId: String, message: HarnessMessage, laneName: String = MAIN_LANE) {
         withRetainedLaneLock(sessionId, laneName) {
@@ -151,7 +178,7 @@ class SessionTreeStore(
     ): Boolean {
         if (block.isBlank()) return false
         return withRetainedLaneLock(sessionId, laneName) {
-            runCatching {
+            try {
                 val lane = repository.ensureLane(sessionId, laneName)
                 val entry = HarnessEntryEntity(
                     id = RECALL_ENTRY_PREFIX + userMessageId,
@@ -164,10 +191,13 @@ class SessionTreeStore(
                     payloadVersion = HarnessEntryPayloadVersion.CURRENT,
                 )
                 repository.appendToLane(sessionId, laneName, entry)
-            }.onFailure {
-                if (it is CancellationException) throw it
-                logger.w("Failed to persist recall block for $userMessageId: ${it.message}")
-            }.isSuccess
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                logger.w("Failed to persist recall block for $userMessageId: ${failure.message}")
+                false
+            }
         }
     }
 
@@ -277,17 +307,21 @@ class SessionTreeStore(
             return null
         }
         val payload = if (entity.payloadVersion < HarnessEntryPayloadVersion.CURRENT) {
-            runCatching {
+            try {
                 payloadMigrations.upgrade(entity.payloadJson, entity.payloadVersion)
-            }.getOrElse { failure ->
-                if (failure is CancellationException) throw failure
+            } catch (failure: CancellationException) {
+                throw failure
+            } catch (failure: Exception) {
                 recordCorruption(entity, "迁移链升级失败：${failure.message}")
                 return null
             }
         } else entity.payloadJson
-        return runCatching { json.decodeFromString(HarnessMessage.serializer(), payload) }
-            .onFailure { recordCorruption(entity, "payload 解码失败：${it.message}") }
-            .getOrNull()
+        return try {
+            json.decodeFromString(HarnessMessage.serializer(), payload)
+        } catch (failure: Exception) {
+            recordCorruption(entity, "payload 解码失败：${failure.message}")
+            null
+        }
     }
 
     private fun recordCorruption(entity: HarnessEntryEntity, cause: String) {

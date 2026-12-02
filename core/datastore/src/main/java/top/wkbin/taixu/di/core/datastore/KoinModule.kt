@@ -26,6 +26,8 @@ import top.wkbin.taixu.core.datastore.RemoteServerRepository
 import top.wkbin.taixu.core.datastore.RuntimePreferences
 import top.wkbin.taixu.core.datastore.SettingsDataStore
 import top.wkbin.taixu.core.datastore.SshPreferences
+import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
+import top.wkbin.taixu.core.datastore.storageMaintenancePreferences
 import top.wkbin.taixu.core.datastore.TerminalPreferences
 import top.wkbin.taixu.core.datastore.ToolPreferences
 import top.wkbin.taixu.core.datastore.WorkshopPreferences
@@ -81,6 +83,7 @@ val coreDatastoreModule = module {
     single<AgentServerPreferences> { AgentServerPreferences(store = get()) }
     single { McpClientPreferences(context = get()) }
     single { McpToolPolicyPreferences(context = get()) }
+    single<StorageMaintenancePreferences> { get<SettingsDataStore>().storageMaintenancePreferences() }
 
     single<SettingsDataStore> { SettingsDataStore(context = get(), secretManager = get()) }
 }

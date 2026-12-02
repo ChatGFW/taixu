@@ -96,6 +96,9 @@ interface AiModelDao {
     @Query("UPDATE harness_models SET isActive = 0")
     suspend fun clearActive()
 
+    @Query("UPDATE model_groups SET isActive = 0")
+    suspend fun clearActiveGroups()
+
     @Query("UPDATE harness_models SET isActive = 1 WHERE id = :id")
     suspend fun setActive(id: String)
 
@@ -105,6 +108,7 @@ interface AiModelDao {
      */
     @Transaction
     suspend fun activate(id: String) {
+        clearActiveGroups()
         clearActive()
         setActive(id)
     }
@@ -113,5 +117,14 @@ interface AiModelDao {
     suspend fun updateReasoning(id: String, mode: String?, effort: String?)
 
     @Query("DELETE FROM harness_models WHERE id = :id")
-    suspend fun delete(id: String)
+    suspend fun deleteModelRow(id: String)
+
+    @Query("DELETE FROM model_group_members WHERE modelId = :id")
+    suspend fun deleteGroupMemberships(id: String)
+
+    @Transaction
+    suspend fun delete(id: String) {
+        deleteGroupMemberships(id)
+        deleteModelRow(id)
+    }
 }

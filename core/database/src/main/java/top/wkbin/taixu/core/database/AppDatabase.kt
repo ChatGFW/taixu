@@ -72,8 +72,12 @@ import top.wkbin.taixu.core.database.task.AgentTaskDao
         BtwQueryEntity::class,
         AgentMessageFeedbackEntity::class,
         ExternalAgentRuntimeTokenEntity::class,
+        WorkspaceFileRegistryEntity::class,
+        WorkspaceCleanupLogEntity::class,
+        ModelGroupEntity::class,
+        ModelGroupMemberEntity::class,
     ],
-    version = 92,
+    version = 94,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -113,5 +117,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun botGroupSessionDao(): BotGroupSessionDao
     abstract fun btwQueryDao(): BtwQueryDao
     abstract fun externalAgentRuntimeTokenDao(): ExternalAgentRuntimeTokenDao
+    abstract fun workspaceFileRegistryDao(): WorkspaceFileRegistryDao
+    abstract fun modelGroupDao(): ModelGroupDao
 }
 

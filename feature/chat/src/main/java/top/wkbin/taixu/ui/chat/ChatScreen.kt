@@ -112,7 +112,7 @@ fun ChatScreen(
     val chatRoundCollapse by viewModel?.chatRoundCollapse?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val sessions by viewModel?.sessions?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val workspaceCatalog by viewModel?.workspaceCatalog?.collectAsStateWithLifecycle() ?: previewStateOf(SessionWorkspaceCatalogState()); val workspaces = workspaceCatalog.projects
-    val models by viewModel?.models?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val models by viewModel?.models?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList()); val modelGroups by viewModel?.modelGroups?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val providerModelIds by viewModel?.providerModelIds?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val discoveringProviderModels by viewModel?.discoveringProviderModels?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val providerModelDiscoveryError by viewModel?.providerModelDiscoveryError?.collectAsStateWithLifecycle() ?: previewStateOf(null)
@@ -178,16 +178,8 @@ fun ChatScreen(
     val context = LocalContext.current
 
     val currentSession = remember(sessions, currentSessionId) { sessions.firstOrNull { it.id == currentSessionId } }
-    val boundModelProfile = remember(models, currentSession?.modelId) {
-        currentSession?.modelId?.let { id -> models.firstOrNull { it.id == id } }
-    }
-    val activeModel = remember(models, boundModelProfile, currentSession?.modelVariant) {
-        val profile = boundModelProfile ?: models.firstOrNull { it.isActive }
-        profile?.copy(
-            model = currentSession?.modelVariant
-                ?.takeIf { boundModelProfile != null && it.isNotBlank() }
-                ?: profile.model.substringBefore(',').trim(),
-        )
+    val activeModel = remember(models, modelGroups, currentSession) {
+        resolveEffectiveSessionModel(models, modelGroups, currentSession)
     }
     val currentApprovalMode = remember(currentSession?.approvalMode) { ApprovalMode.fromId(currentSession?.approvalMode) }
     val currentRunMode = remember(currentSession?.runMode) { RunMode.fromId(currentSession?.runMode) }
@@ -489,7 +481,7 @@ fun ChatScreen(
 
     if (showModels) {
         ModelDialog(
-            models = models,
+            models = models, groups = modelGroups,
             selectedProfileId = activeModel?.id,
             selectedModelVariant = activeModel?.model,
             providerModelIds = providerModelIds,

@@ -867,11 +867,7 @@ private fun CreateBranchDialog(
                 )
             }
         },
-        confirmButton = {
-            RuntimeTextButton(
-                onClick = { if (name.isNotBlank()) onCreate(name) },
-            ) { Text(stringResource(R.string.fgit_create)) }
-        },
+        confirmButton = { RuntimeTextButton(enabled = name.isNotBlank(), onClick = { if (name.isNotBlank()) onCreate(name) }) { Text(stringResource(R.string.fgit_create)) } },
         dismissButton = {
             RuntimeTextButton(onClick = onDismiss) { Text(stringResource(R.string.fgit_cancel)) }
         },
@@ -910,11 +906,7 @@ private fun CreateTagDialog(
                 )
             }
         },
-        confirmButton = {
-            RuntimeTextButton(onClick = { if (name.isNotBlank()) onCreate(name, message) }) {
-                Text(stringResource(R.string.fgit_create))
-            }
-        },
+        confirmButton = { RuntimeTextButton(enabled = name.isNotBlank(), onClick = { if (name.isNotBlank()) onCreate(name, message) }) { Text(stringResource(R.string.fgit_create)) } },
         dismissButton = {
             RuntimeTextButton(onClick = onDismiss) { Text(stringResource(R.string.fgit_cancel)) }
         },
@@ -988,11 +980,7 @@ private fun CredentialsDialog(
                 }
             }
         },
-        confirmButton = {
-            RuntimeTextButton(
-                onClick = { if (host.isNotBlank() && username.isNotBlank() && token.isNotBlank()) onSave(host, username, token) },
-            ) { Text(stringResource(R.string.fgit_save)) }
-        },
+        confirmButton = { RuntimeTextButton(enabled = host.isNotBlank() && username.isNotBlank() && token.isNotBlank(), onClick = { if (host.isNotBlank() && username.isNotBlank() && token.isNotBlank()) onSave(host, username, token) }) { Text(stringResource(R.string.fgit_save)) } },
         dismissButton = {
             RuntimeTextButton(onClick = onDismiss) { Text(stringResource(R.string.fgit_cancel)) }
         },

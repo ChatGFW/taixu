@@ -117,6 +117,29 @@ internal fun TaskDeliveryCard(
                 )
             }
         }
+        val verification = message.report.verification
+        if (verification.state != top.wkbin.taixu.harness.task.DeliveryVerificationState.NO_CODE_MUTATION) {
+            val (labelRes, tint) = when (verification.state) {
+                top.wkbin.taixu.harness.task.DeliveryVerificationState.VERIFIED ->
+                    (if (verification.level == top.wkbin.taixu.harness.task.DeliveryVerificationLevel.WORKSPACE_BUILD) {
+                        R.string.delivery_green_build_verified
+                    } else {
+                        R.string.delivery_green_check_verified
+                    }) to semanticColors().success
+                top.wkbin.taixu.harness.task.DeliveryVerificationState.STALE_AFTER_MUTATION ->
+                    R.string.delivery_green_stale to semanticColors().warning
+                top.wkbin.taixu.harness.task.DeliveryVerificationState.UNVERIFIED_MUTATION ->
+                    R.string.delivery_green_unverified to RuntimeTheme.colorScheme.onSurfaceVariant
+                top.wkbin.taixu.harness.task.DeliveryVerificationState.NO_CODE_MUTATION ->
+                    R.string.delivery_green_unverified to RuntimeTheme.colorScheme.onSurfaceVariant
+            }
+            Text(
+                text = stringResource(labelRes),
+                style = RuntimeTheme.typography.labelSmall,
+                color = tint,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         message.report.gaps.forEach { gap ->
             Text(
                 text = stringResource(gapLabel(gap)),

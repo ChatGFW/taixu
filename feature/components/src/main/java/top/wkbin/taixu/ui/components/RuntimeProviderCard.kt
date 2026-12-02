@@ -10,10 +10,8 @@ import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.components.R
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.DropdownArrowEndAction
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** The whole preset row is the selection target; [holdDown] keeps it pressed while its menu is open. */
@@ -35,12 +33,7 @@ fun RuntimeProviderCard(
                     Box(Modifier.padding(end = 12.dp)) { ProviderBadge(providerIdOrName = providerId, size = 36.dp) }
                 },
                 endActions = {
-                    Icon(
-                        imageVector = MiuixIcons.Basic.ArrowUpDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(width = 10.dp, height = 16.dp),
-                        tint = MiuixTheme.colorScheme.onSurfaceVariantActions,
-                    )
+                    DropdownArrowEndAction(actionColor = MiuixTheme.colorScheme.onSurfaceVariantActions)
                 },
                 onClick = onClick,
                 holdDownState = holdDown,

@@ -166,16 +166,10 @@ val harnessModule = module {
     single { RequestDiagnosticsStore(redactor = get(), repository = get()) }.onClose { it?.close() }
     factory<HarnessProviderRunner> {
         HarnessProviderRunner(
-            providerClient = get(),
-            requestDiagnostics = get(),
-            messageStore = get(),
-            operationCoordinator = get(),
-            stateMirrors = get(),
-            messageProjector = get(),
-            toolMountResolver = get(),
-            agentEventLogger = get(),
-            contextAssembler = get(),
-            compactionManager = get(), context = get(),
+            providerClient = get(), requestDiagnostics = get(), messageStore = get(),
+            operationCoordinator = get(), stateMirrors = get(), messageProjector = get(),
+            toolMountResolver = get(), agentEventLogger = get(), contextAssembler = get(),
+            compactionManager = get(), context = get(), failoverTracker = get(),
         )
     }
     single { McpToolMountResolver(mcpManager = get(), repository = get(), policies = get(), capabilityWriter = get(), capabilityScope = get()) }
@@ -438,12 +432,8 @@ val harnessModule = module {
 
     single<SessionModelSwitcher> {
         SessionModelSwitcher(
-            sessionDao = get(),
-            modelDao = get(),
-            settingsDataStore = get(),
-            compactionManager = get(),
-            providerClient = get(),
-            messagePort = get(),
+            sessionDao = get(), modelDao = get(), settingsDataStore = get(),
+            compactionManager = get(), providerClient = get(), messagePort = get(), modelGroupRepository = get(),
         )
     }
 

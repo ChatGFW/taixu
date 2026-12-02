@@ -22,6 +22,7 @@ import top.wkbin.taixu.harness.metrics.RunMetrics
 import top.wkbin.taixu.harness.operation.OperationCoordinator
 import top.wkbin.taixu.harness.projection.SessionMessageProjector
 import top.wkbin.taixu.harness.projection.SessionStateMirrors
+import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 import top.wkbin.taixu.harness.session.ApiContextAssembler
 import top.wkbin.taixu.harness.session.ProviderActivityContext
 import top.wkbin.taixu.harness.session.SessionTreeStore
@@ -39,6 +40,7 @@ class HarnessProviderRunner(
     private val contextAssembler: ApiContextAssembler,
     private val compactionManager: CompactionManager,
     private val context: Context,
+    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(),
 ) {
     suspend fun clearDiagnostics(sessionId: String) = requestDiagnostics.removeSessionDurably(sessionId)
 
@@ -84,15 +86,14 @@ class HarnessProviderRunner(
             }
         }
 
+        val failover = ProviderFailoverSession(model, failoverTracker)
         var requestModel = model
         var outputBudgetReduced = false
         var outputLimitRecoveries = 0
         var netRetry = 0; var emptyRetry = 0
         val governance = ContextGovernanceTrace()
         suspend fun assembleFor(requestModel: ModelConfig) = withContext(TaskBudgetContext(sessId)) { contextAssembler.assemble(
-            sessId = sessId,
-            model = requestModel,
-            workspacePath = sessionWorkspace,
+            sessId = sessId, model = requestModel, workspacePath = sessionWorkspace,
             projectTypeOverride = sessionEntity?.projectType.orEmpty(),
             thinkingMode = stateMirrors.requestThinkingMode(sessId),
             sessionRunMode = sessionEntity?.runMode, trace = governance,
@@ -100,19 +101,23 @@ class HarnessProviderRunner(
         var requestMessages = assembleFor(model)
         var imageStripped = false
         var overflowRecovered = false
-        // 与请求构造同口径：messages + provider 可见 tools schema（仅 NATIVE 模式独立于 messages）。
-        // 漏掉 schema 会低估真实输入规模，余量被吃光后以 400/413 溢出。
-        val toolSchemaTokens =
-            if (model.capabilities.nativeTools) {
-                ContextWindowPolicy.estimateToolDefinitionTokens(ProviderClient.buildDynamicTools(model))
-            } else {
-                0
-            }
+        var toolSchemaTokens = estimateModelToolSchemaTokens(model)
         val estimatedRequestTokens = estimateRetryRequestTokens(requestMessages) + toolSchemaTokens
-        val maxNetworkRetries = maxNetworkRetriesFor(estimatedRequestTokens, retryPolicy.maxRetries)
-        val maxAttempts = maxNetworkRetries + 1
+        var maxNetworkRetries = maxNetworkRetriesFor(estimatedRequestTokens, retryPolicy.maxRetries)
+        var maxAttempts = maxNetworkRetries + 1
         if (maxNetworkRetries < retryPolicy.maxRetries) {
-            agentEventLogger.log(sessId, "LargeContextRetryPolicy", "估算输入约 $estimatedRequestTokens tokens，大上下文网络重试限制为 $maxNetworkRetries 次")
+            agentEventLogger.log(sessId, "LargeContextRetryPolicy", "估算输入约 $estimatedRequestTokens tokens，达到大请求阈值 $LARGE_REQUEST_TOKEN_THRESHOLD tokens，基础网络重试预算 $maxNetworkRetries 次，实际预算取决于故障类型")
+        }
+        suspend fun switchFallbackOrFalse(cause: Throwable): Boolean {
+            val next = failover.advanceOrNull(sessId, cause, stateMirrors, agentEventLogger) ?: return false
+            resetStreamBaseline(); requestModel = next
+            outputBudgetReduced = false; outputLimitRecoveries = 0; netRetry = 0; emptyRetry = 0
+            imageStripped = false; overflowRecovered = false
+            requestMessages = assembleFor(next)
+            toolSchemaTokens = estimateModelToolSchemaTokens(next)
+            maxNetworkRetries = maxNetworkRetriesFor(estimateRetryRequestTokens(requestMessages) + toolSchemaTokens, retryPolicy.maxRetries)
+            maxAttempts = maxNetworkRetries + 1
+            return true
         }
         var requestAttempt = 0
         while (streamed == null) {
@@ -209,15 +214,17 @@ class HarnessProviderRunner(
                 stateMirrors.providerActivity.retry(sessId, "rate_limit")
                 currentCoroutineContext().ensureActive()
                 if (rateLimit.quotaExhausted) {
+                    if (switchFallbackOrFalse(rateLimit)) continue
                     stateMirrors.setThinkingLive(sessId, false)
                     agentEventLogger.log(sessId, "QuotaExhausted", rateLimit.message.orEmpty(), rateLimit)
-                    // 移除空的流式气泡；错误通过 error state 展示，不写入消息历史，避免下一轮注入模型上下文
                     messageProjector.remove(sessId, assistantId)
                     val detail = rateLimit.message?.takeIf { it.isNotBlank() }?.let { "\n\n$it" }.orEmpty()
                     return TurnProviderOutcome.Failed("模型服务商额度已耗尽，无法继续执行。请充值、切换可用模型或更新 API Key。$detail")
                 }
                 netRetry++
                 if (netRetry > maxNetworkRetries) {
+                    if (switchFallbackOrFalse(rateLimit)) continue
+                    agentEventLogger.log(sessId, "RateLimitRetry", "限流，已重试 ${netRetry - 1} 次，本次重试上限 $maxNetworkRetries 次，停止重试", rateLimit)
                     settleFailedStream()
                     throw rateLimit
                 }
@@ -252,12 +259,16 @@ class HarnessProviderRunner(
                         .map { if (imageStripped) it.copy(imageUrls = emptyList()) else it }
                     continue
                 }
+                if (switchFallbackOrFalse(outputLimit)) continue
                 settleFailedStream()
                 return TurnProviderOutcome.Failed("模型输出达到 token 上限，自动恢复后仍未完成。请增加输出预算或拆分任务后重试")
             } catch (invalidOutputTokens: LlmInvalidOutputTokensException) {
                 stateMirrors.providerActivity.retry(sessId, "invalid_output_tokens")
                 currentCoroutineContext().ensureActive()
-                if (outputBudgetReduced) throw invalidOutputTokens
+                if (outputBudgetReduced) {
+                    if (switchFallbackOrFalse(invalidOutputTokens)) continue
+                    throw invalidOutputTokens
+                }
                 outputBudgetReduced = true
                 val current = ContextWindowPolicy.normalizeOutputTokens(requestModel.maxTokens, 8_192)
                 val reduced = (current / 2).coerceAtLeast(1)
@@ -312,6 +323,7 @@ class HarnessProviderRunner(
                     resetStreamBaseline()
                     continue
                 }
+                if (switchFallbackOrFalse(contextOverflow)) continue
                 // 与 ModelError 路径一致：已流式产出的半截内容先落库保留，避免静默丢弃
                 settleFailedStream()
                 agentEventLogger.log(
@@ -350,6 +362,7 @@ class HarnessProviderRunner(
                 }
                 requestMessages = stripEmptyResponseImages(++emptyRetry, EMPTY_RESPONSE_MAX_RETRIES, requestMessages, sessId, agentEventLogger, empty)
                 if (emptyRetry > EMPTY_RESPONSE_MAX_RETRIES) {
+                    if (switchFallbackOrFalse(empty)) continue
                     stateMirrors.setThinkingLive(sessId, false)
                     messageProjector.remove(sessId, assistantId)
                     agentEventLogger.log(sessId, "EmptyModelResponse", empty.message.orEmpty(), empty)
@@ -376,32 +389,31 @@ class HarnessProviderRunner(
                     }
                 }
                 currentCoroutineContext().ensureActive()
-                io.firstResponseTimeoutOrNull()?.let { return failFirstResponseTimeout(sessId, assistantId, it) }
+                io.firstResponseTimeoutOrNull()?.let {
+                    if (switchFallbackOrFalse(it)) continue
+                    return failFirstResponseTimeoutOutcome(context, stateMirrors, messageProjector, agentEventLogger, sessId, assistantId, it)
+                }
                 netRetry++
-                // 瞬态故障（断线 / 超时 / TLS 中断 / 上游 5xx）与请求体大小、上下文规模无关，
-                // 至少保留 TRANSIENT_MAX_RETRIES 次重试，不被大上下文降级压到 1 次——
-                // 否则长会话一次 503（如 Cloudflare 524）就会让整轮失败，用户只能手动接续。
-                val transient = isTransientFailure(io)
+                val failureKind = if (isTransientFailure(io)) "瞬态网络故障" else "网络故障"
                 val retryBudget = effectiveRetryBudget(maxNetworkRetries, io)
-                // netRetry 表示「这是第几次失败」；净重试预算为 retryBudget 次，故第 retryBudget+1 次失败即放弃。
-                // 原写法 "重试 $netRetry/$retryBudget" 会被误读成「已执行第 retryBudget 次重试、仍在继续」。
+                val shouldRetry = netRetry <= retryBudget
+                val retryDelayMs = if (shouldRetry) retryPolicy.delayForRetry(netRetry) else 0L
                 agentEventLogger.log(
-                    sessId,
-                    "NetworkRetry",
-                    "网络中断，第 $netRetry 次失败（重试上限 $retryBudget 次" +
-                        (if (transient) "，瞬态故障不受大上下文降级" else "") +
-                        "，${retryPolicy.delayForRetry(netRetry)}ms 后重试）：${io.message}",
-                    io,
+                    sessId, "NetworkRetry",
+                    "$failureKind，第 $netRetry 次失败，已重试 ${netRetry - 1} 次，本次重试上限 $retryBudget 次，" +
+                        (if (shouldRetry) "${retryDelayMs}ms 后重试" else "停止重试") + "：${io.message}", io,
                 )
-                if (netRetry > retryBudget) {
+                if (!shouldRetry) {
+                    if (switchFallbackOrFalse(io)) continue
                     settleFailedStream()
                     throw io
                 }
+                maxAttempts = retryBudget + 1
                 metrics.streamRetry()
                 stateMirrors.setThinkingLive(sessId, false)
                 stateMirrors.setStatus(sessId, "网络中断，自动重发中（第 $netRetry 次失败，上限 $retryBudget）")
                 resetStreamBaseline()
-                delay(retryPolicy.delayForRetry(netRetry).milliseconds)
+                delay(retryDelayMs.milliseconds)
             } catch (throwable: Throwable) {
                 stateMirrors.setThinkingLive(sessId, false)
                 // 模型不支持图片输入（HTTP 400）时，剥离全部图片降级重试一次，避免整轮中断
@@ -423,15 +435,20 @@ class HarnessProviderRunner(
                     resetStreamBaseline()
                     continue
                 }
+                if (switchFallbackOrFalse(throwable)) continue
                 agentEventLogger.log(sessId, "ModelError", "LLM 调用失败: ${throwable.message}", throwable)
                 settleFailedStream()
                 return TurnProviderOutcome.Failed(friendly(throwable))
             }
         }
+        failover.markSuccess()
         // 仅在本轮请求真正成功后记录估算值，与 HarnessLoop 里 recordUsage 的计量轮次对齐
         metrics.recordEstimatedInput(estimateRetryRequestTokens(requestMessages) + toolSchemaTokens)
+        requestDiagnostics.recordCacheUsage(sessId, operationId, round, requestAttempt, streamed.usage, overflowRecovered)?.takeIf { it.unexpected }?.let {
+            agentEventLogger.log(sessId, "UnexpectedPromptCacheBreak", "检测到非预期前缀缓存失效：reason=${it.reason}，drop=${it.tokenDrop} tokens")
+        }
         messageProjector.endStreaming(sessId)
-        return TurnProviderOutcome.Success(streamed, streamText.toString())
+        return TurnProviderOutcome.Success(streamed, streamText.toString(), usedModel = requestModel)
     }
 
     /** 落库助手回复或原生输出锚点；两者都没有时只结算 usage。 */
@@ -525,14 +542,9 @@ class HarnessProviderRunner(
 
     /** 用户主动停止时保留已流式内容；协程已取消，落库需 NonCancellable，失败退回删除半截气泡。 */
     private suspend fun persistCancelledPartial(
-        sessId: String,
-        assistantId: String,
-        assistantAt: Long,
-        streamText: StreamBuffer,
-        streamReasoning: StreamBuffer,
-        startedAt: Long,
-        operationId: String,
-        round: Int,
+        sessId: String, assistantId: String, assistantAt: Long,
+        streamText: StreamBuffer, streamReasoning: StreamBuffer,
+        startedAt: Long, operationId: String, round: Int,
     ) {
         val keptChars = streamText.length
         stateMirrors.setThinkingLive(sessId, false); stateMirrors.setToolProgress(sessId, null)
@@ -540,35 +552,17 @@ class HarnessProviderRunner(
             if (keptChars > 0) {
                 runCatching {
                     persistAssistant(
-                        sessId, assistantId, assistantAt,
-                        streamText.toString(),
+                        sessId, assistantId, assistantAt, streamText.toString(),
                         streamReasoning.toString().ifBlank { null },
-                        totalMs = System.currentTimeMillis() - startedAt,
-                        operationId = operationId,
-                        round = round,
+                        totalMs = System.currentTimeMillis() - startedAt, operationId = operationId, round = round,
                     )
                 }.onFailure { messageProjector.remove(sessId, assistantId) }
-            } else {
-                messageProjector.remove(sessId, assistantId)
-            }
+            } else messageProjector.remove(sessId, assistantId)
         }
     }
     private fun now(): Long = SystemClock.elapsedRealtime() // 单调时钟：仅用于 StreamBuffer 节流；耗时另用 currentTimeMillis 对齐 startedAt
     private fun friendly(throwable: Throwable): String =
         throwable.message?.take(200) ?: throwable::class.simpleName.orEmpty()
-    /** 首个响应看门狗到点：不按网络中断重试，直接给出与上游错误区分开的说明。 */
-    private suspend fun failFirstResponseTimeout(
-        sessId: String,
-        assistantId: String,
-        error: FirstResponseTimeoutException,
-    ): TurnProviderOutcome.Failed {
-        stateMirrors.setThinkingLive(sessId, false)
-        messageProjector.remove(sessId, assistantId)
-        val seconds = (error.waitedMs / 1_000L).toInt().coerceAtLeast(1)
-        val text = context.getString(R.string.harness_first_response_timeout, seconds)
-        agentEventLogger.log(sessId, "FirstResponseTimeout", text, error)
-        return TurnProviderOutcome.Failed(text)
-    }
     companion object {
         private const val OUTPUT_LIMIT_MAX_RECOVERIES = 1
         private const val EMPTY_RESPONSE_MAX_RETRIES = 2

@@ -29,8 +29,15 @@ fun rememberRuntimeBackdrop(
     transparent: Boolean = false,
 ): LayerBackdrop? {
     if (!isRuntimeShaderSupported()) return null
-    val background = if (transparent) Color.Unspecified else MiuixTheme.colorScheme.surface
-    return rememberLayerBackdrop(backgroundColor = background)
+    val surface = MiuixTheme.colorScheme.surface
+    return rememberLayerBackdrop(
+        backgroundColor = if (transparent) Color.Unspecified else surface,
+        onDrawUnderlay = if (transparent) {
+            { drawRect(surface) }
+        } else {
+            null
+        },
+    )
 }
 
 /** Records the scrolling content so bars layered above it can blur it. */

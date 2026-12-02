@@ -2,6 +2,7 @@ package top.wkbin.taixu.core.tools.skill
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import top.wkbin.taixu.core.common.files.BoundedStreamCopy
@@ -117,25 +118,19 @@ class ClawHubClient(
     }
 
     private suspend fun fetchRemoteCatalog(): List<ClawHubMarketItem>? {
-        // 当配置了有效的外部 API 时发送网络请求
-        if (hubRegistryBaseUrl.isBlank() || hubRegistryBaseUrl.startsWith("mock://")) {
-            return null
-        }
-        val request = Request.Builder()
-            .url("$hubRegistryBaseUrl/catalog.json")
-            .header("Accept", "application/json")
-            .build()
+        if (hubRegistryBaseUrl.isBlank() || hubRegistryBaseUrl.startsWith("mock://")) return null
+        val request = Request.Builder().url("${hubRegistryBaseUrl.trimEnd('/')}/catalog.json").header("Accept", "application/json").build()
         return withContext(Dispatchers.IO) {
             httpClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@withContext null
-                // 如后续接入 ClawHub 后端，此处进行 JSON 反序列化解析；当前优雅 fallback
-                null
+                val body = if (response.isSuccessful) response.body?.string()?.takeIf { it.isNotBlank() } else null
+                body?.let { runCatching { catalogJson.decodeFromString<List<ClawHubMarketItem>>(it) }.getOrNull() }
             }
         }
     }
 
     companion object {
-        const val DEFAULT_CLAWHUB_URL = "https://raw.githubusercontent.com/taixu-ai/clawhub/main"
+        private val catalogJson = Json { ignoreUnknownKeys = true }
+        const val DEFAULT_CLAWHUB_URL = ""
 
         /**
          * 内置 5 款精选高质量生态技能（完全对标 PalmClaw / OpenMinis 规范）。

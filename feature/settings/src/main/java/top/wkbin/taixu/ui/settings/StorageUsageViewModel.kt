@@ -8,14 +8,21 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.core.common.result.AppResult
+import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
+import top.wkbin.taixu.core.model.WorkspaceCleanupTier
+import top.wkbin.taixu.core.model.WorkspaceDeletionMode
 import top.wkbin.taixu.runtime.StorageCategory
 import top.wkbin.taixu.runtime.StorageEntry
 import top.wkbin.taixu.runtime.StorageManager
 import top.wkbin.taixu.runtime.StorageRiskLevel
 import top.wkbin.taixu.runtime.StorageUsage
+import top.wkbin.taixu.runtime.cleanup.StorageMaintenanceScheduler
+import top.wkbin.taixu.runtime.cleanup.WorkspaceCleanupEngine
 
 enum class StorageViewMode(val label: String) { OVERVIEW("概览"), TREEMAP("树图"), SUNBURST("环图"), INSIGHTS("分析") }
 
@@ -49,6 +56,8 @@ data class StorageUsageUiState(
     val expandedCategories: Set<String> = emptySet(),
     val focusCategoryId: String? = null,
     val dialogTarget: CleanupDialogTarget? = null,
+    val workspaceCleanup: WorkspaceCleanupUiState = WorkspaceCleanupUiState(),
+    val autoMaintenance: StorageAutoMaintenanceUiState = StorageAutoMaintenanceUiState(),
 ) {
     /** 按条目粒度筛选；分类只保留仍有匹配条目的项，并按当前排序方式排列。 */
     val filteredCategories: List<StorageCategory>
@@ -83,12 +92,46 @@ data class StorageUsageUiState(
 
 class StorageUsageViewModel(
     private val storageManager: StorageManager,
+    private val workspaceCleanupEngine: WorkspaceCleanupEngine? = null,
+    private val workspaceNamesProvider: () -> List<String> = { listOf("default") },
+    private val maintenancePreferences: StorageMaintenancePreferences? = null,
+    private val maintenanceScheduler: StorageMaintenanceScheduler? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(StorageUsageUiState())
     val uiState: StateFlow<StorageUsageUiState> = _uiState.asStateFlow()
 
     init {
+        observeAutoMaintenance()
         refresh()
+    }
+
+    private fun observeAutoMaintenance() {
+        val prefs = maintenancePreferences ?: return
+        viewModelScope.launch {
+            combine(prefs.autoCleanupEnabled, prefs.onlyCharging, prefs.lastRunSummary) { enabled, charging, summary ->
+                StorageAutoMaintenanceUiState(enabled, charging, summary)
+            }.collect { auto ->
+                _uiState.update { it.copy(autoMaintenance = auto) }
+            }
+        }
+    }
+
+    fun setAutoCleanupEnabled(enabled: Boolean) {
+        val prefs = maintenancePreferences ?: return
+        viewModelScope.launch {
+            prefs.setAutoCleanupEnabled(enabled)
+            val charging = prefs.onlyCharging.first()
+            maintenanceScheduler?.syncSchedule(enabled, charging)
+        }
+    }
+
+    fun setAutoCleanupOnlyCharging(onlyCharging: Boolean) {
+        val prefs = maintenancePreferences ?: return
+        viewModelScope.launch {
+            prefs.setOnlyCharging(onlyCharging)
+            val enabled = prefs.autoCleanupEnabled.first()
+            if (enabled) maintenanceScheduler?.syncSchedule(true, onlyCharging)
+        }
     }
 
     fun setViewMode(mode: StorageViewMode) = _uiState.update { it.copy(viewMode = mode) }
@@ -116,6 +159,116 @@ class StorageUsageViewModel(
                         it.copy(refreshing = false, messageIsError = true, message = "读取存储占用失败，请下拉刷新重试")
                     }
                 }
+            refreshWorkspaceCleanup()
+        }
+    }
+
+    fun selectCleanupWorkspace(workspace: String) {
+        if (workspace == _uiState.value.workspaceCleanup.selectedWorkspace) return
+        _uiState.update {
+            it.copy(workspaceCleanup = it.workspaceCleanup.copy(selectedWorkspace = workspace, plan = null, selectedPaths = emptySet()))
+        }
+        viewModelScope.launch { refreshWorkspaceCleanup() }
+    }
+
+    fun generateWorkspaceCleanupPlan() {
+        val engine = workspaceCleanupEngine ?: return
+        val ws = _uiState.value.workspaceCleanup.selectedWorkspace
+        viewModelScope.launch {
+            _uiState.update { it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = true)) }
+            runCatching { engine.generatePlan(ws) }
+                .onSuccess { plan ->
+                    val defaultSelected = plan.items
+                        .filter { it.tier == WorkspaceCleanupTier.LOW_RISK }
+                        .map { it.relativePath }.toSet()
+                    _uiState.update {
+                        it.copy(workspaceCleanup = it.workspaceCleanup.copy(plan = plan, selectedPaths = defaultSelected, busy = false))
+                    }
+                }
+                .onFailure { err ->
+                    if (err is CancellationException) throw err
+                    _uiState.update {
+                        it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = false), message = "生成清理计划失败：${err.message}", messageIsError = true)
+                    }
+                }
+        }
+    }
+
+    fun toggleWorkspacePlanPath(path: String) = _uiState.update { state ->
+        val cur = state.workspaceCleanup.selectedPaths
+        val next = if (path in cur) cur - path else cur + path
+        state.copy(workspaceCleanup = state.workspaceCleanup.copy(selectedPaths = next))
+    }
+
+    fun applyWorkspaceCleanupPlan(modeOverride: WorkspaceDeletionMode? = null) {
+        val engine = workspaceCleanupEngine ?: return
+        val plan = _uiState.value.workspaceCleanup.plan ?: return
+        val selected = _uiState.value.workspaceCleanup.selectedPaths
+        if (selected.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = true)) }
+            val result = engine.applyPlan(plan.planId, selectedPaths = selected, modeOverride = modeOverride)
+            val msg = when (result) {
+                is AppResult.Success -> "工作区清理完成：${result.data.summary}"
+                is AppResult.Failure -> result.error.message
+            }
+            _uiState.update {
+                it.copy(
+                    workspaceCleanup = it.workspaceCleanup.copy(plan = null, selectedPaths = emptySet(), busy = false),
+                    message = msg, messageIsError = result.isFailure,
+                )
+            }
+            refreshWorkspaceCleanup()
+        }
+    }
+
+    fun restoreWorkspaceTrash(batchId: String) {
+        val engine = workspaceCleanupEngine ?: return
+        val ws = _uiState.value.workspaceCleanup.selectedWorkspace
+        viewModelScope.launch {
+            _uiState.update { it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = true)) }
+            val result = engine.restoreTrashBatch(ws, batchId)
+            val msg = when (result) {
+                is AppResult.Success -> "已恢复 ${result.data.restoredCount} 个文件（${formatStorageSize(result.data.restoredBytes)}）"
+                is AppResult.Failure -> result.error.message
+            }
+            _uiState.update {
+                it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = false), message = msg, messageIsError = result.isFailure)
+            }
+            refreshWorkspaceCleanup()
+        }
+    }
+
+    fun purgeWorkspaceTrash(batchId: String? = null) {
+        val engine = workspaceCleanupEngine ?: return
+        val ws = _uiState.value.workspaceCleanup.selectedWorkspace
+        viewModelScope.launch {
+            _uiState.update { it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = true)) }
+            val result = engine.purgeTrash(ws, batchId)
+            val msg = when (result) {
+                is AppResult.Success -> "已清空 ${result.data.purgedBatches} 批回收站，释放 ${formatStorageSize(result.data.releasedBytes)}"
+                is AppResult.Failure -> result.error.message
+            }
+            _uiState.update {
+                it.copy(workspaceCleanup = it.workspaceCleanup.copy(busy = false), message = msg, messageIsError = result.isFailure)
+            }
+            refreshWorkspaceCleanup()
+        }
+    }
+
+    private suspend fun refreshWorkspaceCleanup() {
+        val engine = workspaceCleanupEngine ?: return
+        val workspaces = runCatching { workspaceNamesProvider() }.getOrDefault(listOf("default")).ifEmpty { listOf("default") }
+        val selected = _uiState.value.workspaceCleanup.selectedWorkspace.takeIf { it in workspaces } ?: workspaces.first()
+        val inventory = runCatching { engine.inspectInventory(selected) }.getOrNull()
+        val batches = runCatching { engine.listTrashBatches(selected) }.getOrDefault(emptyList())
+        _uiState.update {
+            it.copy(
+                workspaceCleanup = it.workspaceCleanup.copy(
+                    workspaces = workspaces, selectedWorkspace = selected,
+                    inventory = inventory, trashBatches = batches,
+                ),
+            )
         }
     }
 

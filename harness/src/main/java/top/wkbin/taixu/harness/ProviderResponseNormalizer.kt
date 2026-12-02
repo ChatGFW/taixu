@@ -56,6 +56,7 @@ data class NormalizedProviderResponse(
     val textToolCallCount: Int,
     val invalidMarkerCount: Int,
     val hasUnresolvedMarkers: Boolean,
+    val usedModel: ModelConfig? = null,
 ) : TurnResponse<ApiToolCallSpec> {
     override val failureMessage: String?
         get() = when {

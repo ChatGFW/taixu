@@ -60,7 +60,11 @@ import top.wkbin.taixu.core.database.repository.RoomExternalAgentRuntimeTokenRep
 import top.wkbin.taixu.core.database.repository.RoomGroupChatRepository
 import top.wkbin.taixu.core.database.repository.RoomPersonaBotRepository
 import top.wkbin.taixu.core.database.repository.RoomTaskBudgetRepository
+import top.wkbin.taixu.core.database.repository.RoomWorkspaceFileRegistryRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
+import top.wkbin.taixu.core.database.repository.RoomModelGroupRepository
 import top.wkbin.taixu.core.database.repository.TaskBudgetRepository
+import top.wkbin.taixu.core.database.repository.WorkspaceFileRegistryRepository
 import top.wkbin.taixu.core.database.task.AgentTaskRepository
 import top.wkbin.taixu.core.database.task.RoomAgentTaskRepository
 import top.wkbin.taixu.core.security.SecretManager
@@ -131,6 +135,14 @@ val coreDatabaseModule = module {
 
     single<ExternalAgentRuntimeTokenRepository> {
         RoomExternalAgentRuntimeTokenRepository(dao = get())
+    }
+
+    single<WorkspaceFileRegistryRepository> {
+        RoomWorkspaceFileRegistryRepository(dao = get())
+    }
+
+    single<ModelGroupRepository> {
+        RoomModelGroupRepository(dao = get())
     }
 
     single<RoomGroupChatRepository> { RoomGroupChatRepository(dao = get(), json = get()) }

@@ -58,6 +58,9 @@ interface HarnessRuntimeDao : HarnessQueueEditQueries, HarnessBranchQueries, Har
     @Query("SELECT * FROM harness_entries WHERE sessionId = :sessionId ORDER BY sequence")
     suspend fun listEntries(sessionId: String): List<HarnessEntryEntity>
 
+    @Query("SELECT sequence, id, parentId, createdAt, entryType, customType FROM harness_entries WHERE sessionId = :sessionId ORDER BY sequence")
+    suspend fun listEntryHeaders(sessionId: String): List<HarnessEntryHeader>
+
     @Query("SELECT * FROM harness_entries WHERE (:start IS NULL OR createdAt >= :start) AND (:end IS NULL OR createdAt < :end) ORDER BY sequence")
     suspend fun listEntriesInRange(start: Long?, end: Long?): List<HarnessEntryEntity>
 

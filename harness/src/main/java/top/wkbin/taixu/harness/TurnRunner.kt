@@ -8,7 +8,11 @@ import top.wkbin.taixu.harness.core.TurnOutcome
 import top.wkbin.taixu.harness.groupchat.GroupReplyFreshness
 
 sealed interface TurnProviderOutcome {
-    data class Success(val result: ChatResult, val streamText: String) : TurnProviderOutcome
+    data class Success(
+        val result: ChatResult,
+        val streamText: String,
+        val usedModel: ModelConfig? = null,
+    ) : TurnProviderOutcome
     data class Failed(val message: String) : TurnProviderOutcome
 }
 
@@ -38,9 +42,15 @@ class TurnRunner(
             sessionId?.let { groupFreshness?.refresh(it) }
             when (val provider = callProvider()) {
                 is TurnProviderOutcome.Failed -> ProviderTurnResult.Failed(provider.message)
-                is TurnProviderOutcome.Success -> ProviderTurnResult.Success(
-                    normalizer.normalize(provider.result, provider.streamText, toolsEnabled),
-                )
+                is TurnProviderOutcome.Success -> {
+                    val actualToolsEnabled = provider.usedModel?.let {
+                        !it.pureChatMode && it.toolCallMode != ToolCallMode.DISABLED
+                    } ?: toolsEnabled
+                    ProviderTurnResult.Success(
+                        normalizer.normalize(provider.result, provider.streamText, actualToolsEnabled)
+                            .copy(usedModel = provider.usedModel),
+                    )
+                }
             }
         },
         observeResponse = observeResponse,

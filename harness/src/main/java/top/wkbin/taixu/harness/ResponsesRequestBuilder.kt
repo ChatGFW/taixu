@@ -2,7 +2,6 @@ package top.wkbin.taixu.harness
 
 import kotlinx.serialization.json.*
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 internal fun buildResponsesRequest(model: ModelConfig, messages: List<ApiMessage>, stream: Boolean): Request {
     val systemPrompt = StringBuilder()
@@ -185,7 +184,7 @@ internal fun buildResponsesRequest(model: ModelConfig, messages: List<ApiMessage
                 header(name, value)
             }
         }
-        .post(requestBody.toString().encodeToByteArray().toRequestBody(ProviderClient.JSON_MEDIA_TYPE))
+        .post(requestBody.toJsonRequestBody(ProviderClient.JSON_MEDIA_TYPE))
         .build()
 }
 

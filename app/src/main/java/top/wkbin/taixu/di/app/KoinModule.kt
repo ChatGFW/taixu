@@ -15,6 +15,7 @@ import top.wkbin.taixu.core.database.AgentMessageFeedbackDao
 import top.wkbin.taixu.core.database.AgentSkillDao
 import top.wkbin.taixu.core.database.AgentSubagentDao
 import top.wkbin.taixu.core.database.AiModelDao
+import top.wkbin.taixu.core.database.ModelGroupDao
 import top.wkbin.taixu.core.database.AndroidAppDao
 import top.wkbin.taixu.core.database.AppDatabase
 import top.wkbin.taixu.core.database.BotAssignmentDao
@@ -45,6 +46,7 @@ import top.wkbin.taixu.core.database.WorkflowDao
 import top.wkbin.taixu.core.database.WorkflowScheduleDao
 import top.wkbin.taixu.core.database.WorkflowScheduleStore
 import top.wkbin.taixu.core.database.WorkspaceDao
+import top.wkbin.taixu.core.database.WorkspaceFileRegistryDao
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
 import top.wkbin.taixu.core.database.task.AgentTaskDao
 import top.wkbin.taixu.core.network.FileDownloader
@@ -60,6 +62,7 @@ import top.wkbin.taixu.di.AppModule.provideAgentSkillDao
 import top.wkbin.taixu.di.AppModule.provideAgentSubagentDao
 import top.wkbin.taixu.di.AppModule.provideAgentTaskDao
 import top.wkbin.taixu.di.AppModule.provideAiModelDao
+import top.wkbin.taixu.di.AppModule.provideModelGroupDao
 import top.wkbin.taixu.di.AppModule.provideAndroidAppDao
 import top.wkbin.taixu.di.AppModule.provideBotAssignmentDao
 import top.wkbin.taixu.di.AppModule.provideBotGroupSessionDao
@@ -103,6 +106,7 @@ import top.wkbin.taixu.di.AppModule.provideWorkflowDao
 import top.wkbin.taixu.di.AppModule.provideWorkflowScheduleDao
 import top.wkbin.taixu.di.AppModule.provideWorkflowScheduleStore
 import top.wkbin.taixu.di.AppModule.provideWorkspaceDao
+import top.wkbin.taixu.di.AppModule.provideWorkspaceFileRegistryDao
 import top.wkbin.taixu.di.AppModule.provideWorkspaceFileAccess
 import top.wkbin.taixu.harness.AgentForegroundLauncher
 import top.wkbin.taixu.harness.WorkspaceFileAccess
@@ -119,7 +123,6 @@ import top.wkbin.taixu.runtime.service.RuntimeServiceController
 import top.wkbin.taixu.runtime.shell.ProcessRegistry
 import top.wkbin.taixu.runtime.shell.ShellExecutor
 import top.wkbin.taixu.runtime.tools.CodexToolInstaller
-import top.wkbin.taixu.runtime.tools.HelloToolInstaller
 import top.wkbin.taixu.runtime.webchat.ExternalAgentRuntimeGateway
 import top.wkbin.taixu.runtime.webchat.WebChatAgentGateway
 import top.wkbin.taixu.service.AgentForegroundLauncherImpl
@@ -127,6 +130,9 @@ import top.wkbin.taixu.service.AgentMcpForegroundLauncherImpl
 import top.wkbin.taixu.service.adb.AdbNotificationManager
 import top.wkbin.taixu.webchat.TaiXuExternalAgentRuntimeGateway
 import top.wkbin.taixu.webchat.TaiXuWebChatAgentGateway
+import top.wkbin.taixu.runtime.cleanup.StorageMaintenanceScheduler
+import top.wkbin.taixu.storage.PeriodicStorageCleanupWorker
+import top.wkbin.taixu.storage.WorkManagerStorageMaintenanceScheduler
 import top.wkbin.taixu.workflow.AppForegroundTracker
 import top.wkbin.taixu.workflow.WorkManagerScheduleDispatcher
 import top.wkbin.taixu.workflow.WorkManagerScheduleDispatcher.ScheduleDispatcherModule.provideDispatcher
@@ -143,6 +149,12 @@ val appModule = module {
     worker { params ->
         BotScheduleWorker(get(), params.get(), get(), get())
     }
+
+    worker { params ->
+        PeriodicStorageCleanupWorker(get(), params.get(), get(), get(), get(), get(), get())
+    }
+
+    single<StorageMaintenanceScheduler> { WorkManagerStorageMaintenanceScheduler(context = get()) }
 
     single { BotSchedulePlanner(context = get(), scheduleRepository = get<BotScheduleRepository>(), runner = get()) }
     single<BotScheduleWakeup> { get<BotSchedulePlanner>() }
@@ -187,7 +199,11 @@ val appModule = module {
 
     single<AiModelDao> { provideAiModelDao(database = get()) }
 
+    single<ModelGroupDao> { provideModelGroupDao(database = get()) }
+
     single<WorkspaceDao> { provideWorkspaceDao(database = get()) }
+
+    single<WorkspaceFileRegistryDao> { provideWorkspaceFileRegistryDao(database = get()) }
 
     single<TerminalSessionDao> { provideTerminalSessionDao(database = get()) }
 
@@ -301,6 +317,6 @@ val appModule = module {
     factory<WorkManagerScheduleDispatcher> { WorkManagerScheduleDispatcher(context = get()) }
 
     single<Set<ToolRuntimeAdapter>>(named("toolAdapters")) {
-        setOf(get<HelloToolInstaller>(), get<CodexToolInstaller>())
+        setOf(get<CodexToolInstaller>())
     }
 }

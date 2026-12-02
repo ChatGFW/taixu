@@ -5,7 +5,7 @@ import top.wkbin.taixu.harness.*
 import top.wkbin.taixu.harness.session.SessionContextProjection
 
 @Serializable
-enum class ContextStage { HISTORY, COMPACTION, RETAINED_HISTORY, USER_LIMIT, IMAGE_DOWNSCALE, BYTE_LIMIT, API_BYTE_LIMIT }
+enum class ContextStage { SUPERSEDE, HISTORY, COMPACTION, RETAINED_HISTORY, USER_LIMIT, IMAGE_DOWNSCALE, BYTE_LIMIT, API_BYTE_LIMIT }
 
 @Serializable
 enum class ContextAction { TOOL_RESULT_SHORTENED, TOOL_ARGUMENTS_SHORTENED, HISTORY_FOLDED, USER_TEXT_SHORTENED,
@@ -79,7 +79,7 @@ class ContextGovernanceTrace {
 
     fun contribution(kind: String, texts: Collection<String>) {
         // Call sites use fixed source categories; user/plugin labels never become diagnostic metadata.
-        require(kind in setOf("system", "summary", "recall", "failure_memory", "plugin_context"))
+        require(kind in setOf("system", "summary", "recall", "failure_memory", "plugin_context", "steward"))
         contributions.removeAll { it.kind == kind }
         contributions += ContextContribution(kind, texts.count { it.isNotBlank() }, texts.sumOf(ContextWindowPolicy::estimateTokens))
     }

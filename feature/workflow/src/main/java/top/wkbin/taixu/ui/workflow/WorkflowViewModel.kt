@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -69,17 +70,9 @@ class WorkflowViewModel(
     val schedules: StateFlow<List<WorkflowScheduleEntity>> = scheduleRepository.observeSchedules()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    fun saveSchedule(entity: WorkflowScheduleEntity) {
-        viewModelScope.launch { runCatching { scheduleRepository.upsert(entity) } }
-    }
-
-    fun deleteSchedule(id: String) {
-        viewModelScope.launch { runCatching { scheduleRepository.delete(id) } }
-    }
-
-    fun toggleSchedule(id: String, enabled: Boolean) {
-        viewModelScope.launch { runCatching { scheduleRepository.setEnabled(id, enabled) } }
-    }
+    fun saveSchedule(entity: WorkflowScheduleEntity) { viewModelScope.launch { runCatching { scheduleRepository.upsert(entity) }.onFailure { _error.value = it.message ?: "保存定时计划失败" } } }
+    fun deleteSchedule(id: String) { viewModelScope.launch { runCatching { scheduleRepository.delete(id) }.onFailure { _error.value = it.message ?: "删除定时计划失败" } } }
+    fun toggleSchedule(id: String, enabled: Boolean) { viewModelScope.launch { runCatching { scheduleRepository.setEnabled(id, enabled) }.onFailure { _error.value = it.message ?: "切换定时计划失败" } } }
 
     private val _sentinelState = MutableStateFlow(SentinelState())
     val sentinelState: StateFlow<SentinelState> = _sentinelState.asStateFlow()
@@ -204,6 +197,12 @@ class WorkflowViewModel(
     /** 切换当前页面展示的运行（活跃或终态回看）。 */
     fun viewRun(executionId: String) {
         _viewingRunId.value = executionId
+        if (executionId in runManager.activeRuns.value) { _historySnapshot.value = null; return }
+        history.value.firstOrNull { it.state.executionId == executionId }?.state?.let { _historySnapshot.value = it; return }
+        viewModelScope.launch {
+            val loaded = runCatching { repository.observeRecentExecutions().first().mapNotNull(::decodeHistory).firstOrNull { it.state.executionId == executionId }?.state }.getOrNull()
+            if (loaded != null && _viewingRunId.value == executionId) _historySnapshot.value = loaded
+        }
     }
 
     fun decide(nodeId: String, approved: Boolean, variables: Map<String, String> = emptyMap(), reviewToken: String? = null) {

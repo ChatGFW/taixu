@@ -5,6 +5,8 @@ import top.wkbin.taixu.core.model.McpConnectionState
 import top.wkbin.taixu.core.model.McpToolAnnotations
 import top.wkbin.taixu.harness.JsonArgs
 import top.wkbin.taixu.harness.bot.BotCapabilityScope
+import top.wkbin.taixu.harness.core.CapabilitySearchRanker
+import top.wkbin.taixu.harness.core.McpLifecycleDiagnostics
 import top.wkbin.taixu.harness.mcp.McpManager
 import top.wkbin.taixu.harness.mcp.McpToolCallPolicy
 import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
@@ -45,7 +47,7 @@ class CapabilityToolRouter(
     ): Pair<Boolean, String> {
         val action = args.stringArg("action")?.lowercase().orEmpty()
         return when (action) {
-            "list" -> listCapabilities(sessionId)
+            "list" -> listCapabilities(args, sessionId)
             "inspect" -> inspect(args, sessionId)
             "call" -> call(args, workspace, parentToolCallId, operationId, sessionId, metadata)
             "decline" -> {
@@ -77,7 +79,7 @@ class CapabilityToolRouter(
         return runner.execute(code, timeoutMs)
     }
 
-    private suspend fun listCapabilities(sessionId: String): Pair<Boolean, String> {
+    private suspend fun listCapabilities(args: JsonObject, sessionId: String): Pair<Boolean, String> {
         // Bot 能力白名单：只列出该 Bot 可用的 MCP 服务，让模型一开始就看到正确的可用面。
         val allowed = capabilityScope?.allowedMcpServers(sessionId)
         val summaries = mcpManager?.enabledServerSummaries().orEmpty()
@@ -90,6 +92,17 @@ class CapabilityToolRouter(
                     summary.copy(cachedToolCount = enabled.count { it.name in allowedTools })
                 }
             }
+        val query = args.stringArg("query")
+        if (query != null) {
+            val maxResults = JsonArgs.optionalLong(
+                args, "max_results",
+                CapabilitySearchRanker.DEFAULT_MAX_RESULTS.toLong(), 1L,
+                CapabilitySearchRanker.MAX_RESULTS_CAP.toLong(),
+            ).toInt()
+            return true to CapabilityDiscoverySearch.searchAcrossDomains(
+                query, maxResults, sessionId, summaries, mcpManager, plugins, toolPolicy, capabilityScope,
+            )
+        }
         val hostLine = HostCapabilityDirectory.listSummaryLine()
         val pluginLines = plugins?.summaries().orEmpty()
         if (summaries.isEmpty()) {
@@ -100,6 +113,7 @@ class CapabilityToolRouter(
                 append("未启用任何 MCP 服务。可在「设置 → MCP 插件与协议生态」启用内置能力或添加自定义服务。")
             }
         }
+        val degradedBanner = CapabilityDiscoverySearch.buildDegradedBanner(summaries, mcpManager)
         return true to buildString {
             appendLine("可用的能力域（MCP 服务未连接的在首次 call 时自动启动并发现工具）：")
             appendLine(hostLine)
@@ -115,7 +129,8 @@ class CapabilityToolRouter(
                         },
                 )
             }
-            append("用 inspect 查看某能力域的工具清单与参数，用 call 调用。")
+            if (degradedBanner != null) appendLine(degradedBanner)
+            append("用 inspect 查看某能力域的工具清单与参数（可带 query 按关键词筛选），用 call 调用。")
         }
     }
 
@@ -136,8 +151,9 @@ class CapabilityToolRouter(
         }
         if (tools.isEmpty()) {
             val lastError = manager.lastErrorForCall(serverId)
-            return false to "MCP[$serverId] 工具发现失败或服务不可用${lastError?.let { "：$it" } ?: "（未启用或不存在）"}。" +
-                "可稍后重试 inspect，或检查该服务的设置与沙箱环境。"
+            val diagnosis = McpLifecycleDiagnostics.diagnoseError(lastError)
+            return false to "MCP[$serverId] 工具发现失败或服务不可用 [phase=${diagnosis.phase.wireName}, recoverable=${diagnosis.recoverable}]" +
+                "${lastError?.let { "：$it" } ?: "（未启用或不存在）"}。${diagnosis.guidance}"
         }
         val visibleTools = (toolPolicy?.filterEnabled(serverId, tools) ?: tools).filter {
             capabilityScope?.allowsTool(sessionId, serverId, it.name) != false
@@ -145,7 +161,17 @@ class CapabilityToolRouter(
         if (visibleTools.isEmpty()) {
             return false to "MCP[$serverId] 没有已启用且获当前 Bot 授权的工具，请在 MCP 设置与 Bot 能力库中检查。"
         }
-        val rendered = visibleTools.joinToString("\n\n") { tool ->
+        val query = args.stringArg("query")
+        val maxResults = JsonArgs.optionalLong(
+            args, "max_results",
+            CapabilitySearchRanker.MAX_RESULTS_CAP.toLong(), 1L,
+            CapabilitySearchRanker.MAX_RESULTS_CAP.toLong(),
+        ).toInt()
+        val matchedTools = CapabilityDiscoverySearch.filterInspectTools(visibleTools, query, maxResults)
+        if (matchedTools.isEmpty()) {
+            return true to "MCP[$serverId] 已启用 ${visibleTools.size} 个工具，但无匹配关键词「$query」的条目；可去掉 query 查看完整清单。"
+        }
+        val rendered = matchedTools.joinToString("\n\n") { tool ->
             buildString {
                 appendLine("### ${tool.name}")
                 if (tool.description.isNotBlank()) appendLine(tool.description.trim().take(400))
@@ -159,7 +185,8 @@ class CapabilityToolRouter(
         } else {
             rendered
         }
-        return true to "MCP[$serverId] 工具清单（${visibleTools.size} 个）：\n$body"
+        val countNote = if (query != null) "${matchedTools.size}/${visibleTools.size} 个匹配" else "${visibleTools.size} 个"
+        return true to "MCP[$serverId] 工具清单（$countNote）：\n$body"
     }
 
     /**

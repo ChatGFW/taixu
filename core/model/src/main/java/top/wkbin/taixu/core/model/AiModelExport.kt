@@ -38,6 +38,23 @@ data class AiModelProfileExport(
 
 enum class AiProfileImportMode { COPY, UPDATE_MATCHING_IDS }
 
+@Serializable
+data class ModelGroupMemberExport(
+    val modelId: String = "",
+    val modelVariant: String? = null,
+    val enabled: Boolean = true,
+)
+
+@Serializable
+data class ModelGroupExport(
+    val id: String? = null,
+    val name: String = "",
+    val description: String = "",
+    val fallbackPolicy: String = ModelFallbackPolicy.RETRYABLE_FAILURES.id,
+    val isActive: Boolean = false,
+    val members: List<ModelGroupMemberExport> = emptyList(),
+)
+
 /**
  * 模型档案批量导出/导入数据包容器
  */
@@ -47,4 +64,5 @@ data class AiModelProfileBundle(
     val exportedAt: Long = 0L,
     val source: String = "TaiXu",
     val profiles: List<AiModelProfileExport> = emptyList(),
+    val groups: List<ModelGroupExport> = emptyList(),
 )

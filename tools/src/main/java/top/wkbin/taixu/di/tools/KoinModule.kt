@@ -51,7 +51,6 @@ import top.wkbin.taixu.runtime.doctor.ToolchainInstalls
 import top.wkbin.taixu.runtime.environment.LocalBackendAccess
 import top.wkbin.taixu.runtime.tools.AuthUrlDetector
 import top.wkbin.taixu.runtime.tools.CodexToolInstaller
-import top.wkbin.taixu.runtime.tools.HelloToolInstaller
 import top.wkbin.taixu.runtime.tools.RemoteScriptRunner
 import top.wkbin.taixu.runtime.tools.RuntimeBinaryInstaller
 import top.wkbin.taixu.runtime.tools.ToolCommandLinker
@@ -86,10 +85,11 @@ val toolsModule = module {
             aiModelDao = get(),
             providerRepository = get(),
             profileWriter = get(),
+            modelGroupRepository = get(),
         )
     }
 
-    single<AiProfileWriter> { AiProfileWriter(aiModelDao = get(), providerRepository = get()) }
+    single<AiProfileWriter> { AiProfileWriter(aiModelDao = get(), providerRepository = get(), modelGroupRepository = get()) }
 
     single<DependencyManagerImpl> { DependencyManagerImpl(resolver = get(), runtimeManager = get()) }
 
@@ -185,8 +185,6 @@ val toolsModule = module {
             toolCommandLinker = get(),
         )
     }
-
-    single<HelloToolInstaller> { HelloToolInstaller(linuxRuntime = get(), pathManager = get()) }
 
     single<RemoteScriptRunner> { RemoteScriptRunner(linuxRuntime = get()) }
 

@@ -6,10 +6,12 @@ import top.wkbin.taixu.core.tools.AiProfileWriter
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.core.model.McpConnectionState
 import top.wkbin.taixu.core.model.ApprovalMode
+import top.wkbin.taixu.core.model.ModelGroup
 import top.wkbin.taixu.core.model.RunMode
 import top.wkbin.taixu.core.model.RunningSendMode
 import top.wkbin.taixu.core.database.AiModelRepository
 import top.wkbin.taixu.core.database.AiModelEntity
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.database.HarnessSessionRepository
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 import top.wkbin.taixu.core.database.MessageSearchHitRow
@@ -113,18 +115,10 @@ private const val MAX_RUNTIME_EVENTS = 160
 private const val TAG = "ChatViewModel"
 
 data class SubagentResultUiState(
-    val sessionId: String,
-    val branch: ConversationBranch,
-    val messages: List<HarnessMessage> = emptyList(),
-    val loading: Boolean = true,
-    val error: String? = null,
+    val sessionId: String, val branch: ConversationBranch,
+    val messages: List<HarnessMessage> = emptyList(), val loading: Boolean = true, val error: String? = null,
 )
-
-data class WorkflowLaunchRequest(
-    val workflowId: String?,
-    val projectName: String,
-    val initialVariables: Map<String, String> = emptyMap(),
-)
+data class WorkflowLaunchRequest(val workflowId: String?, val projectName: String, val initialVariables: Map<String, String> = emptyMap())
 
 /** 空会话首屏的权限感知引导档位；决定开场提示卡的文案与色调。 */
 enum class OnboardingPrivilege { SANDBOX, SANDBOX_UNLOCKABLE, SHIZUKU_READY, ROOT_READY }
@@ -137,6 +131,7 @@ class ChatViewModel(
     private val systemPromptBuilder: SystemPromptBuilder,
     private val sessionDao: HarnessSessionRepository,
     private val aiModelDao: AiModelRepository,
+    private val modelGroupRepository: ModelGroupRepository,
     private val workspaceManager: WorkspaceManager,
     private val settingsDataStore: AgentPreferences,
     private val linuxRuntime: LinuxRuntime,
@@ -206,8 +201,12 @@ class ChatViewModel(
         }
         viewModelScope.launch {
             eventBus.events.collect { event ->
-                _eventHistory.value = _eventHistory.value.toMutableMap().apply {
-                    this[event.sessionId] = (this[event.sessionId].orEmpty() + event).takeLast(MAX_RUNTIME_EVENTS)
+                val previous = _eventHistory.value
+                _eventHistory.value = LinkedHashMap<String, List<HarnessEvent>>(previous.size + 1).apply {
+                    putAll(previous)
+                    remove(event.sessionId)
+                    put(event.sessionId, (previous[event.sessionId].orEmpty() + event).takeLast(MAX_RUNTIME_EVENTS))
+                    while (size > 4) remove(keys.first())
                 }
                 if (event is HarnessEvent.PermissionRequired) {
                     _permissionRequests.tryEmit(event)
@@ -371,7 +370,8 @@ class ChatViewModel(
         )
     }.distinctUntilChanged().mapLatest { key ->
         val sessionId = key.sessionId
-        if (sessionId.isBlank()) emptyList() else runCatching { laneManager.branches(sessionId) }.getOrDefault(emptyList())
+        if (sessionId.isBlank()) emptyList()
+        else try { laneManager.branches(sessionId) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
     }
         // 首屏卡顿修复（P0）：laneManager.branches() 内部会读取该会话**全部** entry
         // （HarnessRuntimeDao.listEntries 无 LIMIT）并逐个 leaf 做路径回溯 + payload 解码，
@@ -519,16 +519,14 @@ class ChatViewModel(
 
     val models: StateFlow<List<AiModelEntity>> = aiModelDao.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val modelGroups: StateFlow<List<ModelGroup>> = modelGroupRepository.observeGroups()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 当前会话绑定的模型档案。占用圆环 / 压缩预算必须跟会话走，不能回落到创建会话时的全局 isActive 默认模型。 */
+    /** 当前会话绑定的模型档案或故障转移组。占用圆环 / 压缩预算跟会话走。 */
     private val sessionBoundModel: StateFlow<AiModelEntity?> = combine(
-        models,
-        sessions,
-        currentSessionId,
-    ) { currentModels, currentSessions, sessionId ->
-        val session = currentSessions.firstOrNull { it.id == sessionId }
-        session?.modelId?.let { id -> currentModels.firstOrNull { it.id == id } }
-            ?: currentModels.firstOrNull { it.isActive }
+        models, modelGroups, sessions, currentSessionId,
+    ) { currentModels, currentGroups, currentSessions, sessionId ->
+        resolveEffectiveSessionModel(currentModels, currentGroups, currentSessions.firstOrNull { it.id == sessionId })
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val workspaceCatalog = workspaceCatalogSource.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SessionWorkspaceCatalogState())
@@ -1015,17 +1013,15 @@ class ChatViewModel(
         if (owner.isBlank() || currentSessionId.value.isBlank()) return
         val rawText = (customText ?: draft.draft.text).trim()
         if (rawText.isBlank() && imageUrls.isEmpty()) return
+        if (rawText.equals("/clear", ignoreCase = true) && imageUrls.isEmpty()) return clearIntoNewSession()
         WORKFLOW_COMMAND.matchEntire(rawText)?.let { match ->
             composerDrafts.setText("", owner)
             val projectName = workspace.value.trim('/').removePrefix("workspace/").substringBefore('/').takeIf(String::isNotBlank).orEmpty()
             _workflowLaunchRequests.tryEmit(WorkflowLaunchRequest(match.groupValues[1].takeIf(String::isNotBlank), projectName))
             return
         }
-        // 旁路问答：基于当前会话进展的"顺便问一句"，不打断回合、不进入模型上下文。
         BtwChatController.COMMAND.matchEntire(rawText)?.let { match ->
-            composerDrafts.setText("", owner)
-            btwController?.submit(match.groupValues[1])
-            return
+            composerDrafts.setText("", owner); btwController?.submit(match.groupValues[1]); return
         }
         composerDrafts.setText("", owner)
 
@@ -1264,28 +1260,23 @@ class ChatViewModel(
     private fun loadSubagentResult(sessionId: String, branch: ConversationBranch) {
         val laneName = branch.laneName ?: return
         viewModelScope.launch {
-            runCatching {
-                val latestBranch = laneManager.branches(sessionId)
-                    .firstOrNull { it.kind == ConversationBranchKind.SUBAGENT && it.laneName == laneName }
-                    ?: branch
-                latestBranch to laneManager.subagentTranscript(sessionId, laneName)
-            }.onSuccess { (latestBranch, transcript) ->
-                val current = _subagentResult.value
-                if (current?.sessionId == sessionId && current.branch.laneName == laneName) {
-                    _subagentResult.value = current.copy(
-                        branch = latestBranch,
-                        messages = transcript,
-                        loading = false,
-                        error = null,
-                    )
+            try {
+                val (latestBranch, transcript) = kotlinx.coroutines.withContext(Dispatchers.Default) {
+                    val latest = laneManager.branches(sessionId)
+                        .firstOrNull { it.kind == ConversationBranchKind.SUBAGENT && it.laneName == laneName }
+                        ?: branch
+                    latest to laneManager.subagentTranscript(sessionId, laneName)
                 }
-            }.onFailure { throwable ->
                 val current = _subagentResult.value
                 if (current?.sessionId == sessionId && current.branch.laneName == laneName) {
-                    _subagentResult.value = current.copy(
-                        loading = false,
-                        error = throwable.message ?: "无法读取子智能体成果",
-                    )
+                    _subagentResult.value = current.copy(branch = latestBranch, messages = transcript, loading = false, error = null)
+                }
+            } catch (c: kotlinx.coroutines.CancellationException) {
+                throw c
+            } catch (throwable: Exception) {
+                val current = _subagentResult.value
+                if (current?.sessionId == sessionId && current.branch.laneName == laneName) {
+                    _subagentResult.value = current.copy(loading = false, error = throwable.message ?: "无法读取子智能体成果")
                 }
             }
         }
@@ -1366,9 +1357,8 @@ class ChatViewModel(
 
     fun updateActiveModelReasoning(mode: String?, effort: String?) {
         viewModelScope.launch {
-            val sessionModelId = currentSessionId.value.takeIf { it.isNotBlank() }
-                ?.let { sessionDao.findById(it)?.modelId }
-            val profile = sessionModelId?.let { aiModelDao.findById(it) } ?: aiModelDao.activeModel() ?: return@launch
+            val sessionModelId = currentSessionId.value.takeIf { it.isNotBlank() }?.let { sessionDao.findById(it)?.modelId }
+            val profile = resolveUnderlyingProfileForReasoning(models.value, modelGroups.value, sessionModelId) ?: return@launch
             aiModelDao.updateReasoning(profile.id, mode, effort)
         }
     }

@@ -69,9 +69,7 @@ private fun HostAccessSettings() {
     val distro by runtime.activeDistroId.collectAsStateWithLifecycle()
     val packages by catalog.installed.collectAsStateWithLifecycle()
     val consents by grant.consents.collectAsStateWithLifecycle()
-    var tick by remember { mutableIntStateOf(0) }
     var pending by remember { mutableStateOf<HostAccessTarget?>(null) }
-    LaunchedEffect(consents) { while (true) { delay(10_000); tick++ } }
     if (remote != null || distro.isBlank()) return
     val targets = listOf(HostAccessTarget(HostAccessScope(distro), stringResource(R.string.host_access_sandbox))) +
         packages.filter { it.distroId == distro }.map {

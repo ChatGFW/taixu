@@ -44,7 +44,10 @@ class McpToolMountResolver(
         }
         val allowedTools = candidates.associate { it.id to capabilityScope?.allowedMcpTools(sessionId, it.id) }
         val mounted = selectMountedTools(candidates, policies.snapshot(), toolsByServer, allowedTools)
-        val mountedModel = model.copy(dynamicMcpTools = mounted)
+        val mountedModel = model.copy(
+            dynamicMcpTools = mounted,
+            fallbackCandidates = model.fallbackCandidates.map { it.copy(dynamicMcpTools = mounted) },
+        )
         capabilityWriter.writeIfMentioned(sessionId, latest.id, latestMentions, mountedModel)
         return mountedModel
     }

@@ -6,17 +6,22 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.ui.miuix.Checkbox
 import top.wkbin.taixu.ui.miuix.RadioButton
@@ -25,6 +30,10 @@ import top.wkbin.taixu.ui.miuix.Switch
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Next
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
@@ -108,21 +117,38 @@ fun RuntimeArrowPreference(
                     .weight(1f, fill = false),
                 content = endActions,
             )
-            val tint = if (enabled) MiuixTheme.colorScheme.onSurfaceVariantActions else MiuixTheme.colorScheme.disabledOnSecondaryVariant
-            Image(
-                modifier = Modifier
-                    .size(width = 10.dp, height = 16.dp)
-                    .align(Alignment.CenterVertically),
-                imageVector = runtimeIconImageVector(RuntimeIconName.ChevronRight),
-                contentDescription = null,
-                colorFilter = ColorFilter.tint(tint),
-            )
+            RuntimePreferenceArrowEndAction(enabled = enabled)
         },
         onClick = onClick,
         enabled = enabled,
     ) {
         PreferenceTexts(title, summary, enabled)
     }
+}
+
+private val PreferenceArrowRtlFlipModifier = Modifier.graphicsLayer { scaleX = -1f }
+
+/** 对齐 Miuix [top.yukonga.miuix.kmp.preference.ArrowPreference] 尾部箭头（`Light` 符号字重与 em-box 布局）。 */
+@Composable
+fun RowScope.RuntimePreferenceArrowEndAction(enabled: Boolean = true) {
+    val tintColor = if (enabled) {
+        MiuixTheme.colorScheme.onSurfaceVariantActions
+    } else {
+        MiuixTheme.colorScheme.disabledOnSecondaryVariant
+    }
+    val tintFilter = remember(tintColor) { ColorFilter.tint(tintColor) }
+    val flipModifier = if (LocalLayoutDirection.current == LayoutDirection.Rtl) PreferenceArrowRtlFlipModifier else Modifier
+    Image(
+        modifier = Modifier
+            .size(width = 10.dp, height = 16.dp)
+            .align(Alignment.CenterVertically)
+            .wrapContentSize(unbounded = true)
+            .size(width = 12.dp, height = 32.dp)
+            .then(flipModifier),
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.Next, weight = SymbolWeights.Light),
+        contentDescription = null,
+        colorFilter = tintFilter,
+    )
 }
 @Composable
 fun RuntimeSwitchPreference(

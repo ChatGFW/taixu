@@ -98,6 +98,26 @@ fun StorageUsageScreen(
                         onProjects = { viewModel?.openDialog(CleanupDialogTarget.AllProjectBuilds) },
                     )
                 }
+                if (uiState.workspaceCleanup.inventory != null || uiState.workspaceCleanup.plan != null || uiState.workspaceCleanup.trashBatches.isNotEmpty()) {
+                    item(key = "workspace_cleanup") {
+                        StorageWorkspaceCleanupCard(
+                            state = uiState.workspaceCleanup,
+                            onSelectWorkspace = { viewModel?.selectCleanupWorkspace(it) },
+                            onGeneratePlan = { viewModel?.generateWorkspaceCleanupPlan() },
+                            onTogglePath = { viewModel?.toggleWorkspacePlanPath(it) },
+                            onApplyPlan = { mode -> viewModel?.applyWorkspaceCleanupPlan(mode) },
+                            onRestoreBatch = { viewModel?.restoreWorkspaceTrash(it) },
+                            onPurgeTrash = { viewModel?.purgeWorkspaceTrash(it) },
+                        )
+                    }
+                }
+                item(key = "auto_maintenance") {
+                    StorageAutoMaintenanceCard(
+                        state = uiState.autoMaintenance,
+                        onToggleEnabled = { viewModel?.setAutoCleanupEnabled(it) },
+                        onToggleOnlyCharging = { viewModel?.setAutoCleanupOnlyCharging(it) },
+                    )
+                }
                 item(key = "filters") { StorageFilterBar(uiState, viewModel) }
                 if (categories.isEmpty()) item(key = "empty") { StorageEmptyFilter() }
                 storageCategoryItems(

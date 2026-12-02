@@ -1,8 +1,12 @@
 package top.wkbin.taixu.ui.components
 
 import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
@@ -32,7 +36,22 @@ enum class RuntimeIconName {
 }
 
 /**
- * 统一图标入口：全部走 res/drawable 单轨渲染（Material Symbols Rounded + 品牌 Logo），
+ * Miuix HyperOS Symbols 可变字重命名预设（`150f..700f`）。
+ * 仅对走 [runtimeIconSymbol] 的可变符号图标生效；资源与品牌图标保持原形态。
+ */
+object RuntimeIconWeights {
+    val Min: Float = SymbolWeights.Min
+    val Light: Float = SymbolWeights.Light
+    val Normal: Float = SymbolWeights.Normal
+    val Regular: Float = SymbolWeights.Regular
+    val Medium: Float = SymbolWeights.Medium
+    val Demibold: Float = SymbolWeights.Demibold
+    val Max: Float = SymbolWeights.Max
+}
+
+/**
+ * 统一图标入口：Miuix 可变符号（`miuix-icons-symbol`）走 [rememberSymbolPainter] 零分配绘制，
+ * 其余图标走 res/drawable（Material Symbols Rounded + 品牌 Logo）；
  * 单色图标默认跟随内容色 tint，彩色品牌 Logo 保持原色。
  */
 @Composable
@@ -40,10 +59,15 @@ fun RuntimeIcon(
     name: RuntimeIconName,
     modifier: Modifier = Modifier,
     tint: Color = Color.Unspecified,
+    weight: Float? = null,
 ) {
-    runtimeIconVector(name)?.let { vector ->
-        Icon(vector, contentDescription = null, modifier = modifier,
-            tint = if (tint == Color.Unspecified) LocalContentColor.current else tint)
+    runtimeIconSymbol(name)?.let { symbol ->
+        Icon(
+            painter = rememberSymbolPainter(symbol, weight = weight ?: symbol.defaultWeight),
+            contentDescription = null,
+            modifier = modifier,
+            tint = if (tint == Color.Unspecified) LocalContentColor.current else tint,
+        )
         return
     }
     DrawableIcon(name, runtimeIconRes(name), modifier, tint)
@@ -60,6 +84,7 @@ fun RuntimeExpandChevron(
     modifier: Modifier = Modifier,
     tint: Color = Color.Unspecified,
     vertical: Boolean = false,
+    weight: Float? = null,
 ) = RuntimeIcon(
     if (vertical) RuntimeIconName.ChevronDown else RuntimeIconName.ChevronRight,
     modifier.rotate(
@@ -70,12 +95,21 @@ fun RuntimeExpandChevron(
         },
     ),
     tint,
+    weight,
 )
 
 /** Glyph as a vector for slots that only take [ImageVector] (miuix navigation items). */
 @Composable
-fun runtimeIconImageVector(name: RuntimeIconName): ImageVector =
-    runtimeIconVector(name) ?: ImageVector.vectorResource(runtimeIconRes(name))
+fun runtimeIconImageVector(
+    name: RuntimeIconName,
+    weight: Float? = null,
+): ImageVector {
+    runtimeIconSymbol(name)?.let { symbol ->
+        val resolvedWeight = weight ?: symbol.defaultWeight
+        return remember(symbol, resolvedWeight) { symbol.toImageVector(weight = resolvedWeight) }
+    }
+    return ImageVector.vectorResource(runtimeIconRes(name))
+}
 
 internal fun runtimeIconRes(name: RuntimeIconName): Int = when (name) {
         RuntimeIconName.Home -> R.drawable.components_ic_home

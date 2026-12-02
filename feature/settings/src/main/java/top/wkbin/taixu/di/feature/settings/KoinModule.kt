@@ -12,12 +12,12 @@ import top.wkbin.taixu.ui.settings.LocalLlmViewModel
 import top.wkbin.taixu.ui.settings.McpCatalogViewModel
 import top.wkbin.taixu.ui.settings.McpClientSettingsViewModel
 import top.wkbin.taixu.ui.settings.McpToolPolicyViewModel
+import top.wkbin.taixu.ui.settings.ModelGroupsViewModel
 import top.wkbin.taixu.ui.settings.PackagedPluginsViewModel
 import top.wkbin.taixu.ui.settings.PackagedWebPluginSources
 import top.wkbin.taixu.ui.settings.PhoneAgentSettingsViewModel
 import top.wkbin.taixu.ui.settings.RemotePluginsViewModel
 import top.wkbin.taixu.ui.settings.RemoteServerViewModel
-import top.wkbin.taixu.ui.settings.SafeModeViewModel
 import top.wkbin.taixu.ui.settings.SettingsViewModel
 import top.wkbin.taixu.ui.settings.SponsorListRepository
 import top.wkbin.taixu.ui.settings.SponsorListViewModel
@@ -41,6 +41,7 @@ val featureSettingsModule = module {
     viewModel { PackagedPluginsViewModel(get(), get(), get()) }
     viewModel { McpClientSettingsViewModel(get()) }
     viewModel { McpToolPolicyViewModel(get(), get()) }
+    viewModel { ModelGroupsViewModel(groupRepository = get(), modelRepository = get()) }
     viewModel { RemoteServerViewModel(get(), get()) }
     viewModel { LocalBackupViewModel(context = get(), service = get()) }
     viewModel<AppManagementViewModel> { AppManagementViewModel(repository = get(), appManager = get()) }
@@ -52,7 +53,6 @@ val featureSettingsModule = module {
             guiController = getOrNull(),
         )
     }
-    viewModel { SafeModeViewModel(tracker = get()) }
     viewModel { FirstResponseTimeoutViewModel(preferences = get()) }
 
     viewModel<FtpSettingsViewModel> {
@@ -130,7 +130,23 @@ val featureSettingsModule = module {
         )
     }
 
-    viewModel<StorageUsageViewModel> { StorageUsageViewModel(storageManager = get()) }
+    viewModel<StorageUsageViewModel> {
+        val pathManager = get<top.wkbin.taixu.runtime.RuntimePathManager>()
+        StorageUsageViewModel(
+            storageManager = get(),
+            workspaceCleanupEngine = get(),
+            workspaceNamesProvider = {
+                val dirs = pathManager.workspaceDir.listFiles()
+                    ?.filter { it.isDirectory && !it.name.startsWith(".") }
+                    ?.map { it.name }
+                    ?.sorted()
+                    .orEmpty()
+                listOf("default") + dirs
+            },
+            maintenancePreferences = get(),
+            maintenanceScheduler = getOrNull(),
+        )
+    }
 
     viewModel<McpCatalogViewModel> {
         McpCatalogViewModel(

@@ -7,12 +7,12 @@ kotlin = "2.4.21"
 ksp = "2.3.11"
 composeBom = "2026.09.00"
 # 官方 HCT/Monet 取色算法的 KMP 移植：壁纸种子派生方案与语义色谐调（Apache-2.0）
-materialColorUtilities = "6.0.0"
+materialColorUtilities = "6.1.0"
 activityCompose = "1.13.0"
 leakcanaryAndroid = "2.14"
 lifecycle = "2.11.0"
 navigation3 = "1.2.1"
-miuix = "0.9.5-rc02"
+miuix = "0.9.5-rc03"
 # 0.9.3 是最后一个提供 AndroidX Navigation3 NavDisplay 适配模块的版本。
 miuixNavigation3Ui = "0.9.3"
 room = "2.8.5"
@@ -85,12 +85,11 @@ androidx-compose-ui-graphics = { group = "androidx.compose.ui", name = "ui-graph
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
 androidx-compose-ui-tooling-preview = { group = "androidx.compose.ui", name = "ui-tooling-preview" }
 miuix-preference = { module = "top.yukonga.miuix.kmp:miuix-preference-android", version.ref = "miuix" }
-miuix-icons = { module = "top.yukonga.miuix.kmp:miuix-icons-android", version.ref = "miuix" }
 miuix-ui = { module = "top.yukonga.miuix.kmp:miuix-ui-android", version.ref = "miuix" }
 miuix-blur = { module = "top.yukonga.miuix.kmp:miuix-blur-android", version.ref = "miuix" }
 miuix-material = { module = "top.yukonga.miuix.kmp:miuix-material-android", version.ref = "miuix" }
 miuix-glass-ui = { module = "top.yukonga.miuix.kmp:miuix-glass-android", version.ref = "miuix" }
-miuix-glass-icons = { module = "top.yukonga.miuix.kmp:miuix-glass-icons-android", version.ref = "miuix" }
+miuix-icons-symbol = { module = "top.yukonga.miuix.kmp:miuix-icons-symbol-android", version.ref = "miuix" }
 material-color-utilities = { module = "com.materialkolor:material-color-utilities", version.ref = "materialColorUtilities" }
 androidx-lifecycle-runtime-ktx = { group = "androidx.lifecycle", name = "lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }

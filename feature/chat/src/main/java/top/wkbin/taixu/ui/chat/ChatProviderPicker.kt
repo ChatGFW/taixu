@@ -16,6 +16,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.database.AiModelEntity
+import top.wkbin.taixu.core.model.ModelGroup
+import top.wkbin.taixu.core.model.ModelGroupIds
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.ui.components.*
 
@@ -37,6 +39,7 @@ internal fun ModelDialog(
     onSwitchModel: (profileId: String, modelId: String) -> Unit,
     onCreate: () -> Unit,
     onDelete: (String) -> Unit,
+    groups: List<ModelGroup> = emptyList(),
 ) {
     val searchState = rememberTextFieldState()
     val query = searchState.text.toString()
@@ -51,6 +54,15 @@ internal fun ModelDialog(
             onSelect = { onSwitchModel(pickingProfile.id, it) },
         )
         return
+    }
+    val modelsById = remember(models) { models.associateBy { it.id } }
+    val filteredGroups = remember(groups, query, modelsById) {
+        groups.filter { group ->
+            val chain = formatGroupChainSubtitle(group, modelsById)
+            chain.isNotBlank() && (query.isBlank() ||
+                group.name.contains(query.trim(), ignoreCase = true) ||
+                chain.contains(query.trim(), ignoreCase = true))
+        }
     }
     val filtered = remember(models, query, selectedProfileId, selectedModelVariant) {
         models.filter { query.isBlank() || listOfNotNull(it.name, it.provider, it.model, selectedModelVariant.takeIf { _ -> it.id == selectedProfileId }).any { value -> value.contains(query.trim(), true) } }
@@ -73,10 +85,48 @@ internal fun ModelDialog(
             placeholder = stringResource(R.string.chat_search_provider),
         )
         LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).runtimeListScrollEffects(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (filtered.isEmpty()) item {
-                Text(stringResource(if (models.isEmpty()) R.string.chat_no_models else R.string.chat_no_matching_models),
+            if (filteredGroups.isEmpty() && filtered.isEmpty()) item {
+                Text(stringResource(if (models.isEmpty() && groups.isEmpty()) R.string.chat_no_models else R.string.chat_no_matching_models),
                     Modifier.padding(vertical = 24.dp), style = RuntimeTheme.typography.bodyMedium,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant)
+            }
+            if (filteredGroups.isNotEmpty()) {
+                item(key = "groups-header") {
+                    Text(
+                        "故障转移组",
+                        style = RuntimeTheme.typography.labelMedium,
+                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp),
+                    )
+                }
+                items(filteredGroups, key = { "group-${it.id}" }) { group ->
+                    val encodedId = ModelGroupIds.encode(group.id)
+                    val isSelected = selectedProfileId == encodedId
+                    val chain = formatGroupChainSubtitle(group, modelsById)
+                    RuntimeSelectionRow(
+                        headline = group.name,
+                        selected = isSelected,
+                        supportingText = chain,
+                        onClick = { onSelectProfile(encodedId); onDismiss() },
+                        leadingContent = {
+                            RuntimeIcon(
+                                RuntimeIconName.Hub,
+                                Modifier.size(26.dp),
+                                tint = if (isSelected) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                }
+                if (filtered.isNotEmpty()) {
+                    item(key = "profiles-header") {
+                        Text(
+                            "单模型档案",
+                            style = RuntimeTheme.typography.labelMedium,
+                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp),
+                        )
+                    }
+                }
             }
             items(filtered, key = { it.id }) { profile ->
                 val current = profile.id == selectedProfileId

@@ -5,41 +5,79 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.core.database.AiModelRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.model.FirstResponseTimeoutPolicy
+import top.wkbin.taixu.core.model.ModelGroupIds
 import top.wkbin.taixu.core.tools.ProviderRepository
 import top.wkbin.taixu.harness.ProviderClient.Companion.DEFAULT_BASE_URL
 import top.wkbin.taixu.harness.ProviderClient.Companion.DEFAULT_MODEL
 import top.wkbin.taixu.harness.ProviderClient.Companion.inferProtocol
+import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 
 /** Resolves catalogs, encrypted credentials and user preferences without sending requests. */
 internal class ProviderModelResolver(
     private val providerRepository: ProviderRepository,
     private val modelDao: AiModelRepository,
     private val settingsDataStore: AgentPreferences,
+    private val modelGroupRepository: ModelGroupRepository? = null,
+    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(),
 ) {
+    constructor(
+        providerRepository: ProviderRepository,
+        modelDao: AiModelRepository,
+        settingsDataStore: AgentPreferences,
+    ) : this(providerRepository, modelDao, settingsDataStore, null, ModelFailoverTracker())
+
     suspend fun resolveModel(): ModelConfig = withContext(Dispatchers.IO) {
+        modelGroupRepository?.activeGroup()?.let { activeGroup ->
+            return@withContext resolveModelGroupConfig(
+                group = activeGroup,
+                modelDao = modelDao,
+                failoverTracker = failoverTracker,
+                buildMemberConfig = ::buildSingleEntityConfig,
+            )
+        }
         val active = modelDao.activeModel()
-        val baseConfig = active?.toModelConfig(providerRepository)
+        val baseConfig = active?.let { buildSingleEntityConfig(it, null) }
             ?: ModelConfig(
                 name = "默认",
                 provider = providerRepository.provider.first(),
                 model = providerRepository.model.first().ifBlank { DEFAULT_MODEL },
                 baseUrl = providerRepository.baseUrl.first().ifBlank { DEFAULT_BASE_URL },
                 apiKey = providerRepository.readApiKey(),
-            )
-        // 主流模型自动适配：provider 的 /models 通常不返回 context window，
-        // 这里在最终模型名（含 variant）确定后统一补全；显式 contextTokens 仍优先。
-        baseConfig.withResolvedContextWindow().applyGlobalReasoningDepth().withFirstResponseTimeout()
+            ).withResolvedContextWindow().applyGlobalReasoningDepth().withFirstResponseTimeout()
+        baseConfig
     }
 
     /**
-     * 同 [resolveModel]，但额外做最小配置校验。[modelId] 非空且存在时优先使用该会话绑定档案，
+     * 同 [resolveModel]，但额外做最小配置校验。[modelId] 非空且存在时优先使用该会话绑定档案或模型组（`group:<id>`），
      * [modelVariant] 用于覆盖档案里的默认模型名，实现同一供应商档案下的会话级模型隔离。
      * 档案中的模型列表是设置页保存的选择，不是供应商可用模型的白名单；会话可绑定发现接口返回的其他模型。
-     * 未绑定档案时使用当前激活模型；已绑定但被删除的档案明确报错，不静默换供应商。
+     * 未绑定档案时使用当前激活模型组或激活模型；已绑定但被删除的档案/组明确报错，不静默换供应商。
      */
     suspend fun resolveConfigured(modelId: String? = null, modelVariant: String? = null): ModelConfig = withContext(Dispatchers.IO) {
+        val groupId = ModelGroupIds.decode(modelId)
+        if (groupId != null) {
+            val group = modelGroupRepository?.findGroup(groupId)
+                ?: throw IllegalArgumentException("绑定的模型组已不存在，请重新选择模型")
+            return@withContext resolveModelGroupConfig(
+                group = group,
+                modelDao = modelDao,
+                failoverTracker = failoverTracker,
+                buildMemberConfig = ::buildSingleEntityConfig,
+            )
+        }
+        if (modelId.isNullOrBlank()) {
+            modelGroupRepository?.activeGroup()?.let { activeGroup ->
+                return@withContext resolveModelGroupConfig(
+                    group = activeGroup,
+                    modelDao = modelDao,
+                    failoverTracker = failoverTracker,
+                    buildMemberConfig = ::buildSingleEntityConfig,
+                )
+            }
+        }
         val requested = modelId?.takeIf { it.isNotBlank() }?.let { modelDao.findById(it) }
         require(modelId.isNullOrBlank() || requested != null) { "绑定的供应商档案已不存在，请重新选择模型" }
         val concrete = modelVariant?.trim()?.takeIf(String::isNotBlank)?.let { variant ->
@@ -51,8 +89,8 @@ internal class ProviderModelResolver(
         if (active == null && providerKey.isBlank()) {
             throw IllegalStateException("未配置模型或 API Key，请先在「设置 → 模型」中添加并激活一个模型")
         }
-        val baseConfig = if (active != null) {
-            active.toModelConfig(providerRepository)
+        if (active != null) {
+            buildSingleEntityConfig(active, if (requested != null) concrete else null)
         } else {
             val provider = providerRepository.provider.first()
             val baseUrl = providerRepository.baseUrl.first().ifBlank { DEFAULT_BASE_URL }
@@ -63,20 +101,13 @@ internal class ProviderModelResolver(
                 baseUrl = baseUrl,
                 apiKey = providerKey.ifBlank { null },
                 protocol = inferProtocol(baseUrl, provider),
-            )
+            ).withResolvedContextWindow().applyGlobalReasoningDepth().withFirstResponseTimeout()
         }
-        val sessionConfig = if (requested != null && concrete != null) {
-            baseConfig.copy(model = concrete)
-        } else {
-            baseConfig
-        }
-        // 同 resolveModel：请求路径零 MCP 发现；按最终 variant 自动适配 context window。
-        sessionConfig.withResolvedContextWindow().applyGlobalReasoningDepth().withFirstResponseTimeout()
     }
 
     /**
      * Resolve an explicit agent model selection without silently falling back to the active model.
-     * The selection may be a saved profile id/name or one concrete model configured in a profile.
+     * The selection may be a saved group id/name, profile id/name or one concrete model configured in a profile.
      */
     suspend fun resolveRequestedModel(
         selection: String?,
@@ -85,15 +116,35 @@ internal class ProviderModelResolver(
     ): ModelConfig = withContext(Dispatchers.IO) {
         val requested = selection?.trim()?.takeIf { it.isNotBlank() && !it.equals("inherit", ignoreCase = true) }
             ?: return@withContext resolveConfigured(inheritedProfileId, inheritedVariant)
+        findRequestedGroup(modelGroupRepository, requested)?.let { matchedGroup ->
+            return@withContext resolveModelGroupConfig(
+                group = matchedGroup,
+                modelDao = modelDao,
+                failoverTracker = failoverTracker,
+                buildMemberConfig = ::buildSingleEntityConfig,
+            )
+        }
         val profiles = modelDao.observeAll().first()
         val target = selectRequestedModelTarget(profiles, requested) ?: throw IllegalArgumentException(
-            "未找到模型选择“$requested”。请传入已保存的模型档案 ID/名称，或档案中已配置的具体模型名。",
+            "未找到模型选择“$requested”。请传入已保存的模型组、模型档案 ID/名称，或档案中已配置的具体模型名。",
         )
         resolveConfigured(target.profileId, target.variant)
     }
 
-    /** Resolve a persisted role binding strictly, including its concrete model variant. */
+    /** Resolve a persisted role binding strictly, including its concrete model variant or bound group. */
     suspend fun resolveSavedModelProfile(profileId: String, variant: String?): ModelConfig = withContext(Dispatchers.IO) {
+        val groupId = ModelGroupIds.decode(profileId)
+        if (groupId != null) {
+            val group = modelGroupRepository?.findGroup(groupId) ?: throw IllegalArgumentException(
+                "子智能体绑定的模型组“$groupId”已不存在，请在子智能体角色设置中重新选择。",
+            )
+            return@withContext resolveModelGroupConfig(
+                group = group,
+                modelDao = modelDao,
+                failoverTracker = failoverTracker,
+                buildMemberConfig = ::buildSingleEntityConfig,
+            )
+        }
         val profile = modelDao.findById(profileId) ?: throw IllegalArgumentException(
             "子智能体绑定的模型档案“$profileId”已不存在，请在子智能体角色设置中重新选择。",
         )
@@ -105,6 +156,16 @@ internal class ProviderModelResolver(
                 )
         }
         resolveConfigured(profile.id, canonicalVariant)
+    }
+
+    private suspend fun buildSingleEntityConfig(entity: AiModelEntity, variantOverride: String?): ModelConfig {
+        val base = entity.toModelConfig(providerRepository)
+        val withVariant = if (variantOverride != null) base.copy(model = variantOverride) else base
+        return withVariant
+            .copy(routeCandidateKey = "${entity.id}::${withVariant.model}")
+            .withResolvedContextWindow()
+            .applyGlobalReasoningDepth()
+            .withFirstResponseTimeout()
     }
 
     /**

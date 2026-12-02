@@ -74,7 +74,6 @@ class MainActivity : AppCompatActivity() {
     val privilegedSelfUpdater: PrivilegedSelfUpdater by inject()
     val runtimeServiceController: RuntimeServiceController by inject()
     val globalNavigationBus: GlobalNavigationBus by inject()
-    val adbNotificationManager: AdbNotificationManager by inject()
     val mcpOAuthCoordinator: McpOAuthCoordinator by inject()
     val mcpManager: McpManager by inject()
     private val botGroupSessions: BotGroupSessionRepository? get() =

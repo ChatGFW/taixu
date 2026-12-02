@@ -29,6 +29,7 @@ import top.wkbin.taixu.ui.developer.AdbLogcatScreen
 import top.wkbin.taixu.ui.home.HomeScreen
 import top.wkbin.taixu.ui.settings.AgentSettingsScreen
 import top.wkbin.taixu.ui.settings.ModelEditorScreen
+import top.wkbin.taixu.ui.settings.ModelGroupEditorScreen
 import top.wkbin.taixu.ui.settings.ModelProfilesScreen
 import top.wkbin.taixu.ui.settings.LocalLlmScreen
 import top.wkbin.taixu.ui.settings.SettingsScreen
@@ -529,57 +530,37 @@ fun TaiXuNavHost(
                     )
                 }
             }
-            entry<SshSettingsDestination> {
-                GuardedEntry(SshSettingsDestination) {
-                    SshSettingsScreen(onBack = ::popBack)
-                }
-            }
-            entry<FtpSettingsDestination> {
-                GuardedEntry(FtpSettingsDestination) {
-                    FtpSettingsScreen(onBack = ::popBack)
-                }
-            }
+            entry<SshSettingsDestination> { GuardedEntry(SshSettingsDestination) { SshSettingsScreen(onBack = ::popBack) } }
+            entry<FtpSettingsDestination> { GuardedEntry(FtpSettingsDestination) { FtpSettingsScreen(onBack = ::popBack) } }
             entry<ModelProfilesDestination> {
                 GuardedEntry(ModelProfilesDestination) {
                     ModelProfilesScreen(
                         onBack = ::popBack,
                         onCreate = { activeStack.push(ModelProfilesDestination, ModelEditorDestination()) },
                         onEdit = { modelId -> activeStack.push(ModelProfilesDestination, ModelEditorDestination(modelId)) },
+                        onCreateGroup = { activeStack.push(ModelProfilesDestination, ModelGroupEditorDestination()) },
+                        onEditGroup = { groupId -> activeStack.push(ModelProfilesDestination, ModelGroupEditorDestination(groupId)) },
                         viewModel = settingsViewModel,
                     )
                 }
             }
             entry<LocalLlmDestination> {
                 GuardedEntry(LocalLlmDestination) {
-                    LocalLlmScreen(
-                        onBack = ::popBack,
-                        onOpenEngine = { activeStack.push(LocalLlmDestination, ToolDetailDestination("llama-cpp")) },
-                    )
+                    LocalLlmScreen(onBack = ::popBack, onOpenEngine = { activeStack.push(LocalLlmDestination, ToolDetailDestination("llama-cpp")) })
                 }
             }
-            entry<PhoneAgentSettingsDestination> {
-                GuardedEntry(PhoneAgentSettingsDestination) {
-                    PhoneAgentSettingsScreen(onBack = ::popBack)
-                }
-            }
+            entry<PhoneAgentSettingsDestination> { GuardedEntry(PhoneAgentSettingsDestination) { PhoneAgentSettingsScreen(onBack = ::popBack) } }
             entry<ModelEditorDestination> { destination ->
                 GuardedEntry(destination) {
-                    ModelEditorScreen(
-                        modelId = destination.modelId,
-                        onBack = ::popBack,
-                        onSaved = ::popBack,
-                        viewModel = settingsViewModel,
-                    )
+                    ModelEditorScreen(modelId = destination.modelId, onBack = ::popBack, onSaved = ::popBack, viewModel = settingsViewModel)
                 }
             }
-            entry<QuickPhrasesDestination> {
-                GuardedEntry(QuickPhrasesDestination) {
-                    QuickPhrasesScreen(
-                        onBack = ::popBack,
-                        viewModel = settingsViewModel,
-                    )
+            entry<ModelGroupEditorDestination> { destination ->
+                GuardedEntry(destination) {
+                    ModelGroupEditorScreen(groupId = destination.groupId, onBack = ::popBack, onSaved = ::popBack)
                 }
             }
+            entry<QuickPhrasesDestination> { GuardedEntry(QuickPhrasesDestination) { QuickPhrasesScreen(onBack = ::popBack, viewModel = settingsViewModel) } }
             entry<StatsDestination> {
                 GuardedEntry(StatsDestination) {
                     StatsScreen(onBack = ::popBack)

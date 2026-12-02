@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import top.wkbin.taixu.core.common.logging.SensitiveDataRedactor
 import top.wkbin.taixu.core.database.RequestDiagnosticsRepository
+import top.wkbin.taixu.harness.ChatUsage
 import java.security.MessageDigest
 
 @Serializable
@@ -39,10 +40,20 @@ data class RequestContextSnapshot(
 class RequestDiagnosticsStore(private val redactor: SensitiveDataRedactor, repository: RequestDiagnosticsRepository? = null) {
     private val json = Json { prettyPrint = true }
     private val archive = RequestDiagnosticsArchive(repository)
+    private val cacheMonitor = PromptCacheMonitor(MAX_SESSIONS)
     val snapshots = archive.snapshots
     val archiveStatus = archive.status
+    val promptCacheStats = cacheMonitor.stats
 
-    fun removeSession(sessionId: String) = archive.remove(sessionId)
+    fun removeSession(sessionId: String) { archive.remove(sessionId); cacheMonitor.removeSession(sessionId) }
+    fun recordCacheUsage(
+        sessionId: String,
+        operationId: String,
+        round: Int,
+        attempt: Int,
+        usage: ChatUsage,
+        compactedInTurn: Boolean = false,
+    ): PromptCacheBreakEvent? = cacheMonitor.onUsageSettled(sessionId, operationId, round, attempt, usage, compactedInTurn)
     suspend fun removeSessionDurably(sessionId: String) { removeSession(sessionId); awaitPersistence() }
     suspend fun awaitPersistence() = archive.awaitPersistence()
     fun close() = archive.close()
@@ -68,29 +79,38 @@ class RequestDiagnosticsStore(private val redactor: SensitiveDataRedactor, repos
             return safe
         }
         val root = json.parseToJsonElement(removeKnown(body)) as? JsonObject ?: return
-        val cleaned = stripMedia(root) as JsonObject
-        val allSections = buildList {
-            governance?.let { add(RequestContextSection("context_governance (local)",
-                removeKnown(json.encodeToString(ContextGovernanceReport.serializer(), it)))) }
-            cleaned.forEach { (key, value) ->
-                if ((key == "messages" || key == "input") && value is JsonArray) {
-                    value.forEachIndexed { index, item ->
-                        val role = (item as? JsonObject)?.let {
-                            (it["role"] as? JsonPrimitive)?.contentOrNull
-                                ?: (it["type"] as? JsonPrimitive)?.contentOrNull
-                        }.orEmpty().takeIf { it in SECTION_ROLES }.orEmpty()
-                        add(RequestContextSection("$key[${index + 1}] $role", json.encodeToString(JsonElement.serializer(), item)))
+        val keptSections = ArrayList<RequestContextSection>(MAX_SECTIONS)
+        var omittedSections = 0
+        fun offerSection(label: String, encodePreview: () -> String) {
+            if (label.length > 256 || keptSections.size >= MAX_SECTIONS) { omittedSections++; return }
+            keptSections += RequestContextSection(label, encodePreview())
+        }
+        governance?.let {
+            offerSection("context_governance (local)") {
+                removeKnown(json.encodeToString(ContextGovernanceReport.serializer(), it))
+            }
+        }
+        root.forEach { (key, value) ->
+            if ((key == "messages" || key == "input") && value is JsonArray) {
+                value.forEachIndexed { index, item ->
+                    val role = (item as? JsonObject)?.let {
+                        (it["role"] as? JsonPrimitive)?.contentOrNull
+                            ?: (it["type"] as? JsonPrimitive)?.contentOrNull
+                    }.orEmpty().takeIf { it in SECTION_ROLES }.orEmpty()
+                    offerSection("$key[${index + 1}] $role") {
+                        json.encodeToString(JsonElement.serializer(), stripMedia(item))
                     }
-                } else {
-                    add(RequestContextSection(key, json.encodeToString(JsonElement.serializer(), value)))
                 }
+            } else {
+                offerSection(key) { json.encodeToString(JsonElement.serializer(), stripMedia(value, key)) }
             }
         }
         // Redaction may make a numeric JSON value non-JSON; previews intentionally remain text.
-        val previews = redactor.redact(allSections.joinToString("\u0000") { it.preview }).split('\u0000')
+        val previews = if (keptSections.isEmpty()) emptyList()
+        else redactor.redact(keptSections.joinToString("\u0000") { it.preview }).split('\u0000')
         var remaining = MAX_PREVIEW_CHARS
-        var truncated = allSections.size > MAX_SECTIONS
-        val sections = allSections.zip(previews).filter { it.first.label.length <= 256 }.take(MAX_SECTIONS).map { (section, preview) ->
+        var truncated = omittedSections > 0
+        val sections = keptSections.zip(previews).map { (section, preview) ->
             val length = minOf(preview.length, MAX_SECTION_CHARS, remaining)
             if (length < preview.length) truncated = true
             remaining -= length
@@ -101,11 +121,11 @@ class RequestDiagnosticsStore(private val redactor: SensitiveDataRedactor, repos
                 previewTruncated = length < preview.length,
             )
         }
-        truncated = truncated || sections.size < allSections.size
         val snapshot = RequestContextSnapshot(
             sessionId, operationId, round, attempt, System.currentTimeMillis(),
-            protocol, bodyBytes, sections, truncated, (allSections.size - sections.size).coerceAtLeast(0),
+            protocol, bodyBytes, sections, truncated, omittedSections,
         )
+        cacheMonitor.onRequestRecorded(snapshot, governance)
         archive.append(snapshot)
     }
 

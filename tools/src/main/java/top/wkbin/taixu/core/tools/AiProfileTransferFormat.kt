@@ -4,6 +4,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.*
 import top.wkbin.taixu.core.model.AiModelProfileBundle
 import top.wkbin.taixu.core.model.AiModelProfileExport
+import top.wkbin.taixu.core.model.ModelGroupExport
 import java.net.URI
 import java.io.InputStream
 import java.io.ByteArrayOutputStream
@@ -13,7 +14,13 @@ object AiProfileTransferFormat {
     const val SCHEMA_VERSION = 2
     const val MAX_BYTES = 2 * 1024 * 1024
     const val MAX_PROFILES = 500
+    const val MAX_GROUPS = 200
     val json = Json { prettyPrint = true; ignoreUnknownKeys = true; encodeDefaults = true }
+
+    data class ParsedTransferPayload(
+        val profiles: List<AiModelProfileExport>,
+        val groups: List<ModelGroupExport> = emptyList(),
+    )
 
     fun read(input: InputStream): String {
         val bytes = ByteArrayOutputStream()
@@ -27,28 +34,47 @@ object AiProfileTransferFormat {
         return bytes.toString(Charsets.UTF_8.name())
     }
 
-    fun parse(raw: String): List<AiModelProfileExport> {
+    fun parse(raw: String): List<AiModelProfileExport> = parseBundle(raw).profiles
+
+    fun parseBundle(raw: String): ParsedTransferPayload {
         require(raw.isNotBlank()) { "导入内容为空" }
         require(raw.length <= MAX_BYTES && raw.toByteArray(Charsets.UTF_8).size <= MAX_BYTES) { "配置文件不能超过 2 MiB" }
-        val profiles = try {
+        val payload = try {
             when (val root = json.parseToJsonElement(raw)) {
-                is JsonArray -> json.decodeFromJsonElement<List<AiModelProfileExport>>(root)
+                is JsonArray -> ParsedTransferPayload(json.decodeFromJsonElement<List<AiModelProfileExport>>(root))
                 is JsonObject -> if ("profiles" in root) {
                     val bundle = json.decodeFromJsonElement<AiModelProfileBundle>(root)
                     requireVersion(bundle.schemaVersion)
-                    json.decodeFromJsonElement<List<AiModelProfileExport>>(root.getValue("profiles")).map {
+                    val profiles = json.decodeFromJsonElement<List<AiModelProfileExport>>(root.getValue("profiles")).map {
                         requireVersion(it.schemaVersion)
                         require(it.schemaVersion <= bundle.schemaVersion) { "配置包与档案版本不一致" }
                         it.copy(schemaVersion = bundle.schemaVersion)
                     }
-                } else listOf(json.decodeFromJsonElement<AiModelProfileExport>(root))
+                    ParsedTransferPayload(profiles, bundle.groups)
+                } else ParsedTransferPayload(listOf(json.decodeFromJsonElement<AiModelProfileExport>(root)))
                 else -> throw IllegalArgumentException("JSON 必须是模型档案、档案数组或配置包")
             }
         } catch (_: SerializationException) {
             throw IllegalArgumentException("JSON 结构或字段类型无效，请检查配置文件")
         }
-        validate(profiles)
-        return profiles
+        validate(payload.profiles)
+        validateGroups(payload.groups)
+        return payload
+    }
+
+    fun validateGroups(groups: List<ModelGroupExport>) {
+        require(groups.size <= MAX_GROUPS) { "一次最多导入 200 个模型组" }
+        val ids = groups.mapNotNull { it.id?.trim()?.takeIf(String::isNotEmpty) }
+        require(ids.distinct().size == ids.size) { "配置包中存在重复模型组 ID" }
+        groups.forEachIndexed { index, group ->
+            val prefix = "第 ${index + 1} 个模型组："
+            require(group.name.isNotBlank()) { prefix + "缺少模型组名称" }
+            require(group.name.length <= 256 && group.description.length <= 2_048) { prefix + "模型组名称或描述过长" }
+            require(group.members.size <= MAX_PROFILES) { prefix + "成员数量超出上限" }
+            require(group.members.all { it.modelId.isNotBlank() && (it.modelVariant?.length ?: 0) <= 512 }) {
+                prefix + "模型组成员引用无效"
+            }
+        }
     }
 
     fun validate(profiles: List<AiModelProfileExport>) {

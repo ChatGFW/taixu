@@ -98,19 +98,15 @@ class SettingsSearchRegistryTest {
         val proxyResults = SettingsSearchRegistry.search("proxy")
         assertTrue(proxyResults.any { it.id == "linux_env_proxy" })
 
-        // 5. 深度子参数：Monokai 配色
-        val monokaiResults = SettingsSearchRegistry.search("monokai")
-        assertTrue(monokaiResults.any { it.id == "appearance_terminal_colorscheme" })
+        // 5. 深度子参数：终端配色
+        val colorSchemeResults = SettingsSearchRegistry.search("曜石黑")
+        assertTrue(colorSchemeResults.any { it.id == "appearance_terminal_colorscheme" })
 
         // 6. 深度子参数：GGUF 导入
         val ggufResults = SettingsSearchRegistry.search("gguf")
         assertTrue(ggufResults.any { it.id == "agent_local_gguf_import" || it.id == "agent_local_llm" })
 
-        // 7. 深度子参数：只读挂载
-        val roResults = SettingsSearchRegistry.search("只读")
-        assertTrue(roResults.any { it.id == "linux_storage_readonly_toggle" })
-
-        // 8. 深度子参数：连续失败熔断
+        // 7. 深度子参数：连续失败熔断
         val circuitResults = SettingsSearchRegistry.search("熔断")
         assertTrue(circuitResults.any { it.id == "agent_failures_circuit" })
     }

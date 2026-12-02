@@ -20,6 +20,7 @@ import top.wkbin.taixu.harness.ToolCallMode
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.compaction.CompactionManager
 import top.wkbin.taixu.harness.compaction.CompactionSteward
+import top.wkbin.taixu.harness.compaction.HarnessSupersededReads
 import top.wkbin.taixu.harness.compaction.SummaryRequestContext
 import top.wkbin.taixu.harness.diagnostics.ContextGovernanceTrace
 import top.wkbin.taixu.harness.diagnostics.ContextStage
@@ -191,7 +192,20 @@ class ApiContextAssembler(
             // 顺序必须在压缩判定之前：只需截断即可回到预算线内的会话，不应再触发整段压缩
             // （一次额外 LLM 调用 + 历史永久降级为摘要）。
             if (compactionEnabled) {
+                val foldingBudget = ContextWindowPolicy.foldingLimitFor(
+                    budget = budgetTokens,
+                    ratioPercent = foldingRatioPercent,
+                    systemTokens = ContextWindowPolicy.estimateTokens(systemPrompt) +
+                        ContextWindowPolicy.estimateTokens(compactedContext.summaryLayer) +
+                        recallTokens(),
+                    reserveTokens = model.compactionReserveTokens,
+                    toolSchemaReserveTokens = toolSchemaReserveTokens,
+                )
+                msgs = HarnessSupersededReads.pruneHistorical(msgs, workspacePath)
+                    .also { trace?.messages(ContextStage.SUPERSEDE, msgs, it) }
                 msgs = ContextWindowPolicy.projectForUsage(msgs, compactionEnabled = true).also { trace?.messages(ContextStage.HISTORY, msgs, it) }
+                msgs = HarnessSupersededReads.pruneCurrentTurnOverBudget(msgs, workspacePath, foldingBudget)
+                    .also { if (it !== msgs) trace?.messages(ContextStage.SUPERSEDE, msgs, it) }
                 // 当前轮结果此前只在 4MB 物理上限才收缩：越过折叠线时先按同一口径收一轮，
                 // 避免为"只差一轮体积"触发一次 LLM 整段压缩。
                 msgs = CurrentTurnToolResultBudget.apply(
@@ -199,15 +213,7 @@ class ApiContextAssembler(
                     toolCallDetails = msgs.filterIsInstance<ToolCall>().associate {
                         it.id to ((it.rawToolName ?: HarnessApiMapper.apiName(it.tool)) to it.args)
                     },
-                    budgetTokens = ContextWindowPolicy.foldingLimitFor(
-                        budget = budgetTokens,
-                        ratioPercent = foldingRatioPercent,
-                        systemTokens = ContextWindowPolicy.estimateTokens(systemPrompt) +
-                            ContextWindowPolicy.estimateTokens(compactedContext.summaryLayer) +
-                            recallTokens(),
-                        reserveTokens = model.compactionReserveTokens,
-                        toolSchemaReserveTokens = toolSchemaReserveTokens,
-                    ),
+                    budgetTokens = foldingBudget,
                 )
             }
 

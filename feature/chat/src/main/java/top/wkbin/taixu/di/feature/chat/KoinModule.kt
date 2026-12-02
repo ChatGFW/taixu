@@ -32,6 +32,7 @@ val featureChatModule = module {
             systemPromptBuilder = get(),
             sessionDao = get(),
             aiModelDao = get(),
+            modelGroupRepository = get(),
             workspaceManager = get(),
             settingsDataStore = get(),
             linuxRuntime = get(),

@@ -11,14 +11,24 @@ import top.wkbin.taixu.harness.plugins.ExternalProviderConnectionProbe
 import top.wkbin.taixu.harness.plugins.HarnessPlugin
 import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
 import top.wkbin.taixu.harness.plugins.builtinHarnessPlugins
+import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 
 internal val providerModule = module {
+    single { ModelFailoverTracker() }
     single<ExternalProviderProbe> { ExternalProviderConnectionProbe(get(), get(), get()) }
     single { ExternalHarnessPlugins(get(), get()) }
     single { val external = get<ExternalHarnessPlugins>()
         HarnessPluginRegistry(builtinHarnessPlugins() + getAll<HarnessPlugin>(), external::plugins)
     }
-    single { ProviderModelResolver(providerRepository = get(), modelDao = get(), settingsDataStore = get()) }
+    single {
+        ProviderModelResolver(
+            providerRepository = get(),
+            modelDao = get(),
+            settingsDataStore = get(),
+            modelGroupRepository = get(),
+            failoverTracker = get(),
+        )
+    }
     single { val plugins = get<HarnessPluginRegistry>(); val json = get<kotlinx.serialization.json.Json>()
         ProviderTransport(client = get(), json = json, budgetGuard = get(), adapters = { client ->
             LlmApiRegistry(

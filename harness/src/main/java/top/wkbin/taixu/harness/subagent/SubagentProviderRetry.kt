@@ -9,18 +9,20 @@ import top.wkbin.taixu.harness.LlmOutputLimitException
 import top.wkbin.taixu.harness.ModelConfig
 import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.harness.outputRecoveryModel
+import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 
-/** 子智能体单轮请求：网络重试 + 输出预算翻倍恢复。 */
+/** 子智能体单轮请求：网络重试 + 输出预算翻倍恢复 + 模型组候选链自动降级。 */
 internal suspend fun subagentChatWithRetry(
     providerClient: ProviderClient,
     model: ModelConfig,
     messages: List<ApiMessage>,
     text: StringBuilder, sessionKey: String? = null,
 ): ChatResult {
+    val fallbacks = ArrayDeque(model.fallbackCandidates)
+    val tracker = ModelFailoverTracker()
     var requestModel = model
     var networkAttempts = 0
     var outputRecoveries = 0
-    var lastFailure: IOException? = null
     while (true) {
         try {
             return providerClient.chatStream(requestModel, messages, onReasoning = {}, sessionKey = sessionKey) { text.append(it) }
@@ -34,14 +36,28 @@ internal suspend fun subagentChatWithRetry(
             } else {
                 null
             }
-            if (recovered == null) throw limit
-            outputRecoveries++
-            requestModel = recovered
+            if (recovered != null) {
+                outputRecoveries++
+                requestModel = recovered
+                continue
+            }
+            if (fallbacks.isNotEmpty() && tracker.shouldFailover(limit, requestModel.fallbackPolicy)) {
+                requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
+                networkAttempts = 0; outputRecoveries = 0
+                continue
+            }
+            throw limit
         } catch (failure: IOException) {
-            lastFailure = failure
             text.clear()
             networkAttempts++
-            if (networkAttempts >= NETWORK_ATTEMPTS) throw failure
+            if (networkAttempts >= NETWORK_ATTEMPTS) {
+                if (fallbacks.isNotEmpty() && tracker.shouldFailover(failure, requestModel.fallbackPolicy)) {
+                    requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
+                    networkAttempts = 0; outputRecoveries = 0
+                    continue
+                }
+                throw failure
+            }
             delay(NETWORK_RETRY_DELAY_MS)
         }
     }

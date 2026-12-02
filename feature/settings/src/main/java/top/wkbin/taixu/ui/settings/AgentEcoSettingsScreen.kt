@@ -75,7 +75,7 @@ fun AgentEcoSettingsScreen(
                     SettingsRow(icon = RuntimeIconName.Bot, title = "子智能体角色", subtitle = stringResource(R.string.settings_nav_roles_summary), onClick = onOpenSubagentSettings, tonalIcon = true)
                 }
                 PreferenceSurface(first = false, last = false) {
-                    SettingsRow(icon = RuntimeIconName.Sparkles, title = "Skills 与插件", subtitle = stringResource(R.string.settings_nav_skills_summary), onClick = onOpenSkillSettings, tonalIcon = true)
+                    SettingsRow(icon = RuntimeIconName.Sparkles, title = "Skills 技能库", subtitle = stringResource(R.string.settings_nav_skills_summary), onClick = onOpenSkillSettings, tonalIcon = true)
                 }
                 PreferenceSurface(first = false, last = true) {
                     SettingsRow(

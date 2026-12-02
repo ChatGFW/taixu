@@ -11,10 +11,8 @@ val featureOnboardingModule = module {
             context = get(),
             settings = get(),
             linuxRuntime = get(),
-            providerRepository = get(),
             providerCatalogRepository = get(),
             modelDiscovery = get(),
-            toolManager = get(),
             profileWriter = get(),
             profileBackupCodec = get(),
         )

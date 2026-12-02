@@ -39,10 +39,8 @@ class OnboardingViewModel(
     private val context: Context,
     private val settings: OnboardingPreferences,
     private val linuxRuntime: LinuxRuntime,
-    private val providerRepository: ProviderRepository,
     private val providerCatalogRepository: AgentProviderCatalog,
     private val modelDiscovery: AgentModelDiscovery,
-    private val toolManager: ToolManager,
     private val profileWriter: AiProfileWriter,
     private val profileBackupCodec: AiProfileBackupCodec,
 ) : ViewModel() {
@@ -59,20 +57,6 @@ class OnboardingViewModel(
         OnboardingStatus(loaded = loaded, completed = completed)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, OnboardingStatus())
     val runtimeState: StateFlow<RuntimeState> = linuxRuntime.state
-
-    /** 引导页可见的套件。按需能力（如 MCP 能力仓库）不默认勾选，但仍可在这里被用户主动勾上。 */
-    val devSuites: List<PluginBundle> = BuiltinPluginBundles.bundles
-
-    private val _selectedSuites = MutableStateFlow<Set<String>>(
-        BuiltinPluginBundles.bundles.filter { it.defaultSelected }.map { it.id }.toSet(),
-    )
-    val selectedSuites = _selectedSuites.asStateFlow()
-
-    private val _isInstallingPlugins = MutableStateFlow(false)
-    val isInstallingPlugins = _isInstallingPlugins.asStateFlow()
-
-    private val _pluginInstallProgress = MutableStateFlow<String?>(null)
-    val pluginInstallProgress = _pluginInstallProgress.asStateFlow()
 
     private val _distribution = MutableStateFlow("ubuntu")
     val distribution = _distribution.asStateFlow()
@@ -238,45 +222,6 @@ class OnboardingViewModel(
     fun retryReady() {
         if (linuxRuntime.state.value is RuntimeState.Initializing) return
         restoreInstalledState()
-    }
-
-    fun toggleSuite(id: String) {
-        val current = _selectedSuites.value
-        _selectedSuites.value = if (id in current) current - id else current + id
-    }
-
-    fun skipSuites() {
-        _page.value = 2
-    }
-
-    fun installSelectedSuitesAndProceed() {
-        val selected = _selectedSuites.value.toSet()
-        _page.value = 2
-        if (selected.isEmpty()) return
-
-        viewModelScope.launch(Dispatchers.IO) {
-            _isInstallingPlugins.value = true
-            var failure: String? = null
-            try {
-                toolManager.batchInstallSuites(selected).collect { event ->
-                    if (event is InstallEvent.Progress) {
-                        _pluginInstallProgress.value = event.message
-                    }
-                }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (e: Exception) {
-                // 套件是可选组件，失败不阻断引导流程；但异常不能吞掉，留一条可诊断的状态。
-                failure = e.message ?: "未知错误"
-            } finally {
-                _isInstallingPlugins.value = false
-                _pluginInstallProgress.value = failure?.let { "套件安装失败：$it" }
-            }
-        }
-    }
-
-    fun setModelName(name: String) {
-        _modelName.value = name
     }
 
     fun importProfileFromJson(rawJson: String): Result<AiModelProfileExport> {

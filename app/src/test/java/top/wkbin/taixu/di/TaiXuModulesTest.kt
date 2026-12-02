@@ -27,6 +27,7 @@ import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.PluginLibraryPreferences
 import top.wkbin.taixu.core.datastore.PluginPreferences
+import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
 import top.wkbin.taixu.core.security.SecretRedactor
 import top.wkbin.taixu.core.tools.InstalledPluginCatalog
 import top.wkbin.taixu.core.tools.PluginReceiptStore
@@ -52,6 +53,7 @@ import top.wkbin.taixu.iteration.engine.TaiXuDevBuildCoordinator
 import top.wkbin.taixu.plugin.api.PluginDescriptor
 import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalog
+import top.wkbin.taixu.runtime.cleanup.WorkspaceCleanupEngine
 import top.wkbin.taixu.runtime.bridge.FullAccessGrant
 import top.wkbin.taixu.runtime.browser.tools.BrowserMcpResources
 import top.wkbin.taixu.runtime.browser.tools.BrowserMcpTools
@@ -102,6 +104,8 @@ class TaiXuModulesTest {
                 definition<PluginPreferences>(androidx.datastore.core.DataStore::class),
                 definition<PluginLibraryPreferences>(androidx.datastore.core.DataStore::class),
                 definition<ContainerBackendPreferences>(androidx.datastore.core.DataStore::class),
+                definition<StorageMaintenancePreferences>(androidx.datastore.core.DataStore::class),
+                definition<WorkspaceCleanupEngine>(Function1::class),
                 definition<EncryptedRemoteServerRepository>(android.util.AtomicFile::class, Function1::class),
                 // The build coordinator's adapter and default callbacks are constructed by its lambda.
                 definition<TaiXuDevBuildCoordinator>(

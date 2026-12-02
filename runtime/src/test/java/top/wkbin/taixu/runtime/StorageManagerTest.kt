@@ -214,6 +214,17 @@ class StorageManagerTest {
         }
         gate.activity { }
     }
+    @Test fun browserScreenshotsCleanOnlyExpiredPngsLeavingRecentAndImportsIntact() = runBlocking {
+        val oldShot = write(File(context.cacheDir, "taixu-browser/screenshots/tab1/old.png"), 300, old = true)
+        val freshShot = write(File(context.cacheDir, "taixu-browser/screenshots/tab1/fresh.png"), 200, old = false)
+        val importZip = write(File(context.cacheDir, "import-staging.zip"), 400, old = true)
+        val usage = manager.inspect()
+        assertEquals(300L, usage.safeCleanableBytes)
+        assertEquals(300L, manager.quickSafeClean().getOrNull())
+        assertTrue(!oldShot.exists())
+        assertTrue(freshShot.exists())
+        assertTrue(importZip.exists())
+    }
     private class TestContext(private val root: File) : ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
         override fun getFilesDir(): File = File(root, "files").apply { mkdirs() }

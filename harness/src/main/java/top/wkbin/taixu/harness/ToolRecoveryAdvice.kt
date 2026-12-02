@@ -68,9 +68,15 @@ internal fun ToolResult.withRecoveryAdvice(tool: HarnessTool? = null): ToolResul
             ToolRecoveryAction("inspect_failure", "读取日志并核验命令可能产生的部分副作用，区分路径、依赖、语法和超时问题。"),
             ToolRecoveryAction("change_strategy", "修正原因后再决定下一步；命令退出失败不证明此前操作均未生效。"),
         )
+        tool == HarnessTool.MCP -> {
+            val diagnosis = top.wkbin.taixu.harness.core.McpLifecycleDiagnostics.diagnoseError(output)
+            listOf(ToolRecoveryAction(diagnosis.actionKind, "[phase=${diagnosis.phase.wireName}] ${diagnosis.guidance}"))
+        }
         else -> listOf(ToolRecoveryAction("inspect_failure", "按错误信息核对参数、能力和当前状态，调整策略后再继续。"))
     }
-    val blocked = errorCode == "PLAN_BLOCKED" || errorCode == "TOOL_CHECKPOINT_BLOCKED"
+    val mcpNonRecoverable = tool == HarnessTool.MCP &&
+        !top.wkbin.taixu.harness.core.McpLifecycleDiagnostics.diagnoseError(output).recoverable
+    val blocked = errorCode == "PLAN_BLOCKED" || errorCode == "TOOL_CHECKPOINT_BLOCKED" || mcpNonRecoverable
     return copy(recovery = ToolRecoveryAdvice(recoverable = !blocked, retrySameArguments = false, nextActions = actions))
 }
 

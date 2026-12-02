@@ -35,4 +35,4 @@ internal fun OkHttpClient.withRequestDiagnostics(
     }.build()
 }
 
-private const val MAX_CAPTURE_BYTES = 24_000_000L
+private const val MAX_CAPTURE_BYTES = 2_000_000L

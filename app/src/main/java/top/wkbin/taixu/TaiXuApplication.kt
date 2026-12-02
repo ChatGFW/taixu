@@ -2,6 +2,7 @@ package top.wkbin.taixu
 
 import android.annotation.SuppressLint
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.database.CursorWindow
 import android.util.Log
 import androidx.work.Configuration
@@ -33,6 +34,8 @@ import top.wkbin.taixu.harness.bot.BotAssignmentTracker
 import top.wkbin.taixu.harness.browser.BrowserMcpBootstrap
 import top.wkbin.taixu.harness.groupchat.GroupChatDispatcher
 import top.wkbin.taixu.harness.model.ModelsDevUpdater
+import top.wkbin.taixu.harness.projection.SessionMessageProjector
+import top.wkbin.taixu.harness.session.SessionTreeStore
 import top.wkbin.taixu.harness.workflow.WorkflowRunManager
 import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
@@ -81,6 +84,8 @@ class TaiXuApplication : Application(), Configuration.Provider {
 
     private val appLoggerLazy: Lazy<AppLogger> = inject()
     private val virtualDisplayCoordinatorLazy: Lazy<VirtualDisplayCoordinator> = inject()
+    private val sessionTreeStoreLazy: Lazy<SessionTreeStore> = inject()
+    private val sessionMessageProjectorLazy: Lazy<SessionMessageProjector> = inject()
 
     /**
      * 内存水位哨兵：低频采样堆水位，越过 85% 时先释放"可再生数据"（视频等待缓冲等）
@@ -201,6 +206,25 @@ class TaiXuApplication : Application(), Configuration.Provider {
         super.onTerminate()
     }
 
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            trimRegenerableCaches()
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        trimRegenerableCaches()
+    }
+
+    private fun trimRegenerableCaches() {
+        if (virtualDisplayCoordinatorLazy.isInitialized()) virtualDisplayCoordinatorLazy.value.trimVideoBuffers()
+        if (sessionTreeStoreLazy.isInitialized()) sessionTreeStoreLazy.value.trimMemory()
+        if (sessionMessageProjectorLazy.isInitialized()) sessionMessageProjectorLazy.value.trimMemory()
+    }
+
     /** Retry after notification permission is granted, without forcing early Harness construction. */
     fun refreshAgentNotifications() {
         if (harnessLoopLazy.isInitialized() && harnessLoopLazy.value.sessionRunStates.value.values.any {
@@ -210,13 +234,17 @@ class TaiXuApplication : Application(), Configuration.Provider {
 
     /**
      * 🌟 内存水位哨兵装配：注册"可再生数据"释放钩子并启动低频采样（30s 一次，85% 触发）。
-     * - shower-video-pending-frames：虚拟屏视频流等待 SPS/PPS 的包缓冲（历史 OOM 根因），
-     *   丢弃后画面随下一个 IDR 自动恢复；
-     * 触发与释放效果统一写入 AppLogger（runtime.log，磁盘轮转），崩溃时可对照时间线定位增长源。
+     * 钩子仅在对应单例已初始化时触发，避免在低内存紧急态反而因懒加载新建对象。
      */
     private fun installMemoryWatchdog() {
         memoryWatchdog.registerReleaser("shower-video-pending-frames") {
-            virtualDisplayCoordinatorLazy.value.trimVideoBuffers()
+            if (virtualDisplayCoordinatorLazy.isInitialized()) virtualDisplayCoordinatorLazy.value.trimVideoBuffers()
+        }
+        memoryWatchdog.registerReleaser("session-tree-decoded-branches") {
+            if (sessionTreeStoreLazy.isInitialized()) sessionTreeStoreLazy.value.trimMemory()
+        }
+        memoryWatchdog.registerReleaser("session-live-background-flows") {
+            if (sessionMessageProjectorLazy.isInitialized()) sessionMessageProjectorLazy.value.trimMemory()
         }
         memoryWatchdog.start()
     }

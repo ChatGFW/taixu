@@ -2,6 +2,7 @@ package top.wkbin.taixu.harness
 
 import top.wkbin.taixu.core.model.FirstResponseTimeoutPolicy
 import top.wkbin.taixu.core.model.McpToolInfo
+import top.wkbin.taixu.core.model.ModelFallbackPolicy
 import top.wkbin.taixu.harness.core.LlmApi
 import top.wkbin.taixu.harness.core.ModelCapabilities
 import top.wkbin.taixu.harness.core.ModelDescriptor
@@ -64,6 +65,16 @@ data class ModelConfig(
      * 由全局设置在解析模型时写入，不是供应商接口参数。
      */
     val firstResponseTimeoutMs: Long = FirstResponseTimeoutPolicy.DEFAULT_TIMEOUT_MS,
+    /** 路由候选标识（`profileId::model`），用于组内冷却隔离与恢复追踪。 */
+    val routeCandidateKey: String = "",
+    /** 所属故障转移组 ID；单档案解析时为 null。 */
+    val modelGroupId: String? = null,
+    /** 所属故障转移组名称；用于降级运行事件展示。 */
+    val modelGroupName: String? = null,
+    /** 组级降级触发策略。 */
+    val fallbackPolicy: ModelFallbackPolicy = ModelFallbackPolicy.RETRYABLE_FAILURES,
+    /** 当前组内按优先级排列的剩余候选模型链（不含自身）。 */
+    val fallbackCandidates: List<ModelConfig> = emptyList(),
 ) {
     /** Legacy flags are decoded once here; Responses retains its historical precedence. */
     val api: LlmApi

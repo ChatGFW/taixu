@@ -1,8 +1,6 @@
 package top.wkbin.taixu.harness
 
-import top.wkbin.taixu.core.model.AgentPlugin
 import top.wkbin.taixu.core.model.AgentSkill
-import top.wkbin.taixu.core.model.BuiltinPlugins
 import top.wkbin.taixu.core.model.BuiltinSkills
 import top.wkbin.taixu.core.model.AgentSubagent
 import top.wkbin.taixu.core.model.AgentDepartments
@@ -26,16 +24,6 @@ class AgentSkillPluginSerializationTest {
         assertEquals(presets.size, decoded.size)
         assertEquals("agent_context", decoded.first().id)
         assertNotNull(decoded.find { it.id == "linux_ops" })
-    }
-
-    @Test
-    fun testBuiltinPluginsPresets() {
-        val plugins = BuiltinPlugins.presets
-        assertTrue(plugins.isNotEmpty())
-        val encoded = json.encodeToString(plugins)
-        val decoded = json.decodeFromString<List<AgentPlugin>>(encoded)
-        assertEquals(plugins.size, decoded.size)
-        assertNotNull(decoded.find { it.id == "proot_health_probe" })
     }
 
     @Test

@@ -39,6 +39,7 @@ class ProotTempFilesCleanerTest {
         val result = ProotTempFilesCleaner.prune(tmpDir) { pid -> pid == 4242 }
         if (supportsSecureStream) {
             assertEquals(1, result.removed)
+            assertEquals(5L, result.freedBytes)
             assertFalse(result.incomplete)
             assertFalse(deadDir.exists())
         } else {
@@ -60,5 +61,29 @@ class ProotTempFilesCleanerTest {
         }
         assertEquals(0, result.removed)
         assertTrue(dir.isDirectory)
+    }
+
+    @Test
+    fun `inspectStaleBytes counts only dead pid regular files`() {
+        val tmpDir = tempFolder.newFolder("tmp-bytes")
+        File(tmpDir, "proot-1001-AbCd12/sub").apply {
+            mkdirs()
+            File(this, "a.bin").writeBytes(ByteArray(128))
+        }
+        File(tmpDir, "proot-2002-EfGh34").apply {
+            mkdirs()
+            File(this, "live.bin").writeBytes(ByteArray(512))
+        }
+        File(tmpDir, "not-proot").apply {
+            mkdirs()
+            File(this, "other.bin").writeBytes(ByteArray(256))
+        }
+
+        val stale = ProotTempFilesCleaner.inspectStaleBytes(
+            directory = tmpDir,
+            requireSecureStream = false,
+            isProcessGone = { pid -> pid == 1001 },
+        )
+        assertEquals(128L, stale)
     }
 }

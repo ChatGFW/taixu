@@ -4,7 +4,7 @@ import android.content.Context
 import java.io.File
 import java.nio.file.Path
 
-internal enum class StorageCleanup { NONE, OLD_LOG, DEPENDENCY, PROJECT_CACHE }
+internal enum class StorageCleanup { NONE, OLD_LOG, DEPENDENCY, PROJECT_CACHE, BROWSER_SCREENSHOT }
 
 /** 一个路径归属规则：文件按最长前缀只归属一次；[group] 为分类内的二级分组（发行版 / 项目 / 应用）。 */
 internal data class StorageRule(
@@ -56,8 +56,13 @@ internal class StorageRuleSet(
         rule(pathManager.baseDir, "app_data", "运行时元数据与其他文件", preserve)
         rule(pathManager.binDir, "app_data", "PRoot 运行组件", "运行 Linux 所需的原生组件，随应用更新")
         rule(context.getDatabasePath("taixu.db").parentFile!!, "conversations", "会话与应用数据库", "通过会话管理删除记录，保留数据库及 WAL/SHM 文件")
-        runCatching { context.cacheDir }.getOrNull()?.let {
-            rule(it, "cache", "应用导入与系统缓存", "可能包含正在导入的文件，由所属功能管理")
+        runCatching { context.cacheDir }.getOrNull()?.let { cache ->
+            rule(cache, "cache", "应用导入与系统缓存", "可能包含正在导入的文件，由所属功能管理")
+            rule(
+                File(cache, "taixu-browser/screenshots"), "cache", "内置浏览器截图缓存",
+                "仅清理超过 7 天且未修改的页面截图（.png）；近期截图保留",
+                StorageCleanup.BROWSER_SCREENSHOT, StorageRiskLevel.SAFE,
+            )
         }
         runCatching { context.codeCacheDir }.getOrNull()?.let { rule(it, "app_data", "应用代码缓存", "由 Android 管理") }
         rule(pathManager.cacheDir, "cache", "下载与离线安装归档", "保留离线安装与下载中的文件；应由安装管理确认完成后删除")

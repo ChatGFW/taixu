@@ -23,8 +23,12 @@ import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.harness.SearchWebToolBackend
 import top.wkbin.taixu.harness.ToolExecutor
 import top.wkbin.taixu.harness.WorkspaceFileAccess
+import top.wkbin.taixu.harness.WorkspaceFileRegistrar
 import top.wkbin.taixu.harness.WorkspaceMutationSnapshots
 import top.wkbin.taixu.harness.WorkspaceToolBackend
+import top.wkbin.taixu.harness.checkpoint.workspaceGuardrailsPlugin
+import top.wkbin.taixu.harness.plugins.HarnessPlugin
+import top.wkbin.taixu.harness.plugins.workspaceCleanupPlugin
 import top.wkbin.taixu.harness.bot.BotCapabilityScope
 import top.wkbin.taixu.harness.bot.RepositoryBotCapabilityScope
 import top.wkbin.taixu.harness.directory.CapabilityToolGateway
@@ -62,6 +66,15 @@ internal val toolBackendModule = module {
     single { SessionExecutionEnvironments(get()) }
     single { get<HarnessPluginRegistry>().checkpoints() }
     single { WorkspaceMutationSnapshots(store = get(), events = get()) }
+    single { WorkspaceFileRegistrar(registry = get()) }
+    single<HarnessPlugin>(org.koin.core.qualifier.named("taixu.workspace-cleanup")) { workspaceCleanupPlugin(engine = get()) }
+    single<HarnessPlugin>(org.koin.core.qualifier.named("taixu.workspace-guardrails")) {
+        val files = get<WorkspaceFileAccess>()
+        workspaceGuardrailsPlugin(
+            operationsFor = { workspace -> if (workspace.isNotBlank()) files.withBase(workspace) else files },
+            environments = get(),
+        )
+    }
     single {
         val files = get<WorkspaceFileAccess>()
         val settings = get<SettingsDataStore>()
@@ -102,6 +115,7 @@ internal val toolBackendModule = module {
                     }
                 }.getOrDefault(HashlinePolicy.DEFAULT)
             },
+            fileRegistrar = get(),
         )
     }
     // 领域能力后端：各域独立持有自己的运行时依赖，ToolExecutor 只做管道编排与路由。
@@ -132,6 +146,7 @@ internal val toolBackendModule = module {
             settingsDataStore = get(),
             workflowSignals = get(),
             environments = get(),
+            fileRegistrar = get(),
         )
     }
     single {
@@ -140,6 +155,7 @@ internal val toolBackendModule = module {
             fileAccess = get(),
             mutationSnapshots = get(),
             environments = get(),
+            fileRegistrar = get(),
         )
     }
     single {

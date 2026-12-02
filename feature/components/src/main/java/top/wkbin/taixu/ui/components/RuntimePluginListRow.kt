@@ -30,9 +30,11 @@ fun RuntimePluginListRow(title: String, subtitle: String, icon: RuntimeIconName,
                 MiuixTheme.colorScheme.onSurface)
         },
         endActions = {
-            if (status.isNotBlank()) Text(status, Modifier.widthIn(max = 76.dp), style = MiuixTheme.textStyles.footnote1,
+            if (status.isNotBlank()) Text(status,
+                Modifier.widthIn(max = 76.dp).then(if (onClick != null) Modifier.padding(end = 8.dp) else Modifier),
+                style = MiuixTheme.textStyles.footnote1,
                 color = MiuixTheme.colorScheme.onSurfaceVariantActions, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (onClick != null) RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(18.dp), MiuixTheme.colorScheme.onSurfaceVariantActions)
+            if (onClick != null) RuntimePreferenceArrowEndAction()
         },
     ) {
         Text(title, style = MiuixTheme.textStyles.headline1, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)

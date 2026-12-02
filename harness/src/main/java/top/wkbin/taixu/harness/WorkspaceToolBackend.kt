@@ -15,6 +15,7 @@ import top.wkbin.taixu.harness.text.HashlineEditArgs
 import top.wkbin.taixu.harness.text.HashlineEditStats
 import top.wkbin.taixu.harness.text.HashlinePolicy
 import top.wkbin.taixu.harness.text.UnifiedDiffGenerator
+import top.wkbin.taixu.harness.text.WorkspaceReadSelectors
 import top.wkbin.taixu.runtime.environment.FileFingerprint
 import top.wkbin.taixu.runtime.environment.HashlineAnchors
 import top.wkbin.taixu.runtime.environment.WorkspaceEditOutcome
@@ -41,6 +42,7 @@ class WorkspaceToolBackend(
     private val imagePayload: (String) -> String = ImagePayloadCompressor::downscaleDataUrl,
     private val environments: SessionExecutionEnvironments? = null,
     private val hashlinePolicy: () -> HashlinePolicy = { HashlinePolicy.DEFAULT },
+    private val fileRegistrar: WorkspaceFileRegistrar? = null,
 ) : ToolBackend<WorkspaceToolRequest, WorkspaceToolOutcome> {
     override suspend fun execute(request: WorkspaceToolRequest): WorkspaceToolOutcome {
         currentCoroutineContext().ensureActive()
@@ -72,6 +74,13 @@ class WorkspaceToolBackend(
             val fingerprint = try { operations.fingerprint(path).getOrNull() }
                 catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                 catch (_: Exception) { null }
+            fileRegistrar?.recordWrite(
+                workspace = request.workspace, path = relative ?: path, sessionId = request.sessionId,
+                originTool = HarnessApiMapper.apiName(request.tool),
+                lifecycleHint = request.args["lifecycle"]?.jsonPrimitive?.content,
+                purpose = request.args["purpose"]?.jsonPrimitive?.content.orEmpty(),
+                sha256 = fingerprint?.sha256, sizeBytes = fingerprint?.bytes ?: 0L,
+            )
             val artifacts = if (relative != null && fingerprint != null) listOf(
                 ToolFileArtifacts.observation(relative, fingerprint,
                     if (request.tool == HarnessTool.WRITE) FileArtifactOrigin.AFTER_WRITE else FileArtifactOrigin.AFTER_EDIT,
@@ -92,12 +101,16 @@ class WorkspaceToolBackend(
             return operations.search(path, query, maxResults, redactSearchLine).output(actionName = "search")
         }
         require("max_results" !in args) { "max_results 仅适用于 query 检索" }
-        val mime = imageMime(path)
+        val mime = imageMime(WorkspaceReadSelectors.splitPathOnly(path))
         if (mime == null) {
-            val offset = args["offset"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
-            val limit = args["limit"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
             val anchors = args["anchors"]?.jsonPrimitive?.content?.trim()?.toBooleanStrictOrNull()
                 ?: hashlinePolicy().readAnchorsDefault
+            val resolvedSelector = WorkspaceReadSelectors.resolve(operations, path, args)
+            if (resolvedSelector != null) {
+                return WorkspaceReadSelectors.execute(operations, resolvedSelector, anchors).output(actionName = "read")
+            }
+            val offset = args["offset"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
+            val limit = args["limit"]?.jsonPrimitive?.content?.trim()?.toIntOrNull()
             return operations.read(path, offset, limit, anchors).output(actionName = "read")
         }
         return when (val bytes = operations.readRawBytes(path)) {

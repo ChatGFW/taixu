@@ -36,6 +36,7 @@ class LinuxCommandToolBackend(
     private val settingsDataStore: AgentPreferences? = null,
     private val workflowSignals: WorkflowSignalBus? = null,
     private val environments: SessionExecutionEnvironments? = null,
+    private val fileRegistrar: WorkspaceFileRegistrar? = null,
 ) : ToolBackend<LinuxCommandRequest, Pair<Boolean, String>> {
 
     override suspend fun execute(request: LinuxCommandRequest): Pair<Boolean, String> {
@@ -111,6 +112,8 @@ class LinuxCommandToolBackend(
             metadata?.set(ToolFileArtifacts.METADATA_KEY, ToolFileArtifacts.encode(artifacts.files, artifacts.complete))
             if (isSuccess) artifacts.files.filter { it.origin == FileArtifactOrigin.NEW_AFTER_COMMAND || it.origin == FileArtifactOrigin.CHANGED_AFTER_COMMAND }.forEach {
                 workflowSignals?.emit(WorkflowSignal.ApkGenerated(projectName, cwd, "${environment!!.id.workspace.trimEnd('/')}/${it.path}", sha256 = it.sha256, sizeBytes = it.bytes))
+                fileRegistrar?.recordArtifact(workspace, it.path, sessionId, "base:build",
+                    top.wkbin.taixu.core.model.WorkspaceFileCategory.BUILD_ARTIFACT, "构建输出产物", it.sha256, it.bytes)
             }
         } else if (isLikelyBuildCommand(command)) {
             metadata?.set(ToolFileArtifacts.METADATA_KEY, ToolFileArtifacts.encode(emptyList(), complete = false))

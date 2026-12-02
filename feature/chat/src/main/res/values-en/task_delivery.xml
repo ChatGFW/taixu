@@ -39,4 +39,8 @@
     <string name="delivery_preview_too_large">Preview supports files up to 1 MiB. Opening with a system app.</string>
     <string name="delivery_preview_binary">Binary files open with a system app.</string>
     <string name="delivery_preview_unreadable">Unable to read the preview. Trying a system app.</string>
+    <string name="delivery_green_build_verified">Verification: workspace build passed after latest file change</string>
+    <string name="delivery_green_check_verified">Verification: test/lint check passed after latest file change</string>
+    <string name="delivery_green_stale">Verification warning: files changed again after the last passing check</string>
+    <string name="delivery_green_unverified">Verification: no build or test command passed after file changes</string>
 </resources>

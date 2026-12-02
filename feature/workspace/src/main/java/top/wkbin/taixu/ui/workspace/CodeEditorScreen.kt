@@ -41,7 +41,7 @@ fun CodeEditorScreen(projectName: String, relativePath: String, onBack: () -> Un
     val model = previewOrNull { koinViewModel<WorkspaceEditorViewModel>() }
     val tabs by model?.state?.collectAsStateWithLifecycle() ?: previewStateOf(WorkspaceEditorState())
     val file = tabs.active
-    val state by file?.state?.collectAsStateWithLifecycle() ?: previewStateOf(EditorFileState())
+    val state = file?.state?.collectAsStateWithLifecycle()?.value ?: EditorFileState()
     var editor by remember(file) { mutableStateOf<CodeEditor?>(null) }
     var wordWrap by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }

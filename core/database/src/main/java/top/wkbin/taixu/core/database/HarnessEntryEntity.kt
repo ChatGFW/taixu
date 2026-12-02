@@ -34,6 +34,19 @@ data class HarnessEntryEntity(
 )
 
 /**
+ * 会话树拓扑与轻量元数据行（不含 payloadJson）：供分支浏览器与子任务起点定位构建父子链，
+ * 避免全表拉取大体积 payloadJson 与还原外置 Blob 文件导致 Java 堆 OOM。
+ */
+data class HarnessEntryHeader(
+    val sequence: Long,
+    val id: String,
+    val parentId: String?,
+    val createdAt: Long,
+    val entryType: String,
+    val customType: String?,
+)
+
+/**
  * 用量统计的 SQL 聚合行（按会话 + 消息类型分组）。
  *
  * 存在的意义：避免把整张 harness_entries（含巨大 payloadJson）读进内存造成 OOM。

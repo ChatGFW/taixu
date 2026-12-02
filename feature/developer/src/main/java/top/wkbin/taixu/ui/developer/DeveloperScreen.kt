@@ -85,11 +85,6 @@ internal fun LocalDeveloperScreen(
     val agentLoggingEnabled by viewModel?.agentLoggingEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val agentLogSize by viewModel?.agentLogSize?.collectAsStateWithLifecycle() ?: previewStateOf(0L)
     val agentLogLocation by viewModel?.agentLogLocation?.collectAsStateWithLifecycle() ?: previewStateOf("")
-    val adbState by viewModel?.adbState?.collectAsStateWithLifecycle() ?: previewStateOf(EmbeddedAdbManager.ConnectionState.Disconnected)
-    val adbDiscovery by viewModel?.adbDiscovery?.collectAsStateWithLifecycle() ?: previewStateOf(EmbeddedAdbManager.DiscoveryState())
-    val adbBusy by viewModel?.adbBusy?.collectAsStateWithLifecycle() ?: previewStateOf(false)
-    val adbMessage by viewModel?.adbMessage?.collectAsStateWithLifecycle() ?: previewStateOf(null)
-    val logcatOutput by viewModel?.logcatOutput?.collectAsStateWithLifecycle() ?: previewStateOf("")
     var manifestUrl by remember(savedManifestUrl) { mutableStateOf(savedManifestUrl) }
     var signatureUrl by remember(savedSignatureUrl) { mutableStateOf(savedSignatureUrl) }
     var publicKey by remember(savedPublicKey) { mutableStateOf(savedPublicKey) }
@@ -98,17 +93,7 @@ internal fun LocalDeveloperScreen(
     var showResetConfirmation by remember { mutableStateOf(false) }
     var showAgentLogDialog by remember { mutableStateOf(false) }
     var agentLogText by remember { mutableStateOf("") }
-    var pairingCode by remember { mutableStateOf("") }
-    var logcatPackage by remember { mutableStateOf("") }
-    var logcatTag by remember { mutableStateOf("") }
-    var logcatKeyword by remember { mutableStateOf("") }
-    var logcatLines by remember { mutableStateOf("200") }
-    var logcatPriority by remember { mutableStateOf('V') }
     val context = androidx.compose.ui.platform.LocalContext.current
-
-    LaunchedEffect(adbState) {
-        if (adbState is EmbeddedAdbManager.ConnectionState.Connected) pairingCode = ""
-    }
 
     Scaffold(
         containerColor = RuntimeTheme.colorScheme.background,
@@ -157,143 +142,6 @@ internal fun LocalDeveloperScreen(
                     InfoRow("架构", result.architecture ?: "-")
                     Spacer(Modifier.height(8.dp))
                     InfoRow("工作区可写", if (result.workspaceWritable) "是" else "否")
-                }
-            }
-
-            SectionHeader("无线 ADB · Logcat", "mDNS 自动发现动态端口；成功配对一次后自动重连")
-            RuntimeCard(Modifier.fillMaxWidth()) {
-                val connected = adbState as? EmbeddedAdbManager.ConnectionState.Connected
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    IconTile(RuntimeIconName.Terminal)
-                    Column(Modifier.weight(1f)) {
-                        Text("内置无线 ADB", style = RuntimeTheme.typography.titleMedium)
-                        Text(
-                            when (val current = adbState) {
-                                EmbeddedAdbManager.ConnectionState.Disconnected -> "未连接"
-                                EmbeddedAdbManager.ConnectionState.Discovering -> "正在通过 mDNS 发现端口"
-                                EmbeddedAdbManager.ConnectionState.Pairing -> "正在安全配对"
-                                EmbeddedAdbManager.ConnectionState.Connecting -> "正在连接"
-                                is EmbeddedAdbManager.ConnectionState.Connected -> "${current.host}:${current.port}"
-                                is EmbeddedAdbManager.ConnectionState.Failed -> current.message
-                            },
-                            style = RuntimeTheme.typography.bodySmall,
-                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                        )
-                    }
-                    StatusBadge(if (connected != null) "已连接" else "未就绪", if (connected != null) RuntimeTheme.colorScheme.secondary else RuntimeTheme.colorScheme.primary)
-                }
-                Spacer(Modifier.height(10.dp))
-                Text(
-                    "已发现：配对端口 ${adbDiscovery.pairingEndpoints.size} 个 · 连接端口 ${adbDiscovery.connectEndpoints.size} 个",
-                    style = RuntimeTheme.typography.labelSmall,
-                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                RuntimeFilledTextField(
-                    value = pairingCode,
-                    onValueChange = { value -> pairingCode = value.filter(Char::isDigit).take(6) },
-                    modifier = Modifier.fillMaxWidth(),
-                    labelText = resolveLocalizedString("一次性 6 位配对码"),
-                    supportingText = { Text("先在系统“无线调试”中打开“使用配对码配对设备”；端口无需手填") },
-                    singleLine = true,
-                )
-                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { viewModel?.pairWirelessAdb(pairingCode) },
-                        enabled = !adbBusy && pairingCode.length == 6 && adbDiscovery.pairingEndpoints.isNotEmpty(),
-                        modifier = Modifier,
-                    ) { Text("配对并连接") }
-                    OutlinedButton(
-                        onClick = { viewModel?.connectWirelessAdb() },
-                        enabled = !adbBusy && adbDiscovery.connectEndpoints.isNotEmpty(),
-                        modifier = Modifier,
-                    ) { Text("重新连接") }
-                }
-                adbMessage?.let {
-                    Spacer(Modifier.height(10.dp))
-                    Text(it, style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-                }
-
-                Spacer(Modifier.height(18.dp))
-                Text("应用日志抓取", style = RuntimeTheme.typography.titleMedium)
-                Spacer(Modifier.height(10.dp))
-                RuntimeFilledTextField(
-                    value = logcatPackage,
-                    onValueChange = { logcatPackage = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    labelText = resolveLocalizedString("包名（留空抓取全部）"),
-                    singleLine = true,
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RuntimeFilledTextField(
-                        value = logcatTag,
-                        onValueChange = { logcatTag = it },
-                        modifier = Modifier.weight(1f),
-                        labelText = resolveLocalizedString("Tag（可选）"),
-                        singleLine = true,
-                    )
-                    RuntimeFilledTextField(
-                        value = logcatLines,
-                        onValueChange = { logcatLines = it.filter(Char::isDigit).take(4) },
-                        modifier = Modifier.weight(0.55f),
-                        labelText = resolveLocalizedString("行数"),
-                        singleLine = true,
-                    )
-                }
-                RuntimeFilledTextField(
-                    value = logcatKeyword,
-                    onValueChange = { logcatKeyword = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    labelText = resolveLocalizedString("关键词（可选，忽略大小写）"),
-                    singleLine = true,
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf('V', 'D', 'I', 'W', 'E', 'F').forEach { priority ->
-                        if (priority == logcatPriority) {
-                            Button(onClick = { logcatPriority = priority }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text(priority.toString()) }
-                        } else {
-                            OutlinedButton(onClick = { logcatPriority = priority }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 2.dp, vertical = 6.dp)) { Text(priority.toString()) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = { viewModel?.captureLogcat(logcatPackage, logcatTag, logcatPriority, logcatKeyword, logcatLines.toIntOrNull() ?: 200) },
-                        enabled = connected != null && !adbBusy,
-                        modifier = Modifier,
-                    ) { Text("抓取日志") }
-                    OutlinedButton(onClick = { viewModel?.clearDeviceLogcat() }, enabled = connected != null && !adbBusy) { Text("清空") }
-                }
-                if (logcatOutput.isNotBlank()) {
-                    Spacer(Modifier.height(12.dp))
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = RuntimeTheme.colorScheme.surfaceContainerLowest,
-                        shape = RuntimeTheme.shapes.medium,
-                    ) {
-                        Text(
-                            logcatOutput,
-                            modifier = Modifier.padding(12.dp),
-                            style = RuntimeTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            clipboard.setPrimaryClip(ClipData.newPlainText("Logcat", logcatOutput))
-                            Toast.makeText(context, "日志已复制", Toast.LENGTH_SHORT).show()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("复制日志") }
                 }
             }
 
@@ -476,6 +324,7 @@ internal fun LocalDeveloperScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("• 将清除自行安装的软件包与系统修改", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                    Text("• 重置后将返回首次引导流程重新初始化沙箱", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
                     Text("• 不会删除 /workspace 中的项目代码", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.primary)
                 }
             },

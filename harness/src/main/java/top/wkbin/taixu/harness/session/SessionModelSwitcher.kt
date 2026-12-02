@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.core.database.AiModelRepository
 import top.wkbin.taixu.core.database.HarnessSessionRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.datastore.AgentPreferences
+import top.wkbin.taixu.core.model.ModelGroupIds
 import top.wkbin.taixu.harness.ContextWindowPolicy
 import top.wkbin.taixu.harness.ModelSwitchEvent
 import top.wkbin.taixu.harness.ProviderClient
@@ -28,13 +30,34 @@ class SessionModelSwitcher(
     private val compactionManager: CompactionManager,
     private val providerClient: ProviderClient? = null,
     private val messagePort: LiveMessagePort,
+    private val modelGroupRepository: ModelGroupRepository? = null,
 ) {
+    constructor(
+        sessionDao: HarnessSessionRepository,
+        modelDao: AiModelRepository,
+        settingsDataStore: AgentPreferences,
+        compactionManager: CompactionManager,
+        providerClient: ProviderClient? = null,
+        messagePort: LiveMessagePort,
+    ) : this(sessionDao, modelDao, settingsDataStore, compactionManager, providerClient, messagePort, null)
+
     data class Result(
         val switched: Boolean,
         val compacted: Boolean = false,
         val foldedMessageCount: Int = 0,
         val compactionPending: Boolean = false,
         val toContextTokens: Int = 0,
+    )
+
+    suspend fun switchToGroup(
+        sessionId: String,
+        groupId: String,
+        compactIfNeeded: Boolean = true,
+    ): Result = switchModel(
+        sessionId = sessionId,
+        profileId = ModelGroupIds.encode(ModelGroupIds.decode(groupId) ?: groupId),
+        variant = null,
+        compactIfNeeded = compactIfNeeded,
     )
 
     suspend fun switchModel(
@@ -44,12 +67,15 @@ class SessionModelSwitcher(
         compactIfNeeded: Boolean = true,
     ): Result {
         if (sessionId.isBlank()) return Result(switched = false)
-        val profile = modelDao.findById(profileId) ?: return Result(switched = false)
+        val target = resolveSwitchTarget(profileId, variant, modelDao, modelGroupRepository)
+            ?: return Result(switched = false)
         val session = sessionDao.findById(sessionId) ?: return Result(switched = false)
-        val resolvedVariant = canonicalVariant(profile, variant)
-        val previousProfile = session.modelId?.let { modelDao.findById(it) }
-        val previousVariant = canonicalVariant(previousProfile, session.modelVariant)
-        if (previousProfile?.id == profile.id && previousVariant == resolvedVariant) {
+        val previous = resolveSwitchTarget(session.modelId, session.modelVariant, modelDao, modelGroupRepository)
+        val profile = target.budgetProfile
+        val resolvedVariant = target.budgetVariant
+        if (previous?.persistedModelId == target.persistedModelId &&
+            previous.persistedVariant == target.persistedVariant
+        ) {
             return Result(
                 switched = false,
                 toContextTokens = ContextWindowPolicy.resolveBudget(
@@ -61,7 +87,12 @@ class SessionModelSwitcher(
             )
         }
 
-        sessionDao.setModelSelection(sessionId, profile.id, resolvedVariant, System.currentTimeMillis())
+        sessionDao.setModelSelection(
+            sessionId,
+            target.persistedModelId,
+            target.persistedVariant,
+            System.currentTimeMillis(),
+        )
 
         // 决策口径必须与 ApiContextAssembler 一致（clampedBudget，钳到 MAX_CONTEXT_BUDGET）：
         // 否则标称窗口 > 钳制上限的档案在切换时判定"无需压缩"，下一次请求组装又按钳制预算
@@ -74,12 +105,12 @@ class SessionModelSwitcher(
             modelId = resolvedVariant ?: profile.model,
             providerId = profile.provider,
         )
-        val fromBudget = previousProfile?.let { previous ->
+        val fromBudget = previous?.let { prev ->
             ContextWindowPolicy.resolveBudget(
-                previous.contextTokens,
+                prev.budgetProfile.contextTokens,
                 defaultBudget,
-                modelId = previousVariant ?: previous.model,
-                providerId = previous.provider,
+                modelId = prev.budgetVariant ?: prev.budgetProfile.model,
+                providerId = prev.budgetProfile.provider,
             )
         }
         val toContextTokensDisplay = ContextWindowPolicy.resolveBudget(
@@ -126,7 +157,9 @@ class SessionModelSwitcher(
                 // 压缩失败（DB 异常等）不得中断切换——模型绑定已落库，标记待压缩，
                 // 下一次请求组装会按新预算重新触发压缩。
                 val targetModelConfig = providerClient?.let { client ->
-                    runCatching { client.resolveConfigured(profile.id, resolvedVariant) }.getOrNull()
+                    runCatching {
+                        client.resolveConfigured(target.persistedModelId, target.persistedVariant)
+                    }.getOrNull()
                 }
                 try {
                     compactionManager.compact(sessionId, context, keepFrom, model = targetModelConfig)
@@ -152,8 +185,8 @@ class SessionModelSwitcher(
             ModelSwitchEvent(
                 id = "model-switch:${UUID.randomUUID()}",
                 createdAt = System.currentTimeMillis(),
-                fromLabel = modelLabel(previousProfile, previousVariant),
-                toLabel = modelLabel(profile, resolvedVariant),
+                fromLabel = previous?.displayLabel ?: modelLabel(null, null),
+                toLabel = target.displayLabel,
                 fromContextTokens = fromBudget,
                 toContextTokens = toContextTokensDisplay,
                 compacted = compacted,

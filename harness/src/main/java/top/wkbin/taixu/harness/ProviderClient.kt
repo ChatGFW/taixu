@@ -19,7 +19,6 @@ import kotlinx.serialization.json.jsonObject
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import top.wkbin.taixu.harness.directory.HostCapabilityDirectory
 import top.wkbin.taixu.harness.mcp.toApiToolDefinition
 import java.net.URI
@@ -331,9 +330,9 @@ internal class ChatApi(
                     header(name, value)
                 }
             }
-            // 直接序列化为 ByteArray，省去 JsonObject→String→ByteArray 中间的 String 副本，
+            // 直接流式序列化为 UTF-8 字节，省去 JsonObject.toString() 中间的完整 String 副本，
             // 高峰时减少一份完整请求体大小的临时堆驻留。
-            .post(requestJson.toString().encodeToByteArray().toRequestBody(ProviderClient.JSON_MEDIA_TYPE))
+            .post(requestJson.toJsonRequestBody(ProviderClient.JSON_MEDIA_TYPE))
             .build()
     }
 }
@@ -809,9 +808,9 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "read",
-                    description = "读取 UTF-8 文件（上限 1MB），路径为相对路径或 /workspace/ 路径；offset（1 起始）和 limit 用于分页。默认每行带 Hashline 锚点 n:h|正文（hash=fnv1a16），供 edit 的 ops 引用；anchors=false 可关闭。历史产物可携带 expected_sha256 核验版本；缺失/变更/无法核验明确失败，不自动重放原操作。可选 query 对文件或目录进行区分大小写的字面文本检索，返回相对路径和行号；max_results 默认50、上限100。检索有深度/文件/字节/时间限制，跳过符号链接、二进制及常见构建/依赖目录；不能与 offset/limit/expected_sha256 混用。远程未支持时改用当前环境 base/grep。",
+                    description = "读取 UTF-8 文件（上限 1MB），路径为相对路径或 /workspace/ 路径；offset（1 起始）和 limit 用于分页，或用 selector（conflicts 提取 Git 合并冲突块、raw 原文、或多区间如 10-25,180-210 / 50+30）。默认每行带 Hashline 锚点 n:h|正文（hash=fnv1a16），供 edit 的 ops 引用；anchors=false 可关闭。历史产物可携带 expected_sha256 核验版本；缺失/变更/无法核验明确失败，不自动重放原操作。可选 query 对文件或目录进行区分大小写的字面文本检索，返回相对路径和行号；max_results 默认50、上限100。检索有深度/文件/字节/时间限制，跳过符号链接、二进制及常见构建/依赖目录；不能与 offset/limit/selector/expected_sha256 混用。远程未支持时改用当前环境 base/grep。",
                     parameters = Json.parseToJsonElement(
-                        """{"type":"object","properties":{"path":{"type":"string","description":"文件路径；检索时也可为目录"},"offset":{"type":"integer","description":"起始行号（1 起始），可选"},"limit":{"type":"integer","description":"读取的最大行数，可选"},"anchors":{"type":"boolean","description":"是否输出 Hashline 行锚，默认 true"},"expected_sha256":{"type":"string","description":"历史产物的64位小写SHA-256；核验读取前后版本，仅限当前执行环境"},"query":{"type":"string","description":"可选，1–256 字符单行字面文本；不解释正则或 Shell"},"max_results":{"type":"integer","minimum":1,"maximum":100,"description":"仅检索使用，默认 50"}},"required":["path"]}""",
+                        """{"type":"object","properties":{"path":{"type":"string","description":"文件路径；检索时也可为目录"},"offset":{"type":"integer","description":"起始行号（1 起始），可选"},"limit":{"type":"integer","description":"读取的最大行数，可选"},"selector":{"type":"string","description":"可选行选择器：conflicts（提取全部 Git 冲突块含锚点）、raw（无前缀原文）、或多区间如 10-25,180-210 / 50+30；勿与 offset/limit/query 混用"},"anchors":{"type":"boolean","description":"是否输出 Hashline 行锚，默认 true"},"expected_sha256":{"type":"string","description":"历史产物的64位小写SHA-256；核验读取前后版本，仅限当前执行环境"},"query":{"type":"string","description":"可选，1–256 字符单行字面文本；不解释正则或 Shell"},"max_results":{"type":"integer","minimum":1,"maximum":100,"description":"仅检索使用，默认 50"}},"required":["path"]}""",
                     ).jsonObject,
                 ),
             ),
@@ -820,7 +819,7 @@ class ProviderClient internal constructor(
                     name = "write",
                     description = "创建或完全覆盖文件内容，自动创建父目录。只用于新文件或完整重写；若只想修改局部内容，请改用 edit。",
                     parameters = Json.parseToJsonElement(
-                        """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}""",
+                        """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"},"lifecycle":{"type":"string","enum":["permanent","temp","cache"],"description":"可选生命周期标签；临时脚本/中间产物填 temp，可重建缓存填 cache，省略则自动推断"},"purpose":{"type":"string","description":"可选简短用途说明，供后续工作区清理参考"}},"required":["path","content"]}""",
                     ).jsonObject,
                 ),
             ),
@@ -836,7 +835,7 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "base",
-                    description = "在 Debian Linux 沙箱中执行前台 shell 命令，返回退出码/stdout/stderr。用于安装软件、运行脚本、检查状态和执行构建。默认超时由用户在 Agent 设置中配置；可用 timeout_seconds 为单次调用指定 1-900 秒。常驻服务不要使用 nohup 或 &，应改用 process 工具。",
+                    description = "在当前 Linux 执行环境（本地沙箱或远程 SSH）中执行前台 shell 命令，返回退出码/stdout/stderr。用于安装软件、运行脚本、检查状态和执行构建。默认超时由用户在 Agent 设置中配置；可用 timeout_seconds 为单次调用指定 1-900 秒。常驻服务不要使用 nohup 或 &，应改用 process 工具。",
                     parameters = Json.parseToJsonElement(
                         """{"type":"object","properties":{"command":{"type":"string","description":"要执行的 shell 命令"},"cwd":{"type":"string","description":"工作目录；关联工作区时默认使用工作区，否则为 /root"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":900,"description":"可选的单次超时秒数；省略时使用用户设置的默认值"}},"required":["command"]}""",
                     ).jsonObject,
@@ -857,9 +856,9 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "memory",
-                    description = "长期语义与事实记忆管理：持久化用户长期偏好、项目规范与稳定事实。支持 action: save, query, list, delete, verify。scope: global, project, session。kind: preference, rule, fact, project_info。同 subjectKey 会去重升级 revision；expiresAt 过期不召回；召回按年龄降权。save 时务必在 value 中标明来源（用户原话 / 模型推断），避免把推断写成事实。",
+                    description = "长期语义与事实记忆管理：持久化用户长期偏好（user/preference）、反馈纠正（feedback/rule）、项目非代码背景（project/project_info）与外部索引（reference/fact）。严禁存入大段代码片段、原始报错堆栈或易变行号（临时草稿请用 scratchpad）。支持 action: save, query, list, delete, verify。scope: global, project, session。同 subjectKey 会去重升级 revision；expiresAt 过期不召回；save 时在 value 开头标明来源（如 [用户] 或 [推断]）。",
                     parameters = Json.parseToJsonElement(
-                        """{"type":"object","properties":{"action":{"type":"string","enum":["save","query","list","delete","verify"],"description":"操作动作；verify 刷新新鲜度"},"key":{"type":"string","description":"记忆键名"},"value":{"type":"string","description":"记忆内容（save 必需）；开头注明来源，如 [用户] 或 [推断]"},"kind":{"type":"string","enum":["preference","rule","fact","project_info"],"description":"记忆类型"},"scope":{"type":"string","enum":["global","project","session"],"description":"记忆作用域"},"subjectKey":{"type":"string","description":"主题去重键（如 project.package_manager）；省略则等于 key"},"pinned":{"type":"boolean","description":"是否钉选到 system 前缀（默认 false）"},"expiresAt":{"type":"integer","description":"过期时间戳毫秒；省略表示永不过期"},"volatility":{"type":"string","enum":["reference","project","user"],"description":"新鲜度分级，默认 reference"}},"required":["action"]}""",
+                        """{"type":"object","properties":{"action":{"type":"string","enum":["save","query","list","delete","verify"],"description":"操作动作；verify 刷新新鲜度"},"key":{"type":"string","description":"记忆键名"},"value":{"type":"string","description":"记忆内容（save 必需）；精炼单主题，勿含长代码块或堆栈；开头注明来源如 [用户] 或 [推断]"},"query":{"type":"string","description":"query 动作的检索关键词"},"id":{"type":"string","description":"delete/verify 可选记忆 ID"},"include_expired":{"type":"boolean","description":"query/list 是否包含已过期记忆"},"kind":{"type":"string","enum":["user","feedback","project","reference","preference","rule","fact","project_info"],"description":"记忆分类：user(用户角色偏好)/feedback(纠正与工作方式)/project(项目上下文)/reference(外部线索)"},"scope":{"type":"string","enum":["global","project","session"],"description":"记忆作用域"},"subjectKey":{"type":"string","description":"主题去重键（如 project.package_manager）；省略则等于 key"},"pinned":{"type":"boolean","description":"是否钉选到 system 前缀（默认 false）"},"expiresAt":{"type":"integer","description":"过期时间戳毫秒；省略表示永不过期"},"volatility":{"type":"string","enum":["reference","project","user"],"description":"新鲜度分级，省略时按 kind 自动推断"}},"required":["action"]}""",
                     ).jsonObject,
                 ),
             ),
@@ -942,9 +941,9 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "use_capability",
-                    description = "MCP 服务与内置宿主能力域（server=\"host\"，含虚拟屏与应用管理等低频能力）的统一代理入口。action=list 列出能力域（不启动任何进程）；action=inspect + server 查看工具清单与参数；action=call + server + tool + arguments 执行（未连接的 MCP 服务自动启动）；action=decline + server + tool 表示放弃该能力；action=script + code 写 JS 批量/循环/条件调用能力（每条内层调用照常校验、审批与留痕）。遇到待审批调用时脚本停止；批准后仅执行该条调用，请根据结果继续剩余任务，不要重放此前完成的操作。",
+                    description = "MCP 服务与内置宿主能力域（server=\"host\"，含虚拟屏与应用管理等低频能力）的统一代理入口。action=list 列出能力域（不启动进程；可传 query 跨已缓存能力域做关键词/+必选词/select: 检索）；action=inspect + server 查看工具清单与参数（可传 query 按关键词过滤大服务）；action=call + server + tool + arguments 执行（未连接的 MCP 服务自动启动）；action=decline + server + tool 表示放弃该能力；action=script + code 写 JS 批量/循环/条件调用能力（每条内层调用照常校验、审批与留痕）。遇到待审批调用时脚本停止；批准后仅执行该条调用，请根据结果继续剩余任务，不要重放此前完成的操作。",
                     parameters = Json.parseToJsonElement(
-                        """{"type":"object","properties":{"action":{"type":"string","enum":["list","inspect","call","decline","script"],"description":"list=列出能力域；inspect=查看某能力域的工具清单；call=调用工具；decline=放弃某能力；script=执行 JS 脚本批量/循环调用能力"},"server":{"type":"string","description":"能力域 id（list 时省略；inspect/call/decline 必填）"},"tool":{"type":"string","description":"目标工具名（call/decline 必填；inspect 省略则列出该能力域全部工具）"},"arguments":{"type":"object","description":"call 时传给目标工具的参数对象，结构与 inspect 输出的参数 schema 一致"},"code":{"type":"string","description":"script 时必填的 JS 脚本；全局对象 capability.call(server, tool, args) 返回 {ok, output}；注意不支持顶层 return（程序模式下是语法错误），最后一条表达式的完成值即脚本返回值（字符串或对象）"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":300,"description":"script 的整体超时，默认 60 秒"}},"required":["action"]}""",
+                        """{"type":"object","properties":{"action":{"type":"string","enum":["list","inspect","call","decline","script"],"description":"list=列出或检索能力域；inspect=查看某能力域的工具清单；call=调用工具；decline=放弃某能力；script=执行 JS 脚本批量/循环调用能力"},"server":{"type":"string","description":"能力域 id（list 时省略；inspect/call/decline 必填）"},"tool":{"type":"string","description":"目标工具名（call/decline 必填；inspect 省略则列出该能力域工具）"},"query":{"type":"string","description":"list 或 inspect 时的可选检索词（支持 +必选词 与 select:toolA,toolB）"},"max_results":{"type":"integer","minimum":1,"maximum":50,"description":"query 检索最多返回条数，默认 12"},"arguments":{"type":"object","description":"call 时传给目标工具的参数对象，结构与 inspect 输出的参数 schema 一致"},"code":{"type":"string","description":"script 时必填的 JS 脚本；全局对象 capability.call(server, tool, args) 返回 {ok, output}；注意不支持顶层 return（程序模式下是语法错误），最后一条表达式的完成值即脚本返回值（字符串或对象）"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":300,"description":"script 的整体超时，默认 60 秒"}},"required":["action"]}""",
                     ).jsonObject,
                 ),
             ),

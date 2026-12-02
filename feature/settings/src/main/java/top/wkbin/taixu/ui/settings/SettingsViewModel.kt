@@ -73,7 +73,6 @@ import top.wkbin.taixu.core.database.McpOAuthCredentialRepository
 import top.wkbin.taixu.core.database.QuickPhraseRepository
 import top.wkbin.taixu.core.datastore.SettingsDataStore
 import top.wkbin.taixu.core.model.AgentDepartments
-import top.wkbin.taixu.core.model.AgentPlugin
 import top.wkbin.taixu.core.model.AgentSkill
 import top.wkbin.taixu.core.model.AgentSubagent
 import top.wkbin.taixu.core.model.ApprovalMode
@@ -1015,9 +1014,6 @@ class SettingsViewModel(
     val allSubagents: StateFlow<List<AgentSubagent>> = subagentRepository.profiles
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val allPlugins: StateFlow<List<AgentPlugin>> = agentPreferences.allPlugins
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     val skillEvolutionSuggestions: StateFlow<Boolean> = agentPreferences.skillEvolutionSuggestions
         .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
@@ -1365,10 +1361,6 @@ class SettingsViewModel(
 
     fun deleteSubagent(profileId: String) {
         viewModelScope.launch { subagentRepository.delete(profileId) }
-    }
-
-    fun togglePlugin(pluginId: String, enabled: Boolean) {
-        viewModelScope.launch { agentPreferences.setPluginEnabled(pluginId, enabled) }
     }
 
     private val _apiKeyDraft = MutableStateFlow("")

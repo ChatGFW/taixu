@@ -43,7 +43,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.common.translation.TranslationModelStatus
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.model.AgentDepartments
-import top.wkbin.taixu.core.model.AgentPlugin
 import top.wkbin.taixu.core.model.AgentSkill
 import top.wkbin.taixu.core.model.AgentSubagent
 import top.wkbin.taixu.core.model.ApprovalMode
@@ -116,7 +115,6 @@ fun AgentSettingsScreen(
     val subagents by viewModel?.allSubagents?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val autoSubagentDelegation by viewModel?.autoSubagentDelegationEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val models by viewModel?.models?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
-    val plugins by viewModel?.allPlugins?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val skillArchiveMessage by viewModel?.skillArchiveMessage?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val skillArchiveMessageIsError by viewModel?.skillArchiveMessageIsError?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val skillEvolutionSuggestions by viewModel?.skillEvolutionSuggestions?.collectAsStateWithLifecycle() ?: previewStateOf(false)
@@ -174,7 +172,7 @@ fun AgentSettingsScreen(
                 title = when (category) {
                     AgentSettingsCategory.EXECUTION -> "Agent 执行与上下文"
                     AgentSettingsCategory.SUBAGENTS -> "子智能体角色"
-                    AgentSettingsCategory.SKILLS -> "Skills 与插件"
+                    AgentSettingsCategory.SKILLS -> "Skills 技能库"
                 },
                 onBack = onBack,
                 scrollBehavior = scrollBehavior,
@@ -577,24 +575,6 @@ fun AgentSettingsScreen(
                         onInstall = { viewModel?.prepareInstallMarketSkill(marketItem.id) },
                     )
                 }
-            }
-
-            // ---- 模块 5：Plugin 插件生态管理 ----
-            item {
-                SectionHeader(
-                    title = "Plugin 插件生态管理 (${plugins.count { it.isEnabled }}/${plugins.size} 运行中)",
-                    subtitle = "沙箱运行时探测、高危操作安全拦截与扩展能力",
-                )
-            }
-
-            item {
-                AgentBlockTitle("已安装插件")
-            }
-            items(plugins, key = { it.id }) { plugin ->
-                PluginCard(
-                    plugin = plugin,
-                    onToggle = { enabled -> viewModel?.togglePlugin(plugin.id, enabled) },
-                )
             }
             }
 
@@ -1083,104 +1063,6 @@ private fun ClawHubMarketSkillCard(
                                 RuntimeIcon(name = RuntimeIconName.Shield, modifier = Modifier.size(14.dp))
                                 Text("审查并安装", style = RuntimeTheme.typography.labelSmall)
                             }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun PluginCard(
-    plugin: AgentPlugin,
-    onToggle: (Boolean) -> Unit,
-) {
-    RuntimeCard(
-        modifier = Modifier.fillMaxWidth(),
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
-        borderColor = if (plugin.isEnabled) RuntimeTheme.colorScheme.primary else Color.Transparent,
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            plugin.name,
-                            style = RuntimeTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        Text("v${plugin.version}", style = RuntimeTheme.typography.labelSmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Text(
-                        "作者: ${plugin.author}",
-                        style = RuntimeTheme.typography.labelSmall,
-                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Switch(
-                    checked = plugin.isEnabled,
-                    onCheckedChange = onToggle,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = RuntimeTheme.colorScheme.onPrimary,
-                        checkedTrackColor = RuntimeTheme.colorScheme.primary,
-                    ),
-                )
-            }
-
-            Text(plugin.description, style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-
-            if (plugin.permissions.isNotEmpty()) {
-                val visiblePermissions = plugin.permissions.take(4)
-                val hiddenCount = plugin.permissions.size - visiblePermissions.size
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        "权限:",
-                        style = RuntimeTheme.typography.labelSmall,
-                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                    )
-                    visiblePermissions.forEach { perm ->
-                        Surface(
-                            color = RuntimeTheme.colorScheme.surfaceContainerHighest,
-                            shape = RuntimeTheme.shapes.tiny,
-                        ) {
-                            Text(
-                                perm,
-                                style = RuntimeTheme.typography.labelSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.widthIn(max = 140.dp).padding(horizontal = 4.dp, vertical = 2.dp),
-                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (hiddenCount > 0) {
-                        Surface(
-                            color = RuntimeTheme.colorScheme.surfaceContainerHighest,
-                            shape = RuntimeTheme.shapes.tiny,
-                        ) {
-                            Text(
-                                "等 ${plugin.permissions.size} 项权限",
-                                style = RuntimeTheme.typography.labelSmall,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            )
                         }
                     }
                 }

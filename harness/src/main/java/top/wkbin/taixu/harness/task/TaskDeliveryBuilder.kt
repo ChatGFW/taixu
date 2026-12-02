@@ -7,7 +7,13 @@ import top.wkbin.taixu.core.database.HarnessLaneEntity
 import top.wkbin.taixu.core.database.HarnessOperationEntity
 import top.wkbin.taixu.core.security.SecretRedactor
 import top.wkbin.taixu.harness.*
+import top.wkbin.taixu.harness.core.GreenActionFact
+import top.wkbin.taixu.harness.core.GreenContract
+import top.wkbin.taixu.harness.core.GreenLevel
 import top.wkbin.taixu.harness.effects.ToolRecoveryNotice
+import top.wkbin.taixu.harness.validation.ToolSchemaValidator
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 
 /** Uses a fixed leaf and a bounded committed history window, never model-authored verification claims. */
 internal class TaskDeliveryBuilder(private val json: Json) {
@@ -59,9 +65,61 @@ internal class TaskDeliveryBuilder(private val json: Json) {
         }
         val lastAction = messages.indexOfLast { it is ToolCall || it is ToolResult }
         val claim = messages.drop(lastAction + 1).filterIsInstance<AssistantText>().lastOrNull { it.text.isNotBlank() }?.id
+        val verification = buildVerification(observations, callsById, results)
         return TaskDelivery("delivery:${operation.id}", now, TaskDeliveryReport(taskId, lane.sessionId, operation.id,
-            operation.startLeafId, lane.leafId, claim, observations, artifacts, historyComplete, gaps, now))
+            operation.startLeafId, lane.leafId, claim, observations, artifacts, historyComplete, gaps, now, verification))
     }
+
+    private fun buildVerification(
+        observations: List<ToolObservation>,
+        callsById: Map<String, ToolCall>,
+        resultsByCallId: Map<String, List<ToolResult>>,
+    ): DeliveryVerification {
+        val facts = observations.mapIndexed { index, obs ->
+            val call = callsById[obs.callEntryId]
+            val result = resultsByCallId[obs.callEntryId]?.find { it.id == obs.resultEntryId }
+            val fileBatch = ToolFileArtifacts.decode(result?.metadata?.get(ToolOutputArtifact.METADATA_KEY)?.let { null } ?: result?.metadata?.get(ToolFileArtifacts.METADATA_KEY))
+            val artifactMutated = fileBatch?.files?.any {
+                it.kind == FileArtifactKind.FILE && (it.origin == FileArtifactOrigin.AFTER_WRITE ||
+                    it.origin == FileArtifactOrigin.AFTER_EDIT ||
+                    it.origin == FileArtifactOrigin.NEW_AFTER_COMMAND ||
+                    it.origin == FileArtifactOrigin.CHANGED_AFTER_COMMAND)
+            } == true
+            val mutatesCode = artifactMutated ||
+                ((call?.tool == HarnessTool.WRITE || call?.tool == HarnessTool.EDIT) &&
+                    obs.state in setOf(ObservationState.SUCCEEDED, ObservationState.OUTCOME_UNKNOWN))
+            val checkLevel = when {
+                obs.state != ObservationState.SUCCEEDED -> GreenLevel.NONE
+                fileBatch?.files?.any {
+                    it.kind == FileArtifactKind.APK &&
+                        (it.origin == FileArtifactOrigin.NEW_AFTER_COMMAND || it.origin == FileArtifactOrigin.CHANGED_AFTER_COMMAND)
+                } == true -> GreenLevel.WORKSPACE_BUILD
+                call?.tool == HarnessTool.BASE -> {
+                    val cmd = ToolSchemaValidator.normalizeArgs(call.args)["command"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                    GreenContract.classifyShellCommand(cmd)
+                }
+                else -> GreenLevel.NONE
+            }
+            GreenActionFact(
+                index = index,
+                callId = safeEntryId(obs.callEntryId),
+                succeeded = obs.state == ObservationState.SUCCEEDED,
+                mutatesCode = mutatesCode,
+                checkLevel = checkLevel,
+            )
+        }
+        val summary = GreenContract.evaluate(facts)
+        return DeliveryVerification(
+            state = DeliveryVerificationState.valueOf(summary.state.name),
+            level = DeliveryVerificationLevel.valueOf(summary.observedLevel.name),
+            lastMutationCallEntryId = summary.lastMutationCallId?.takeIf { it.isNotEmpty() },
+            lastVerificationCallEntryId = summary.lastVerificationCallId?.takeIf { it.isNotEmpty() },
+            passingCheckCount = summary.passingCheckCount,
+        )
+    }
+
+    private fun safeEntryId(raw: String): String =
+        raw.takeIf { it.length in 1..128 && it.all { ch -> ch.isLetterOrDigit() || ch == '_' || ch == '-' || ch == ':' || ch == '.' } }.orEmpty()
 
     private fun safeName(call: ToolCall): String = SecretRedactor().redact(call.rawToolName ?: HarnessApiMapper.apiName(call.tool))
         .replace(Regex("[^A-Za-z0-9_.:*-]"), "_").take(96)

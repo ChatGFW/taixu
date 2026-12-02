@@ -1253,7 +1253,7 @@ class HarnessLoop(
                         startedAt = startedAt,
                         operationId = activeOperationId,
                         result = normalized.result,
-                        effectiveModel = effectiveModel,
+                        effectiveModel = normalized.usedModel ?: effectiveModel,
                         displayText = normalized.displayText,
                         hasToolCalls = normalized.toolCalls.isNotEmpty(),
                     )

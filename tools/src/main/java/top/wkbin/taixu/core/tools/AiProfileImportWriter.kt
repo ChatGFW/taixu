@@ -7,9 +7,19 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.core.database.AiModelRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.model.AiModelProfileExport
 import top.wkbin.taixu.core.model.AiProfileImportMode
+import top.wkbin.taixu.core.model.ModelFallbackPolicy
+import top.wkbin.taixu.core.model.ModelGroup
+import top.wkbin.taixu.core.model.ModelGroupExport
+import top.wkbin.taixu.core.model.ModelGroupMember
 import java.util.UUID
+
+internal data class ProfileBatchImportOutcome(
+    val count: Int,
+    val idMapping: Map<String, String>,
+)
 
 /** Stage credentials under fresh references, then atomically commit the complete profile batch. */
 internal suspend fun importModelProfiles(
@@ -17,18 +27,24 @@ internal suspend fun importModelProfiles(
     credentials: ModelCredentialStore,
     profiles: List<AiModelProfileExport>,
     mode: AiProfileImportMode,
+    groupRepository: ModelGroupRepository? = null,
+    groups: List<ModelGroupExport> = emptyList(),
 ): Int {
     AiProfileTransferFormat.validate(profiles)
+    AiProfileTransferFormat.validateGroups(groups)
     val existing = repository.observeAll().first()
     val byId = existing.associateBy { it.id }
     val stagedRefs = mutableListOf<String>()
     val replacedRefs = mutableSetOf<String>()
     val imported = mutableListOf<AiModelEntity>()
+    val idMapping = LinkedHashMap<String, String>()
     var committed = false
     try {
         for ((index, profile) in profiles.withIndex()) {
+            val sourceId = profile.id?.trim()?.takeIf(String::isNotBlank)
             val id = if (mode == AiProfileImportMode.COPY) UUID.randomUUID().toString()
-                else profile.id?.trim()?.takeIf(String::isNotBlank) ?: UUID.randomUUID().toString()
+                else sourceId ?: UUID.randomUUID().toString()
+            if (sourceId != null) idMapping[sourceId] = id
             val old = byId[id]
             val keys = (profile.apiKeys + listOfNotNull(profile.apiKey))
                 .flatMap { it.lines() }.map(String::trim).filter(String::isNotBlank).distinct()
@@ -64,6 +80,43 @@ internal suspend fun importModelProfiles(
         withContext(NonCancellable) {
             repository.importBatch(existing, imported)
             committed = true
+            if (groupRepository != null && groups.isNotEmpty()) {
+                val validModelIds = (existing.map { it.id } + imported.map { it.id }).toSet()
+                val now = System.currentTimeMillis()
+                groups.forEach { exported ->
+                    val targetId = if (mode == AiProfileImportMode.COPY) {
+                        UUID.randomUUID().toString()
+                    } else {
+                        exported.id?.trim()?.takeIf(String::isNotBlank) ?: UUID.randomUUID().toString()
+                    }
+                    val previousGroup = groupRepository.findGroup(targetId)
+                    val resolvedMembers = exported.members.mapIndexedNotNull { idx, m ->
+                        val mappedModelId = idMapping[m.modelId.trim()] ?: m.modelId.trim().takeIf { it in validModelIds }
+                        mappedModelId?.let {
+                            ModelGroupMember(
+                                modelId = it,
+                                modelVariant = m.modelVariant?.trim()?.takeIf(String::isNotEmpty),
+                                sortOrder = idx,
+                                enabled = m.enabled,
+                            )
+                        }
+                    }
+                    if (resolvedMembers.isNotEmpty()) {
+                        groupRepository.saveGroup(
+                            ModelGroup(
+                                id = targetId,
+                                name = exported.name.trim(),
+                                description = exported.description.trim(),
+                                fallbackPolicy = ModelFallbackPolicy.fromId(exported.fallbackPolicy),
+                                isActive = previousGroup?.isActive == true,
+                                members = resolvedMembers,
+                                createdAt = previousGroup?.createdAt ?: now,
+                                updatedAt = now,
+                            ),
+                        )
+                    }
+                }
+            }
         }
     } catch (failure: Exception) {
         if (!committed) withContext(NonCancellable) { stagedRefs.forEach { runCatching { credentials.removeModelApiKey(it) } } }

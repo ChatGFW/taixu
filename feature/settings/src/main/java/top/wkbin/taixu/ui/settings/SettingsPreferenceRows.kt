@@ -1,9 +1,7 @@
 package top.wkbin.taixu.ui.settings
 
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.semantics.Role
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Switch
@@ -14,7 +12,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.BasicComponent
-import top.wkbin.taixu.ui.components.runtimeIconImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.wkbin.taixu.ui.components.*
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
@@ -43,15 +40,7 @@ private fun SettingsRowTexts(title: String, subtitle: String?, enabled: Boolean)
 
 @Composable
 private fun RowScope.SettingsRowArrow(enabled: Boolean) {
-    val tint = MiuixTheme.colorScheme.onSurfaceVariantActions
-    Image(
-        modifier = Modifier
-            .size(width = 10.dp, height = 16.dp)
-            .align(Alignment.CenterVertically),
-        imageVector = runtimeIconImageVector(RuntimeIconName.ChevronRight),
-        contentDescription = null,
-        colorFilter = ColorFilter.tint(if (enabled) tint else MiuixTheme.colorScheme.disabledOnSecondaryVariant),
-    )
+    RuntimePreferenceArrowEndAction(enabled = enabled)
 }
 
 @Composable

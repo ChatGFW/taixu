@@ -22,7 +22,6 @@ import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Anthropic Messages API 适配层：把内部统一的 OpenAI 风格 [ApiMessage] 列表
@@ -344,23 +343,14 @@ internal class AnthropicApi(
                     .append(ProviderClient.buildToolsTextDescription(dynamicTools))
             }
             if (!model.pureChatMode && systemPrompt.isNotEmpty()) {
-                if (model.capabilities.promptCaching) {
-                    // Prompt Caching 断点 1：System 提示词末尾
-                    put(
-                        "system",
-                        buildJsonArray {
-                            add(
-                                buildJsonObject {
-                                    put("type", "text")
-                                    put("text", systemPrompt.toString())
-                                    put("cache_control", cacheControl(model))
-                                },
-                            )
-                        },
-                    )
-                } else {
-                    put("system", systemPrompt.toString())
-                }
+                put(
+                    "system",
+                    top.wkbin.taixu.harness.diagnostics.PromptCacheBoundary.anthropicSystemElement(
+                        prompt = systemPrompt.toString(),
+                        cachingEnabled = model.capabilities.promptCaching,
+                        cacheControl = cacheControl(model),
+                    ),
+                )
             }
             // 合并相邻的 user 消息：视觉直通会在 tool_result 之后紧跟一条图片 user 消息，
             // 而 Claude 要求 role 交替；合并后 tool_result 与 image 同处一条 user 消息。
@@ -406,9 +396,9 @@ internal class AnthropicApi(
                     header(name, value)
                 }
             }
-            // 直接序列化为 ByteArray，省去 JsonObject->String->ByteArray 中间的 String 副本，
+            // 直接流式序列化为 UTF-8 字节，省去 JsonObject->String->ByteArray 中间的 String 副本，
             // 高峰时减少一份完整请求体大小的临时堆驻留。
-            .post(requestBody.toString().encodeToByteArray().toRequestBody(JSON_MEDIA_TYPE))
+            .post(requestBody.toJsonRequestBody(JSON_MEDIA_TYPE))
             .build()
     }
 

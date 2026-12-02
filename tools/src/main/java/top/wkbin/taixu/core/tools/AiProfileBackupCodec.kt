@@ -2,11 +2,14 @@ package top.wkbin.taixu.core.tools
 
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.AiModelRepository
+import top.wkbin.taixu.core.database.repository.ModelGroupRepository
 import top.wkbin.taixu.core.model.AiModelProfileBundle
 import top.wkbin.taixu.core.model.AiModelProfileExport
 import kotlinx.coroutines.CancellationException
 import top.wkbin.taixu.core.database.AiModelEntity
 import top.wkbin.taixu.core.model.AiProfileImportMode
+import top.wkbin.taixu.core.model.ModelGroupExport
+import top.wkbin.taixu.core.model.ModelGroupMemberExport
 
 /**
  * AI 模型档案的导入/导出编解码：实体 ↔ 导出 JSON 的唯一映射实现。
@@ -16,19 +19,38 @@ class AiProfileBackupCodec(
     private val aiModelDao: AiModelRepository,
     private val providerRepository: ModelCredentialStore,
     private val profileWriter: AiProfileWriter,
+    private val modelGroupRepository: ModelGroupRepository? = null,
 ) {
+    constructor(
+        aiModelDao: AiModelRepository,
+        providerRepository: ModelCredentialStore,
+        profileWriter: AiProfileWriter,
+    ) : this(aiModelDao, providerRepository, profileWriter, null)
 
     private val json = AiProfileTransferFormat.json
 
     suspend fun exportAll(includeApiKeys: Boolean): String {
         val models = aiModelDao.observeAll().first()
+        val groups = modelGroupRepository?.listGroups().orEmpty().map { group ->
+            ModelGroupExport(
+                id = group.id,
+                name = group.name,
+                description = group.description,
+                fallbackPolicy = group.fallbackPolicy.id,
+                isActive = group.isActive,
+                members = group.members.map { m ->
+                    ModelGroupMemberExport(modelId = m.modelId, modelVariant = m.modelVariant, enabled = m.enabled)
+                },
+            )
+        }
         val bundle = AiModelProfileBundle(
             schemaVersion = AiProfileTransferFormat.SCHEMA_VERSION,
             exportedAt = System.currentTimeMillis(),
             source = "TaiXu",
             profiles = models.map { entityToExport(it, readKeys(it, includeApiKeys), includeApiKeys) },
+            groups = groups,
         )
-        return json.encodeToString(bundle).also { AiProfileTransferFormat.parse(it) }
+        return json.encodeToString(bundle).also { AiProfileTransferFormat.parseBundle(it) }
     }
 
     suspend fun exportSingle(modelId: String, includeApiKeys: Boolean): String? {
@@ -42,9 +64,9 @@ class AiProfileBackupCodec(
         runCatching { AiProfileTransferFormat.parse(rawJson) }
 
     suspend fun importProfiles(rawJson: String, mode: AiProfileImportMode = AiProfileImportMode.COPY): Result<Int> {
-        val profiles = parseProfiles(rawJson).getOrElse { return Result.failure(it) }
+        val payload = runCatching { AiProfileTransferFormat.parseBundle(rawJson) }.getOrElse { return Result.failure(it) }
         return try {
-            Result.success(profileWriter.importProfiles(profiles, mode))
+            Result.success(profileWriter.importProfiles(payload.profiles, mode, payload.groups))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
