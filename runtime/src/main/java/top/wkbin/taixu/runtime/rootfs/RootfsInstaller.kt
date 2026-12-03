@@ -347,7 +347,8 @@ class RootfsInstaller(
     }
 
     private fun preserveUserDirectories(oldRootfs: File, newRootfs: File) {
-        listOf("root", "opt/taixu").forEach { relative ->
+        // 只保留 /root：/opt/taixu 是 PRoot bind 挂载（宿主 opt），拷进 rootfs 既无意义又会被整体替换覆盖。
+        listOf("root").forEach { relative ->
             val source = File(oldRootfs, relative)
             if (source.exists()) {
                 val target = File(newRootfs, relative)
