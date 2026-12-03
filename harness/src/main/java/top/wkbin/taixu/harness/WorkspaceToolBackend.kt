@@ -41,7 +41,7 @@ class WorkspaceToolBackend(
     private val snapshots: WorkspaceMutationSnapshots = WorkspaceMutationSnapshots(),
     private val imagePayload: (String) -> String = ImagePayloadCompressor::downscaleDataUrl,
     private val environments: SessionExecutionEnvironments? = null,
-    private val hashlinePolicy: () -> HashlinePolicy = { HashlinePolicy.DEFAULT },
+    private val hashlinePolicy: suspend () -> HashlinePolicy = { HashlinePolicy.DEFAULT },
     private val fileRegistrar: WorkspaceFileRegistrar? = null,
 ) : ToolBackend<WorkspaceToolRequest, WorkspaceToolOutcome> {
     override suspend fun execute(request: WorkspaceToolRequest): WorkspaceToolOutcome {
@@ -56,11 +56,11 @@ class WorkspaceToolBackend(
             HarnessTool.WRITE -> {
                 val content = JsonArgs.requireString(request.args, "content", allowBlank = true)
                 beforeText = ArtifactTextSnapshot.before(operations, path)
-                snapshots.before(request.sessionId, operations, path)
+                snapshots.before(request.sessionId, operations, path, request.workspace)
                 currentCoroutineContext().ensureActive()
                 val written = operations.write(path, content)
                 currentCoroutineContext().ensureActive()
-                if (written is AppResult.Success) snapshots.after(request.sessionId, operations, path, content)
+                if (written is AppResult.Success) snapshots.after(request.sessionId, operations, path, content, request.workspace)
                 written.output("已写入 $path\nDIFF_STAT: +${content.lines().size} -0", "write")
             }
             HarnessTool.EDIT -> edit(operations, path, request) {
@@ -182,7 +182,7 @@ class WorkspaceToolBackend(
             )
         }
         captureBefore()
-        snapshots.before(request.sessionId, operations, path)
+        snapshots.before(request.sessionId, operations, path, request.workspace)
         currentCoroutineContext().ensureActive()
         val edited = if (hashline) {
             editHashline(operations, path, args)
@@ -196,7 +196,7 @@ class WorkspaceToolBackend(
         currentCoroutineContext().ensureActive()
         return when (edited) {
             is AppResult.Success -> {
-                snapshots.after(request.sessionId, operations, path, null)
+                snapshots.after(request.sessionId, operations, path, null, request.workspace)
                 if (hashline) HashlineEditStats.recordOpsSuccess() else HashlineEditStats.recordLegacySuccess()
                 val diffStat = if (hashline) {
                     "DIFF_STAT: +${edited.data.linesAdded} -${edited.data.linesRemoved}"

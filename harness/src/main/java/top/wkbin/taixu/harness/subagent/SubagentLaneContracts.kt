@@ -175,9 +175,10 @@ internal fun subagentWriteScopeRejection(
     writePaths: List<String>,
 ): String? {
     val action = args.stringOrNull("action")?.lowercase()
-    if (tool == HarnessTool.MCP && args.stringOrNull("action")?.lowercase() == "call") {
+    if ((tool == HarnessTool.MCP && action !in setOf("list", "inspect", "decline")) ||
+        (tool == HarnessTool.HOST && (action == null || action !in top.wkbin.taixu.harness.directory.HostCapabilityDirectory.READ_ONLY_ACTIONS))) {
         return if (writePaths.isEmpty()) {
-            "本子任务未声明 write_paths，按只读任务执行，禁止调用可能改变外部状态的 MCP 能力。请改为只读能力，或让主智能体在重新派发时声明具体写租约。"
+            "本子任务未声明 write_paths，按只读任务执行，禁止调用可能改变外部状态的能力。请改为只读能力，或让主智能体在重新派发时声明具体写租约。"
         } else null
     }
     if (tool == HarnessTool.BUILD_SCRIPT && action in setOf("create", "update", "delete", "bind", "unbind")) {
@@ -205,7 +206,6 @@ internal fun subagentWriteScopeRejection(
             "或让主智能体在重新派发时声明 write_paths。"
     }
     val scopes = writePaths.map(::normalizeWritePath)
-    // 归一化后的空串等价于工作区根（`.` 的消解结果），与 `*` 一样是整工作区租约，
     // 不能当作"未声明"而降级为只读。
     if (scopes.any { it == "*" || it.isBlank() }) return null
     val rawTarget = args.stringOrNull(pathKey).orEmpty()

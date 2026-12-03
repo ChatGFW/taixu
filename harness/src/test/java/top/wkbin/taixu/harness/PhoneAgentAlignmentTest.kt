@@ -16,6 +16,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.wkbin.taixu.core.model.workflow.PhoneOperationWorkflow
 import top.wkbin.taixu.core.network.NetworkSwitchedIOException
+import top.wkbin.taixu.harness.ApiMessage
+import top.wkbin.taixu.harness.ChatResult
+import top.wkbin.taixu.harness.LlmApiAdapter
+import top.wkbin.taixu.harness.ModelConfig
+import top.wkbin.taixu.harness.ToolCallStreamProgress
 import top.wkbin.taixu.harness.core.LlmApi
 
 class PhoneAgentAlignmentTest {
@@ -149,10 +154,29 @@ class PhoneAgentAlignmentTest {
             }
         }
 
+        fun unusedAdapter(api: LlmApi) = object : LlmApiAdapter {
+            override val api: LlmApi = api
+            override suspend fun chat(model: ModelConfig, messages: List<ApiMessage>): ChatResult = error("unused")
+            override suspend fun chatStream(
+                model: ModelConfig,
+                messages: List<ApiMessage>,
+                onReasoning: (String) -> Unit,
+                onToolProgress: (ToolCallStreamProgress) -> Unit,
+                onDelta: (String) -> Unit,
+            ): ChatResult = error("unused")
+        }
         val transport = ProviderTransport(
             client = OkHttpClient(),
             json = json,
-            adapters = { LlmApiRegistry(listOf(fakeAdapter)) },
+            adapters = {
+                LlmApiRegistry(
+                    listOf(
+                        fakeAdapter,
+                        unusedAdapter(LlmApi.OPENAI_RESPONSES),
+                        unusedAdapter(LlmApi.ANTHROPIC_MESSAGES),
+                    ),
+                )
+            },
         )
         val model = ModelConfig(name = "test", provider = "openai", model = "gpt-test", baseUrl = "https://api.example.com/v1", apiKey = "sk-test")
         val msgs = listOf(ApiMessage(role = "user", content = "ping"))

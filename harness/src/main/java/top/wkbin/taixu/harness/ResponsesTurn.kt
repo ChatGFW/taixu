@@ -30,7 +30,7 @@ data class ResponsesTurn(
             val turn = ResponsesTurn(config.provider, config.baseUrl.trimEnd('/'), config.model, output.map { it as JsonObject }, credentialScope(config))
             return turn.takeIf { it.payloadBytes <= MAX_PAYLOAD_BYTES }
         }
-        private fun credentialScope(config: ModelConfig): String = MessageDigest.getInstance("SHA-256")
+        internal fun credentialScope(config: ModelConfig): String = MessageDigest.getInstance("SHA-256")
             .digest("${config.apiKey.orEmpty()}\u0000${config.customHeaders}".toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }

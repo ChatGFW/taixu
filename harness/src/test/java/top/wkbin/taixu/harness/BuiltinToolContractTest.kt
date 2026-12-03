@@ -84,8 +84,11 @@ class BuiltinToolContractTest {
         val departments = properties["department"]!!.jsonObject["enum"]!!.jsonArray
             .map { it.jsonPrimitive.content }
 
-        assertTrue("department" in required)
-        assertTrue("agentQuery" in required)
+        val routes = item.getValue("anyOf").jsonArray.map { route ->
+            route.jsonObject.getValue("required").jsonArray.map { it.jsonPrimitive.content }
+        }
+        assertTrue(listOf("department", "agentQuery") in routes)
+        assertTrue(listOf("task_id") in routes)
         assertTrue("prompt" in required)
         assertTrue("writePaths" in required)
         assertTrue("writePaths" in properties)

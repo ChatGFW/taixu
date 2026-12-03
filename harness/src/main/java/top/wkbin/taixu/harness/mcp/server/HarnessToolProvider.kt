@@ -84,6 +84,9 @@ class HarnessToolProvider(
     private fun exposedNames(): Set<String> =
         READ_ONLY_TOOL_NAMES + if (allowWriteTools) WRITE_TOOL_NAMES else emptySet()
 
+    /** 认领全部已知工具名（含被开关禁用的写工具），避免落入浏览器工具分支。 */
+    override fun owns(toolName: String): Boolean = toolName in READ_ONLY_TOOL_NAMES || toolName in WRITE_TOOL_NAMES
+
     private fun denialReason(name: String, tool: HarnessTool, args: JsonObject): String? = when (tool) {
         HarnessTool.READ -> null
         HarnessTool.HOST -> {

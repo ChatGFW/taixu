@@ -73,21 +73,17 @@ internal fun buildResponsesRequest(model: ModelConfig, messages: List<ApiMessage
                         index++
                         continue
                     }
-                    // Legacy text has no native reasoning identity; never fabricate an opaque reasoning item.
-                    add(
+                    // A tool-only turn is represented by its function calls.
+                    if (!message.content.isNullOrBlank()) add(
                         buildJsonObject {
                             put("role", "assistant")
                             put(
                                 "content",
                                 buildJsonArray {
-                                    if (!message.content.isNullOrBlank()) {
-                                        add(
-                                            buildJsonObject {
-                                                put("type", "output_text")
-                                                put("text", message.content)
-                                            },
-                                        )
-                                    }
+                                    add(buildJsonObject {
+                                        put("type", "output_text")
+                                        put("text", message.content)
+                                    })
                                 },
                             )
                         },

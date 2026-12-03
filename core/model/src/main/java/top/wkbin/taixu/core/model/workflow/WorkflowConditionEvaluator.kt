@@ -37,7 +37,14 @@ object WorkflowConditionEvaluator {
         val raw = expression?.trim().orEmpty()
         if (raw.isEmpty()) return null
         return runCatching {
-            evalOr(raw, WorkflowRuntimeContext("v", "v", "/"), null)
+            val context = WorkflowRuntimeContext("v", "v", "/")
+            for (alternative in splitKeep(raw, "||")) for (atom in splitKeep(alternative, "&&")) {
+                val comparison = COMPARE.matchEntire(atom.trim())
+                if (comparison?.groupValues?.get(2) in setOf(">", ">=", "<", "<=")) {
+                    val right = VARIABLE.replace(comparison!!.groupValues[3].trim().trimQuotes(), "0")
+                    require(right.toDoubleOrNull() != null) { "右侧不是数字：$right" }
+                } else evalAtom(atom, context, null)
+            }
             null
         }.exceptionOrNull()?.message?.let { "条件表达式无效：$it" }
     }

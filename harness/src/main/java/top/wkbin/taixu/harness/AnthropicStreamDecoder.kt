@@ -10,6 +10,7 @@ internal class AnthropicStreamDecoder(
     private val onDelta: (String) -> Unit,
     private val budget: StreamBudget,
 ) : ProviderStreamDecoder {
+    val thinkingStream = AnthropicThinkingStream()
     private val text = StringBuilder()
     private val reasoningText = StringBuilder()
     // index -> 工具调用累积器（Claude 以 content block index 标识每个 tool_use）
@@ -40,6 +41,7 @@ internal class AnthropicStreamDecoder(
             "content_block_start" -> {
                 val index = event["index"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
                 val block = event["content_block"] as? JsonObject
+                if (block != null) thinkingStream.start(index, block, budget)
                 if (block != null && block["type"]?.jsonPrimitive?.contentOrNull == "tool_use") {
                     toolCalls.getOrPut(index) { ToolCallAccumulator() }.apply {
                         id = block["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
@@ -59,10 +61,15 @@ internal class AnthropicStreamDecoder(
                     }
                     "thinking_delta" -> delta["thinking"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() }?.let { chunk ->
                         budget.add(chunk)
+                        thinkingStream.appendThinking(index, chunk)
                         if (reasoningText.length < ProviderClient.MAX_STREAM_REASONING_CHARS) {
                             reasoningText.append(chunk.take(ProviderClient.MAX_STREAM_REASONING_CHARS - reasoningText.length))
                         }
                         onReasoning(chunk)
+                    }
+                    "signature_delta" -> delta["signature"]?.jsonPrimitive?.contentOrNull?.let { chunk ->
+                        budget.add(chunk)
+                        thinkingStream.appendSignature(index, chunk)
                     }
                     "input_json_delta" -> delta["partial_json"]?.jsonPrimitive?.contentOrNull?.let { chunk ->
                         toolCalls.getOrPut(index) { ToolCallAccumulator() }.apply {

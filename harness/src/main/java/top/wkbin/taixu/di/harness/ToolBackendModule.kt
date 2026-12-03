@@ -105,16 +105,14 @@ internal val toolBackendModule = module {
             snapshots = get(),
             environments = get(),
             hashlinePolicy = {
-                // 与 LinuxCommandToolBackend 超时读取同型：热路径同步取最新偏好，失败回落默认全开。
-                runCatching {
-                    kotlinx.coroutines.runBlocking {
-                        HashlinePolicy(
-                            readAnchorsDefault = hashline.readAnchorsDefault.first(),
-                            editOpsEnabled = hashline.editOpsEnabled.first(),
-                            legacyEditEnabled = hashline.legacyEditEnabled.first(),
-                        )
-                    }
-                }.getOrDefault(HashlinePolicy.DEFAULT)
+                try {
+                    HashlinePolicy(
+                        readAnchorsDefault = hashline.readAnchorsDefault.first(),
+                        editOpsEnabled = hashline.editOpsEnabled.first(),
+                        legacyEditEnabled = hashline.legacyEditEnabled.first(),
+                    )
+                } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                catch (_: Exception) { HashlinePolicy.DEFAULT }
             },
             fileRegistrar = get(),
         )

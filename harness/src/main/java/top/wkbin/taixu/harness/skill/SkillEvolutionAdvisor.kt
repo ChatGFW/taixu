@@ -3,6 +3,10 @@ package top.wkbin.taixu.harness.skill
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -46,11 +50,12 @@ class SkillEvolutionAdvisor(
     private val logger: AppLogger,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobs = ConcurrentHashMap<String, Job>()
     private val lastSuggestionAt = HashMap<String, Long>()
 
     /** 只在成功 run 结束后由 HarnessLoop 调用；内部全量容错，绝不向调用方抛异常。 */
     fun maybeSuggest(sessId: String) {
-        scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             try {
                 analyzeAndEmit(sessId)
             } catch (cancellation: CancellationException) {
@@ -59,7 +64,12 @@ class SkillEvolutionAdvisor(
                 logger.w("SkillEvolution: analyze failed for $sessId", t)
             }
         }
+        if (jobs.putIfAbsent(sessId, job) != null) { job.cancel(); return }
+        job.invokeOnCompletion { jobs.remove(sessId, job) }
+        job.start()
     }
+
+    suspend fun cancelForSession(sessId: String) { jobs[sessId]?.cancelAndJoin() }
 
     private suspend fun analyzeAndEmit(sessId: String) {
         if (!settingsDataStore.skillEvolutionSuggestions.first()) return

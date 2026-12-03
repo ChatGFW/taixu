@@ -15,17 +15,19 @@ import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 internal suspend fun subagentChatWithRetry(
     providerClient: ProviderClient,
     model: ModelConfig,
-    messages: List<ApiMessage>,
+    messages: suspend (ModelConfig) -> List<ApiMessage>,
+    tracker: ModelFailoverTracker,
     text: StringBuilder, sessionKey: String? = null,
-): ChatResult {
-    val fallbacks = ArrayDeque(model.fallbackCandidates)
-    val tracker = ModelFailoverTracker()
-    var requestModel = model
+): Pair<ModelConfig, ChatResult> {
+    val fallbacks = ArrayDeque(tracker.orderCandidates(listOf(model) + model.fallbackCandidates))
+    var requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
     var networkAttempts = 0
     var outputRecoveries = 0
     while (true) {
         try {
-            return providerClient.chatStream(requestModel, messages, onReasoning = {}, sessionKey = sessionKey) { text.append(it) }
+            val result = providerClient.chatStream(requestModel, messages(requestModel), onReasoning = {}, sessionKey = sessionKey) { text.append(it) }
+            tracker.recordSuccess(requestModel)
+            return requestModel to result
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (limit: LlmOutputLimitException) {
@@ -42,6 +44,7 @@ internal suspend fun subagentChatWithRetry(
                 continue
             }
             if (fallbacks.isNotEmpty() && tracker.shouldFailover(limit, requestModel.fallbackPolicy)) {
+                tracker.recordFailure(requestModel, limit)
                 requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
                 networkAttempts = 0; outputRecoveries = 0
                 continue
@@ -52,6 +55,7 @@ internal suspend fun subagentChatWithRetry(
             networkAttempts++
             if (networkAttempts >= NETWORK_ATTEMPTS) {
                 if (fallbacks.isNotEmpty() && tracker.shouldFailover(failure, requestModel.fallbackPolicy)) {
+                    tracker.recordFailure(requestModel, failure)
                     requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
                     networkAttempts = 0; outputRecoveries = 0
                     continue

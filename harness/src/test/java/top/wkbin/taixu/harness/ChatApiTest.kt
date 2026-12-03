@@ -112,10 +112,10 @@ class ChatApiTest {
 
     @Test
     fun `http error throws with code`() {
-        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":"invalid key"}"""))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":"bad request"}"""))
         val thrown = runCatching { runBlocking { api.chat(model(), emptyList()) } }.exceptionOrNull()
         assertTrue(thrown is IllegalStateException)
-        assertTrue(thrown!!.message!!.contains("401"))
+        assertTrue(thrown!!.message!!.contains("400"))
     }
 
     @Test

@@ -67,18 +67,32 @@ class RecoveryManager(
 
     private suspend fun recoverSessionInternal(sessionId: String, laneName: String): RecoveryOutcome {
         val operation = coordinator.active(sessionId, laneName) ?: return RecoveryOutcome.Clean
+        val snapshot = runCatching {
+            json.decodeFromString(OperationSnapshot.serializer(), operation.stateJson)
+        }.getOrNull()
         if (operation.status == OperationStatus.WAITING_APPROVAL.id) {
             // 审批等待期间进程死亡：审批可能已在停机期间过期/丢失。
-            // pendingNow 会先清扫过期请求；无可恢复审批时终止该操作，避免 lane 永久占用。
+            // pendingNow 会先清扫过期请求；无可恢复审批时先补写终态 ToolResult 再终止操作，
+            // 否则悬空 ToolCall 会被 DanglingToolCallPlanner 当成「已回答」而永久跳过。
             if (approvalRepository != null && approvalRepository.pendingNow(sessionId).isEmpty()) {
+                val callId = operation.pendingEffectId ?: snapshot?.effectId
+                if (callId != null) {
+                    val notice = ToolRecoveryNotice(
+                        "approval_expired",
+                        "审批已过期或进程重启后失效，该工具未执行。请核验实际状态后重新发起。",
+                    )
+                    coordinator.toolSettled(
+                        operationId = operation.id,
+                        message = notice.result(UUID.randomUUID().toString(), System.currentTimeMillis(), callId),
+                        round = snapshot?.round ?: 0,
+                    )
+                }
                 coordinator.finish(sessionId, "aborted", details = "等待中的审批已过期或失效", laneName = operation.laneName)
                 return RecoveryOutcome.Suspended(operation.id, "等待中的审批已过期或失效")
             }
             return RecoveryOutcome.WaitingApproval
         }
-        val snapshot = runCatching {
-            json.decodeFromString(OperationSnapshot.serializer(), operation.stateJson)
-        }.getOrElse {
+        if (snapshot == null) {
             coordinator.suspendOperation(operation.id, "无法解码持久化运行状态")
             return RecoveryOutcome.Suspended(operation.id, "运行状态损坏")
         }

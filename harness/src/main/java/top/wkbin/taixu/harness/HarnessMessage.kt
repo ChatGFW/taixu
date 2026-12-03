@@ -144,6 +144,7 @@ data class AssistantText(
      */
     val reasoningMs: Long? = null,
     val responsesTurn: ResponsesTurn? = null,
+    val anthropicThinking: AnthropicThinking? = null,
 ) : HarnessMessage {
     /** Full text is materialized lazily only for persistence and legacy consumers. */
     val text: String get() = textContent.toString()
@@ -161,6 +162,7 @@ data class AssistantText(
         cachedTokens: Int? = null,
         reasoningMs: Long? = null,
         responsesTurn: ResponsesTurn? = null,
+        anthropicThinking: AnthropicThinking? = null,
     ) : this(
         id = id,
         createdAt = createdAt,
@@ -174,6 +176,7 @@ data class AssistantText(
         cachedTokens = cachedTokens,
         reasoningMs = reasoningMs,
         responsesTurn = responsesTurn,
+        anthropicThinking = anthropicThinking,
     )
 
     fun copy(
@@ -189,6 +192,7 @@ data class AssistantText(
         cachedTokens: Int? = this.cachedTokens,
         reasoningMs: Long? = this.reasoningMs,
         responsesTurn: ResponsesTurn? = this.responsesTurn,
+        anthropicThinking: AnthropicThinking? = this.anthropicThinking,
     ): AssistantText = copy(
         id = id,
         createdAt = createdAt,
@@ -202,6 +206,7 @@ data class AssistantText(
         cachedTokens = cachedTokens,
         reasoningMs = reasoningMs,
         responsesTurn = responsesTurn,
+        anthropicThinking = anthropicThinking,
     )
 }
 
@@ -216,6 +221,7 @@ data class ToolCall(
     val reasoning: String? = null,
     /** 原始工具名称（用于 MCP 动态工具或子智能体识别） */
     val rawToolName: String? = null,
+    val providerArgs: JsonObject? = null,
 ) : HarnessMessage {
     fun argPreview(maxEntries: Int = 3): String =
         args.entries.take(maxEntries).joinToString(", ") { (k, v) ->

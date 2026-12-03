@@ -57,10 +57,11 @@ object McpResponseSizeLimiter {
                 append("[MCP 响应数据量较大（")
                 append(totalBytes / 1024)
                 append(" KB），为保护移动端内存已自动流式转存至文件: ")
-                append(file.absolutePath)
+                append(logicalSpillPath(file))
                 append("]\n\n[内容预览]：\n")
                 append(previewText)
-                append("\n\n【提示】：请根据上方内容预览分析结果，或在后续工具调用中增加过滤条件/缩小请求范围。")
+                append("\n\n【提示】：可用 read(path, offset, limit) 按行窗读取该文件；")
+                append("或直接在后续工具调用中增加过滤条件/缩小请求范围。")
             }
         }
 
@@ -183,6 +184,14 @@ object McpResponseSizeLimiter {
                 runCatching { spillFile.delete() }
             }
         }
+    }
+
+    /** 宿主落盘路径映射为沙箱内可读路径：`<workspace>/.taixu-outputs/...` → `/workspace/.taixu-outputs/...`。 */
+    internal fun logicalSpillPath(file: File): String {
+        val normalized = file.absolutePath.replace('\\', '/')
+        val marker = "/.taixu-outputs/"
+        val index = normalized.indexOf(marker)
+        return if (index >= 0) "/workspace/.taixu-outputs/" + normalized.substring(index + marker.length) else normalized
     }
 
     private fun resolveSpillDirectory(spillDirectory: File?): File? {

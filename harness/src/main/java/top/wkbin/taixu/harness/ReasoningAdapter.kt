@@ -69,7 +69,7 @@ object ReasoningAdapter {
                 val budget = model.reasoningEffort.budgetTokens()
                 put(
                     "budget_tokens",
-                    budget.coerceIn(1_024, effectiveMaxTokens - 1),
+                    budget.coerceIn(1_024, (effectiveMaxTokens - 2_048).coerceAtLeast(1_024)),
                 )
             }
         }

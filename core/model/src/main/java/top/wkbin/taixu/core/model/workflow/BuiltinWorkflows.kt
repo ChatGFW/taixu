@@ -74,9 +74,9 @@ object BuiltinWorkflows {
                 "check_env",
                 WorkflowNodeType.BASH_COMMAND,
                 "检测沙箱基础环境",
+                failurePolicy = FailurePolicy.CONTINUE,
                 config = mapOf("command" to "echo '=== 正在检测 Linux 沙箱根目录 ===' && test -d /etc && echo '✔ /etc 目录存在'"),
-                canvasX = 280f,
-                canvasY = 160f,
+                canvasX = 280f, canvasY = 160f,
             ),
             WorkflowNode(
                 "branch",

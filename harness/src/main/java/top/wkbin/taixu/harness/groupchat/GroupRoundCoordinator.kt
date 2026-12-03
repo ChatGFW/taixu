@@ -324,18 +324,18 @@ internal class GroupRoundCoordinator(
     ) {
         if (groupId in cancelledGroups) return
         if (groupId in relayPausedGroups) return
-        val callerId = callerBotId ?: return
-        if (callerId == workerId) return
-        val count = lateRounds.getOrDefault(groupId, 0)
-        if (count >= MAX_LATE_ROUNDS) return
-        lateRounds[groupId] = count + 1
         launchRound(groupId) {
             val group = groups.getGroup(groupId) ?: return@launchRound
-            val caller = groups.getMembers(groupId).firstOrNull { it.id == callerId } ?: return@launchRound
+            val members = groups.getMembers(groupId)
+            val mentions = top.wkbin.taixu.harness.MentionExtractor.parse(text, members.map { it.name })
+            val targets = members.filter { it.id != workerId && it.runtimeMode != top.wkbin.taixu.core.model.bot.BotRuntimeMode.EXTERNAL &&
+                (it.id == callerBotId || mentions.any { name -> name.equals(it.name, ignoreCase = true) }) }
+            if (targets.isEmpty()) return@launchRound
+            if ((lateRounds.merge(groupId, 1, Int::plus) ?: 1) > MAX_LATE_ROUNDS) return@launchRound
             start(
                 group,
-                listOf(caller),
-                "【迟到回复】$workerName 完成了你交给它的工作：\n${text}",
+                targets,
+                "【迟到回复】$workerName 完成了工作：\n${text}",
                 rootWorkId = rootWorkId,
             )
         }

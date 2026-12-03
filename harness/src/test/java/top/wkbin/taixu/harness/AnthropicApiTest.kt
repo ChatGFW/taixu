@@ -218,7 +218,7 @@ class AnthropicApiTest {
             listOf(ApiMessage(role = "user", content = "hi")),
         )
         val body = server.takeRequest().body.readUtf8()
-        assertTrue(body.contains("\"budget_tokens\":2048"))
+        assertTrue(body.contains("\"budget_tokens\":1024"))
     }
 
     @Test
@@ -232,7 +232,7 @@ class AnthropicApiTest {
         val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
         assertEquals(8_192, body.getValue("max_tokens").jsonPrimitive.content.toInt())
         assertEquals(
-            8_191,
+            6_144,
             body.getValue("thinking").jsonObject.getValue("budget_tokens").jsonPrimitive.content.toInt(),
         )
     }
@@ -319,15 +319,15 @@ class AnthropicApiTest {
     @Test
     fun `http error surfaces anthropic error message`() = runBlocking {
         server.enqueue(
-            MockResponse().setResponseCode(401).setBody(
-                """{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}""",
+            MockResponse().setResponseCode(400).setBody(
+                """{"type":"error","error":{"type":"invalid_request_error","message":"invalid request body"}}""",
             ),
         )
         val error = runCatching {
             api.chat(model(), listOf(ApiMessage(role = "user", content = "hi")))
         }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
-        assertTrue(error!!.message!!.contains("invalid x-api-key"))
+        assertTrue(error!!.message!!.contains("invalid request body"))
     }
 
     @Test

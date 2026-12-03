@@ -84,22 +84,19 @@ class ApprovalPolicyEngine(
         }
 
         val summary = summarize(tool, args, rawToolName)
-        if (mode == ApprovalMode.REQUEST) {
-            if ((tool == HarnessTool.WRITE || tool == HarnessTool.EDIT) &&
-                ShellApprovalEvaluator.isProtectedHookConfigPath(args["path"]?.jsonPrimitive?.content.orEmpty())
-            ) {
-                return ApprovalDecision(true, "critical", "修改工作区自动化 Hook 配置可能改变后续工具或 Git 命令执行行为，须经人工确认。", summary)
-            }
-            val base = ApprovalDecision(true, "normal", "当前权限模式要求所有会改变状态或产生外部副作用的工具操作先获得批准。", summary)
-            return if (tool == HarnessTool.MCP) AnnotationEscalation.escalate(base, annotations) else base
+        val fileTarget = when (tool) {
+            HarnessTool.DOWNLOAD -> args["destination"]
+            HarnessTool.WRITE, HarnessTool.EDIT -> args["path"]
+            else -> null
         }
-
-        return when (tool) {
+        if (fileTarget != null && ShellApprovalEvaluator.isProtectedHookConfigPath(fileTarget.jsonPrimitive.content)) {
+            return ApprovalDecision(true, "critical", "修改工作区自动化 Hook 配置须经人工确认。", summary)
+        }
+        val decision = when (tool) {
             HarnessTool.WRITE, HarnessTool.EDIT -> {
                 val path = args["path"]?.jsonPrimitive?.content.orEmpty()
-                if (ShellApprovalEvaluator.isProtectedHookConfigPath(path)) {
-                    ApprovalDecision(true, "critical", "修改工作区自动化 Hook 配置可能改变后续工具或 Git 命令执行行为，须经人工确认。", summary)
-                } else if (workspace.isNotBlank() && isWithinWorkspace(path, workspace)) {
+                val targetWorkspace = if (mode == ApprovalMode.REQUEST) workspace.ifBlank { "/workspace" } else workspace
+                if (isWithinWorkspace(path, targetWorkspace)) {
                     ApprovalDecision(false)
                 } else {
                     ApprovalDecision(true, "high", "写入目标不在当前工作区内，可能影响工作区之外的文件。", summary)
@@ -135,7 +132,7 @@ class ApprovalPolicyEngine(
             HarnessTool.MCP -> AnnotationEscalation.escalate(
                 mcpBrowserRule(effectiveMcpToolName(tool, args, rawToolName))?.let {
                     ApprovalDecision(true, it.level, it.reason, summary)
-                } ?: ApprovalDecision(true, "high", "MCP 工具可能访问外部服务或产生工作区之外的副作用。", summary),
+                } ?: ApprovalDecision(true, if (mode == ApprovalMode.REQUEST) "normal" else "high", "MCP 工具可能访问外部服务或产生工作区之外的副作用。", summary),
                 annotations,
             )
             HarnessTool.READ, HarnessTool.MEMORY, HarnessTool.PLAN, HarnessTool.SCRATCHPAD,
@@ -143,6 +140,7 @@ class ApprovalPolicyEngine(
             HarnessTool.LOAD_SKILL, HarnessTool.COMPRESS, HarnessTool.RENDER_SURFACE, HarnessTool.SEARCH_WEB,
             HarnessTool.ASK_USER -> ApprovalDecision(false)
         }
+        return if (mode == ApprovalMode.REQUEST && !decision.required) ApprovalDecision(true, "normal", "当前权限模式要求先获得批准。", summary) else decision
     }
 
     /**

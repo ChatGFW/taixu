@@ -284,7 +284,7 @@ val harnessModule = module {
     }
 
     single<HarnessEventBus> { HarnessEventBus() }
-    single<LinuxMcpStdioChannelFactory> { LinuxMcpStdioChannelFactory(linuxRuntime = get(), commandBuilder = get(), environments = get(), spillDirectory = File(get<Context>().cacheDir, "taixu_mcp_spills")) }
+    single<LinuxMcpStdioChannelFactory> { LinuxMcpStdioChannelFactory(linuxRuntime = get(), commandBuilder = get(), environments = get(), spillDirectory = File(get<top.wkbin.taixu.runtime.LinuxRuntime>().workspacePath(), ".taixu-outputs/mcp")) }
 
     single<McpCommandBuilder> { McpCommandBuilder() }
 
@@ -294,7 +294,7 @@ val harnessModule = module {
             json = get(),
             logger = get(),
             oauthTokens = get(),
-            spillDirectory = File(get<Context>().cacheDir, "taixu_mcp_spills"),
+            spillDirectory = File(get<top.wkbin.taixu.runtime.LinuxRuntime>().workspacePath(), ".taixu-outputs/mcp"),
         )
     }
 

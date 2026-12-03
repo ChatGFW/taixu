@@ -28,7 +28,7 @@ class HarnessPathResolver() {
         return resolved == resolvedWorkspace || resolved.startsWith(resolvedWorkspace + "/")
     }
 
-    private fun normalize(path: String): String = path.replace('\\', '/').trimEnd('/')
+    private fun normalize(path: String): String = path.trim().replace('\\', '/').trimEnd('/')
     private fun collapseSlashes(path: String): String = path.split('/').filter { it.isNotEmpty() }.joinToString("/", prefix = if (path.startsWith("/")) "/" else "./")
     companion object { const val DEFAULT_CWD = "/root" }
 }

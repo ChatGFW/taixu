@@ -68,6 +68,7 @@ class SystemPromptBuilder(
     )
 
     private val workspacePartsCache = ConcurrentHashMap<String, WorkspacePromptParts>()
+
     /**
      * 组装完整系统提示词（分层结构）；各分节缺失时自然留空并由 joinToString 过滤。
      *
@@ -87,6 +88,7 @@ class SystemPromptBuilder(
         projectTypeOverride: String = "",
         userMessageTexts: List<String> = emptyList(),
         runMode: RunMode = RunMode.BUILD,
+        modelId: String = "",
     ): String {
         val world = environments?.environment(sessionId, workspacePath)
         val remote = world?.id?.backend == "ssh"
@@ -99,7 +101,7 @@ class SystemPromptBuilder(
             .getOrDefault(SettingsDataStore.DEFAULT_AGENT_CHAR_NAME)
         val agentUserName = runCatching { settingsDataStore.agentUserName.first() }
             .getOrDefault(SettingsDataStore.DEFAULT_AGENT_USER_NAME)
-        val providerModelId = runCatching { settingsDataStore.providerModel.first() }.getOrDefault("")
+        val providerModelId = modelId.ifBlank { runCatching { settingsDataStore.providerModel.first() }.getOrDefault("") }
 
         val allSkills = runCatching { skillRepository.allSkills.first() }.getOrDefault(emptyList())
 
@@ -113,7 +115,7 @@ class SystemPromptBuilder(
         val effectiveMentions = if (userMessageTexts.isEmpty()) {
             mentionedNames
         } else {
-            mentionedNames + MentionExtractor.parse(userMessageTexts.last(), knownSkillNames)
+            mentionedNames + userMessageTexts.flatMap { MentionExtractor.parse(it, knownSkillNames) }
         }
         val selectedSkills = selectSkills(allSkills, effectiveMentions)
         val missedMentions = selectUnmatchedMentions(allSkills, effectiveMentions)
@@ -238,13 +240,8 @@ class SystemPromptBuilder(
 
         // L0 核心：自定义 prompt 或分层 core.md。
         val basePrompt = if (customPromptEnabled && customPrompt.isNotBlank()) {
-            val resolvedTemplate = PromptVariableResolver.resolve(
-                template = customPrompt,
-                context = context,
-                modelId = providerModelId,
-                modelName = providerModelId,
-                charName = agentCharName,
-                userName = agentUserName,
+            val resolvedTemplate = resolveCustomPrompt(
+                sessionId, customPrompt, userMessageTexts.lastOrNull().orEmpty(), context, providerModelId, agentCharName, agentUserName,
             )
             mapOf(
                 "DISTRO_NAME" to distroName,

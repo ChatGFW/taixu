@@ -92,20 +92,20 @@ class ModelGroupIntegrationTest {
 
     @Test
     fun `group resolves multi-variant chain, respects cooldown, and cleans up deleted profiles`() = runBlocking {
-        providers.setModelApiKeys("ref-gw", listOf("key-gw"))
-        providers.setModelApiKeys("ref-ds", listOf("key-ds"))
+        providers.setModelApiKeys("ref-gateway", listOf("key-gw"))
+        providers.setModelApiKeys("ref-deepseek", listOf("key-ds"))
         models.upsert(
             AiModelEntity(
                 id = "gw", name = "聚合网关", provider = "OpenRouter",
                 model = "claude-sonnet-4,gpt-4o", baseUrl = "https://openrouter.ai/api/v1",
-                secretRef = "ref-gw", isActive = true, createdAt = 1L, contextTokens = 200_000,
+                secretRef = "ref-gateway", isActive = true, createdAt = 1L, contextTokens = 200_000,
             ),
         )
         models.upsert(
             AiModelEntity(
                 id = "ds", name = "DeepSeek官方", provider = "DeepSeek",
                 model = "deepseek-chat", baseUrl = "https://api.deepseek.com/v1",
-                secretRef = "ref-ds", isActive = false, createdAt = 2L, contextTokens = 128_000,
+                secretRef = "ref-deepseek", isActive = false, createdAt = 2L, contextTokens = 128_000,
             ),
         )
         groups.saveGroup(

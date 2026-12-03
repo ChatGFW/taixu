@@ -11,9 +11,16 @@ class WorkspaceMutationSnapshots(
     private val store: CheckpointStore? = null,
     private val events: HarnessEventBus? = null,
 ) {
-    suspend fun before(sessionId: String, operations: WorkspaceToolOperations, path: String) {
-        val normalized = path.trim().trimStart('/')
-        val size = operations.fileSizeOrNull(normalized)
+    private fun checkpointPath(path: String, workspace: String): String {
+        val segments = path.trim().replace('\\', '/')
+        val base = HarnessPathResolver().resolveWorkingDirectory(null, workspace.ifBlank { "/workspace" })
+        val cleaned = segments.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
+        return if (segments.startsWith('/')) "/$cleaned".removePrefix("$base/") else cleaned
+    }
+
+    suspend fun before(sessionId: String, operations: WorkspaceToolOperations, path: String, workspace: String = "") {
+        val normalized = checkpointPath(path, workspace)
+        val size = operations.fileSizeOrNull(path)
         currentCoroutineContext().ensureActive()
         if (size != null && size > CheckpointStore.SNAPSHOT_MAX_BYTES) {
             events?.emit(HarnessEvent.RecoveryApplied(
@@ -24,21 +31,21 @@ class WorkspaceMutationSnapshots(
             return
         }
         if (store != null) {
-            val content = operations.previewOrNull(normalized)
+            val content = operations.previewOrNull(path)
             currentCoroutineContext().ensureActive()
             store.capture(sessionId, normalized, content)
         }
         currentCoroutineContext().ensureActive()
     }
 
-    suspend fun after(sessionId: String, operations: WorkspaceToolOperations, path: String, knownContent: String?) {
+    suspend fun after(sessionId: String, operations: WorkspaceToolOperations, path: String, knownContent: String?, workspace: String = "") {
         if (sessionId.isBlank()) return
         val checkpointStore = store ?: return
-        val normalized = path.trim().trimStart('/')
-        val size = operations.fileSizeOrNull(normalized)
+        val normalized = checkpointPath(path, workspace)
+        val size = operations.fileSizeOrNull(path)
         currentCoroutineContext().ensureActive()
         if (size == null || size > CheckpointStore.SNAPSHOT_MAX_BYTES) return
-        val content = knownContent ?: operations.previewOrNull(normalized)
+        val content = knownContent ?: operations.previewOrNull(path)
         currentCoroutineContext().ensureActive()
         if (content != null) checkpointStore.captureAfterImage(sessionId, normalized, content)
     }

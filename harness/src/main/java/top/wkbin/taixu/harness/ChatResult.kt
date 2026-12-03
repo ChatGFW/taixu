@@ -13,6 +13,7 @@ data class ChatResult(
      */
     val reasoningMs: Long? = null,
     val responsesTurn: ResponsesTurn? = null,
+    val anthropicThinking: AnthropicThinking? = null,
 ) {
     val hasToolCalls: Boolean get() = toolCalls.isNotEmpty()
 

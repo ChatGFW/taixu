@@ -46,7 +46,7 @@ class DownloadToolBackend(
             ?: return false to "当前执行环境未提供下载适配器，请在该环境中用 base 下载。"
         else LocalExecutionDownloads(fileDownloader, fileAccess.withBase(request.workspace))
         if (request.args["destination"]?.jsonPrimitive?.content?.trim()?.isNotBlank() == true) {
-            mutationSnapshots.before(request.sessionId, activeFileAccess, JsonArgs.requireString(request.args, "destination"))
+            mutationSnapshots.before(request.sessionId, activeFileAccess, JsonArgs.requireString(request.args, "destination"), request.workspace)
         }
         val outcome = executeDownload(request.args, downloads, request.progressReporter, request.metadata, environment?.logicalWorkspace ?: request.workspace)
         if (outcome.first) {
@@ -55,7 +55,7 @@ class DownloadToolBackend(
                 workspace = request.workspace, path = destination, sessionId = request.sessionId,
                 originTool = "download", category = WorkspaceFileCategory.DOWNLOAD,
                 purpose = "HTTPS 下载：${request.args["url"]?.jsonPrimitive?.content.orEmpty().take(160)}",
-                sizeBytes = activeFileAccess.fileSizeOrNull(destination.trim().trimStart('/')) ?: 0L,
+                sizeBytes = activeFileAccess.fileSizeOrNull(destination) ?: 0L,
             )
         }
         return outcome

@@ -110,7 +110,25 @@ class McpServerRuntime(
                             )
                             return@post
                         }
+                        // 被控端接收上限：无体积限制时单个请求即可把宿主内存撑爆。
+                        val declared = call.request.headers["Content-Length"]?.toLongOrNull()
+                        if (declared != null && declared > MAX_REQUEST_BYTES) {
+                            call.respondText(
+                                """{"error":"request-too-large"}""",
+                                ContentType.Application.Json,
+                                HttpStatusCode.PayloadTooLarge,
+                            )
+                            return@post
+                        }
                         val body = call.receiveText()
+                        if (body.toByteArray(Charsets.UTF_8).size > MAX_REQUEST_BYTES) {
+                            call.respondText(
+                                """{"error":"request-too-large"}""",
+                                ContentType.Application.Json,
+                                HttpStatusCode.PayloadTooLarge,
+                            )
+                            return@post
+                        }
                         val initiatorKind = ActionPolicyInitiator.normalize(
                             call.request.header(ActionPolicyInitiator.HEADER),
                         )
@@ -267,6 +285,9 @@ class McpServerRuntime(
 
         /** 被控端（外部客户端控制本 App）的默认 serverInfo.name。 */
         const val AGENT_SERVER_NAME = "TaiXu Agent MCP Server"
+
+        /** 单个 JSON-RPC 请求体上限，防止被控端被超大请求撑爆内存。 */
+        private const val MAX_REQUEST_BYTES = 4L * 1024 * 1024
 
         const val defaultPort = 8787
 

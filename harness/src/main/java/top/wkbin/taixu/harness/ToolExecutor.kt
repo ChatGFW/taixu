@@ -134,12 +134,10 @@ class ToolExecutor(
 
     private suspend fun executeBound(toolCall: ToolCall, sessionId: String, workspace: String, bypassApproval: Boolean,
         allowApprovalRequest: Boolean, progressReporter: (suspend (String) -> Unit)?, operationId: String?): ToolResult {
-        governanceGuard?.blockReason(sessionId, toolCall)?.let { reason ->
+        governanceGuard?.blockReason(sessionId, toolCall, workspace)?.let { reason ->
             return ToolResult(UUID.randomUUID().toString(), System.currentTimeMillis(), toolCall.id, false, reason, errorCode = "GROUP_REVIEW_REQUIRED")
         }
-        val result = executionBoundary.execute(ToolExecutionRequest(toolCall, sessionId, workspace, operationId)) {
-            executeWithPolicy(toolCall, sessionId, workspace, bypassApproval, allowApprovalRequest, progressReporter, operationId)
-        }
+        val result = executeWithPolicy(toolCall, sessionId, workspace, bypassApproval, allowApprovalRequest, progressReporter, operationId)
         return (if (bypassApproval) ScriptCapabilityDispatcher.replayResult(toolCall, result) else result).withRecoveryAdvice(toolCall.tool)
     }
 
@@ -152,14 +150,10 @@ class ToolExecutor(
         operationId: String? = null,
     ): ToolResult {
         val now = System.currentTimeMillis()
-        // ask_user 是向用户提问的动作本身，不走审批门控（策略引擎对它亦豁免）：
-        // 委托 AskUserToolBackend 走提问生命周期——落一条 pending 请求（复用审批请求的
-        // 暂停/恢复管道）并返回 awaitingApproval 让整轮暂停；UI 渲染问题卡，答案由
-        // HarnessLoop.resolveQuestion 直接作为工具结果落库并续跑，无需重执行。
         if (toolCall.tool == HarnessTool.ASK_USER) {
-            return askUserToolBackend.execute(
-                AskUserRequest(toolCall, sessionId, workspace, operationId, allowApprovalRequest, now),
-            )
+            return executionBoundary.execute(ToolExecutionRequest(toolCall, sessionId, workspace, operationId)) {
+                askUserToolBackend.execute(AskUserRequest(toolCall, sessionId, workspace, operationId, allowApprovalRequest, now))
+            }
         }
         val toolMetadata = mutableMapOf<String, String>()
         val toolName = toolCall.rawToolName ?: toolCall.tool.name.lowercase()
@@ -169,7 +163,7 @@ class ToolExecutor(
             toolCall.args, applyAliases = toolCall.tool != HarnessTool.MCP, isMcpTool = toolCall.tool == HarnessTool.MCP,
         )
         var auditedRisk = ""
-        val outcome = try {
+        return try {
             if (!bypassApproval && sessionId.isNotBlank()) {
                 val repository = approvalRepository
                 // 一次查询同时取审批模式与运行意图（两级：会话级优先，回落全局默认）。
@@ -272,14 +266,21 @@ class ToolExecutor(
                     }
                 }
             }
-            executeTool(toolCall.tool, toolCall.args, toolCall.rawToolName, toolCall.id, sessionId, workspace, progressReporter, operationId, toolMetadata, allowApprovalRequest)
+            executionBoundary.execute(ToolExecutionRequest(toolCall, sessionId, workspace, operationId)) {
+                val outcome = executeTool(toolCall.tool, toolCall.args, toolCall.rawToolName, toolCall.id, sessionId, workspace, progressReporter, operationId, toolMetadata, allowApprovalRequest)
+                formatExecutionResult(toolCall, sessionId, workspace, now, toolName, auditedRisk, toolMetadata, outcome)
+            }
         } catch (interrupted: ScriptCallInterrupted) {
             return interrupted.result.copy(toolCallId = toolCall.id)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
-            false to "工具执行异常：${throwable.message ?: throwable::class.simpleName}"
+            formatExecutionResult(toolCall, sessionId, workspace, now, toolName, auditedRisk, toolMetadata, false to "工具执行异常：${throwable.message ?: throwable::class.simpleName}")
         }
+    }
+
+    private suspend fun formatExecutionResult(toolCall: ToolCall, sessionId: String, workspace: String, now: Long,
+        toolName: String, auditedRisk: String, toolMetadata: MutableMap<String, String>, outcome: Pair<Boolean, String>): ToolResult {
         val (success, rawOutput) = outcome
         if (!success && sessionId.isNotBlank()) {
             val unattended = RunInitiator.isUnattended(currentRunInitiator().kind)

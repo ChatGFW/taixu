@@ -623,48 +623,12 @@ internal fun buildWriteCleanWaves(specs: List<SubagentTaskSpec>): List<List<Suba
     return waves
 }
 
-/**
- * 规范化写路径：统一分隔符、按段消解 `.` 与 `..`、去掉首尾斜杠，保证跨子任务的路径比较稳定。
- *
- * 必须按段消解 `..`：只做字符串裁剪时 `docs` 与 `docs/../src` 会被判为互不冲突而排进同一波，
- * 写租约的冲突检测形同虚设；同理租约校验里 `docs/../x` 会因前缀匹配被误放行。
- * （真正写文件时 [WorkspaceFileAccess] 还会拒绝含 `..` 的路径，这里是让租约层自身即可判定。）
- * 逃逸出顶层的 `..` 原样保留，由调用方按越界处理。
- */
-internal fun normalizeWritePath(path: String): String {
-    val segments = ArrayDeque<String>()
-    var escaped = 0
-    path.trim().replace('\\', '/').split('/').forEach { segment ->
-        when {
-            segment.isEmpty() || segment == "." -> Unit
-            segment == ".." -> if (segments.isEmpty()) escaped++ else segments.removeLast()
-            else -> segments.addLast(segment)
-        }
-    }
-    return "../".repeat(escaped) + segments.joinToString("/")
-}
-
 private enum class SubagentWaveKind { READ_ONLY, SCOPED_WRITE, WHOLE_WORKSPACE }
 
 private fun waveLeaseDescription(wave: List<SubagentTaskSpec>): String = when {
     wave.all { it.writePaths.isEmpty() } -> "read-only"
     wave.any { it.writePaths.any(::isWholeWorkspaceWritePath) } -> "whole-workspace exclusive"
     else -> "scoped disjoint write paths"
-}
-
-/**
- * 是否为整工作区租约。`*` 与 `.` 都表示整个工作区；`.` 归一化后为空串，
- * 空串同样是"工作区根"，不能当成未声明。
- */
-internal fun isWholeWorkspaceWritePath(path: String): Boolean = normalizeWritePath(path) in WHOLE_WORKSPACE_SCOPES
-
-private val WHOLE_WORKSPACE_SCOPES = setOf("*", "")
-
-internal fun writePathsConflict(left: String, right: String): Boolean {
-    val a = normalizeWritePath(left)
-    val b = normalizeWritePath(right)
-    if (a in WHOLE_WORKSPACE_SCOPES || b in WHOLE_WORKSPACE_SCOPES) return true
-    return a == b || a.startsWith("$b/") || b.startsWith("$a/")
 }
 
 /**

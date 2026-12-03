@@ -16,10 +16,25 @@ internal class ExternalPluginProvider(
         }
         val arguments = buildJsonObject {
             put("model", model.model)
-            put("messages", Json.encodeToJsonElement(messages))
+            put("messages", Json.encodeToJsonElement(messages.map { it.copy(anthropicThinking = null, responsesTurn = null) }))
             put("maxTokens", model.maxTokens?.let(::JsonPrimitive) ?: JsonNull)
             put("temperature", model.temperature?.let(::JsonPrimitive) ?: JsonNull)
-            put("tools", buildJsonArray { })
+            put("tools", buildJsonArray {
+                if (!model.pureChatMode && model.capabilities.nativeTools) {
+                    ProviderClient.buildDynamicTools(model).forEach { definition ->
+                        add(
+                            buildJsonObject {
+                                put("type", "function")
+                                put("function", buildJsonObject {
+                                    put("name", definition.function.name)
+                                    put("description", definition.function.description)
+                                    put("parameters", definition.function.parameters)
+                                })
+                            },
+                        )
+                    }
+                }
+            })
         }
         require(arguments.toString().toByteArray(Charsets.UTF_8).size <= 240 * 1024) { "外部 Provider 请求过大" }
         val output = invoke(arguments)

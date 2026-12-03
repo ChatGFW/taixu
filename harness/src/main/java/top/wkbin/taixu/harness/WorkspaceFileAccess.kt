@@ -93,14 +93,14 @@ class WorkspaceFileAccess(
             try {
                 val file = resolveRequired(path)
                 check(file.isFile) { "不是文件：${display(path)}" }
-                val pagedSpillRead = isPagedSpillRead(path, offset, limit)
+                val pagedSpillRead = isPagedSpillRead(file, offset, limit)
                 val readLimit = if (pagedSpillRead) MAX_HARNESS_ARTIFACT_BYTES.toLong() else MAX_READ_BYTES
                 check(file.length() <= readLimit) {
                     "文件过大（${file.length()} 字节，上限 ${if (pagedSpillRead) MAX_HARNESS_ARTIFACT_BYTES else MAX_READ_BYTES}）。" +
                         "请用 base 执行 grep -n 定位关键行号，再用 read(path, offset, limit) 分段精读。"
                 }
                 if (pagedSpillRead) {
-                    AppResult.Success(readPagedLines(file, path, offset!!, limit!!, anchors))
+                    AppResult.Success(readPagedLines(file, path, offset ?: 1, limit ?: DEFAULT_READ_LINES, anchors))
                 } else {
                     val content = file.readText(Charsets.UTF_8)
                     val lines = HashlineAnchors.logicalLines(content)
@@ -327,11 +327,11 @@ class WorkspaceFileAccess(
 
         val isWorkspacePrefixed = segments.isNotEmpty() && segments.first() == "workspace"
         // 仅绝对路径 /workspace/... 才解释为全局根相对；相对路径以 workspace/ 开头时
-        // 视为“当前工作区内相对路径”（strip 前缀后在当前工作区内解析），
+        // 视为“当前工作区内相对路径”（保留 workspace 子目录），
         // 避免被重解释为全局根相对而越过当前工作区读到其他项目的文件。
         val useGlobalRoot = isWorkspacePrefixed && trimmed.startsWith("/")
         val baseRoot = if (useGlobalRoot) (globalRootCanonical ?: rootCanonical) else root
-        val relative = if (isWorkspacePrefixed) segments.drop(1) else segments
+        val relative = if (useGlobalRoot) segments.drop(1) else segments
         var candidate = baseRoot
         for (segment in relative) {
             candidate = File(candidate, segment)
@@ -367,8 +367,12 @@ class WorkspaceFileAccess(
         return header + lines.subList(start, end).joinToString("\n") { HashlineAnchors.normalizeLine(it) }
     }
 
-    private fun isPagedSpillRead(path: String, offset: Int?, limit: Int?): Boolean =
-        offset != null && limit != null && path.trim().replace('\\', '/').trimStart('/').startsWith("$DIR/")
+    private fun isPagedSpillRead(file: File, offset: Int?, limit: Int?): Boolean {
+        if (offset == null && limit == null) return false
+        // MCP 转存落在全局工作区 `.taixu-outputs`，同样允许按行窗精读。
+        val spillRoots = listOfNotNull(rootCanonical, globalRootCanonical).map { File(it, DIR) }
+        return spillRoots.any { isInside(it, file) }
+    }
 
     private fun isInside(root: File, candidate: File): Boolean =
         candidate.absolutePath == root.absolutePath ||

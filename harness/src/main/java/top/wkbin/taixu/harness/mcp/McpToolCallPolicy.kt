@@ -51,7 +51,8 @@ class McpToolCallPolicy(
             if (args.stringArg("action")?.lowercase() != "call") return null
             val serverId = args.stringArg("server") ?: return null
             val toolName = args.stringArg("tool") ?: return null
-            val tool = mcpManager.cachedToolsOf(serverId).firstOrNull { it.name == toolName } ?: return null
+            val tool = mcpManager.cachedToolsOf(serverId).firstOrNull { it.name == toolName }
+                ?: McpToolInfo(serverId, serverId, toolName, "")
             return resolved(serverId, tool)
         }
         if (rawToolName == null || !rawToolName.startsWith("mcp__") || rawToolName == "mcp") return null

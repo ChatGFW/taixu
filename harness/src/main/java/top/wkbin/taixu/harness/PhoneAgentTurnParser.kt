@@ -81,6 +81,7 @@ internal object PhoneAgentTurnParser {
         append("请严格只用 ASCII 标签重发：\n")
         append("<think>一句简短意图</think>\n")
         append("<answer>do(action=\"Tap\", index=0)</answer> 或 <answer>finish(message=\"已完成\")</answer>")
+        append("\n需要密码/密钥时：<answer>do(action=\"Type_Secret\", index=0, secret_id=\"凭据ID\")</answer>")
     }
 
     const val CIRCUIT_BREAKER_MESSAGE =

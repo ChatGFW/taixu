@@ -11,6 +11,7 @@ data class ApiMessage(
     val tool_call_id: String? = null,
     val imageUrls: List<String> = emptyList(),
     val responsesTurn: ResponsesTurn? = null,
+    val anthropicThinking: AnthropicThinking? = null,
 )
 
 @Serializable

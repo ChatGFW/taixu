@@ -146,7 +146,7 @@ class ProviderTransportTest(private val api: LlmApi) {
     }
 
     @Test fun `non rate limit errors are not retried with another credential`() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(401).setBody("""{"error":{"message":"invalid key"}}"""))
+        server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"bad request"}}"""))
         val error = runCatching { transport.chat(model().copy(apiKeys = listOf("key-one", "key-two")), messages) }.exceptionOrNull()
         assertTrue(error is IllegalStateException)
         assertEquals(1, server.requestCount)

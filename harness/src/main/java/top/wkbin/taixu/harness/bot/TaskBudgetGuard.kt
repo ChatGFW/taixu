@@ -60,6 +60,7 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
     private inner class RequestScope(val session: String, val model: ModelConfig) : Interceptor {
         private val reservations = mutableListOf<Pair<String, Long>>()
         private val successful = mutableSetOf<String>()
+        private val rejected = mutableSetOf<String>()
         private var finished = false
         override fun intercept(chain: Interceptor.Chain): Response {
             val request = chain.request()
@@ -80,7 +81,10 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
             check(runBlocking(Dispatchers.IO) { budgets.reserve(session, id, tokens) }) { "原任务预算归属已失效" }
             synchronized(reservations) { reservations += id to tokens }
             val response = chain.proceed(request)
-            if (response.isSuccessful) synchronized(reservations) { successful += id }
+            synchronized(reservations) {
+                if (response.isSuccessful) successful += id
+                else if (response.code in setOf(400, 401, 402, 403, 404, 413, 422, 429)) rejected += id
+            }
             return response
         }
 
@@ -89,6 +93,10 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
             // Settle actual usage first, then release remaining reservations: interruption can only over-reserve.
             var assigned = false
             synchronized(reservations) { reservations.toList() }.forEach { (id, reserved) ->
+                if (id in rejected) {
+                    budgets.settle(id, 0, true)
+                    return@forEach
+                }
                 val known = actual != null && id in successful
                 budgets.settle(id, if (!known) reserved else if (!assigned) requireNotNull(actual) else 0, known)
                 if (known) assigned = true

@@ -59,13 +59,24 @@ class BotMemoryManager(
         }
     }
 
+    suspend fun appendDialogueNote(botId: String, note: String, author: String, stamp: String) = withMemory(botId) {
+        ScopedBotMemoryCoordinator.rejectLikelySecrets(note)
+        val existing = MemoryFileAccess.read(memoryDir(botId), DIALOGUE_NOTES).content
+        val prefix = existing.ifEmpty { "# 历史工作备忘笔记\n" }
+        val content = prefix + (if (prefix.endsWith('\n')) "" else "\n") + "- $note [by: $author; added: $stamp]\n"
+        writeLocked(botId, DIALOGUE_NOTES, content, "note: 来自 $author 的交接备注", null)
+    }
+
     suspend fun writeMemory(
         botId: String,
         relativePath: String,
         content: String,
         commitMessage: String,
         expectedRevision: String? = null,
-    ): MemoryCommit? = withMemory(botId) {
+    ): MemoryCommit? = withMemory(botId) { writeLocked(botId, relativePath, content, commitMessage, expectedRevision) }
+
+    private fun writeLocked(botId: String, relativePath: String, content: String, commitMessage: String,
+        expectedRevision: String?): MemoryCommit? {
         val dir = memoryDir(botId)
         val target = resolveSafe(dir, relativePath)
         require(target.extension.lowercase() == "md") { "记忆文件仅允许 Markdown: $relativePath" }
@@ -76,7 +87,7 @@ class BotMemoryManager(
         ensureRepo(dir, botId)
         MemoryFileAccess.write(target, content.toByteArray(Charsets.UTF_8))
         cleanStaleLock(dir)
-        Git.open(dir).use { git ->
+        return Git.open(dir).use { git ->
             val identity = git.repository.config.getString("user", null, "name") ?: "Bot $botId"
             val gitPath = target.relativeTo(dir).invariantSeparatorsPath
             git.add().addFilepattern(gitPath).call()

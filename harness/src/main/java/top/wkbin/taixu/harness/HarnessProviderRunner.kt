@@ -296,7 +296,7 @@ class HarnessProviderRunner(
                         "识别到上下文超限，执行紧急压缩：${contextOverflow.message}",
                         contextOverflow,
                     )
-                    val recovered = recoverFromContextOverflow(sessId, model, compactionManager, agentEventLogger)
+                    val recovered = recoverFromContextOverflow(sessId, requestModel, compactionManager, agentEventLogger)
                     if (recovered != null) {
                         agentEventLogger.log(
                             sessId,
@@ -464,7 +464,7 @@ class HarnessProviderRunner(
         displayText: String,
         hasToolCalls: Boolean,
     ) {
-        if (displayText.isNotEmpty() || result.responsesTurn != null) {
+        if (displayText.isNotEmpty() || result.responsesTurn != null || result.anthropicThinking != null || (!hasToolCalls && !result.reasoningContent.isNullOrEmpty())) {
             persistAssistant(
                 sessId,
                 assistantId,
@@ -473,7 +473,7 @@ class HarnessProviderRunner(
                 result.reasoningContent,
                 totalMs = if (!hasToolCalls) System.currentTimeMillis() - startedAt else null,
                 reasoningMs = result.reasoningMs,
-                responsesTurn = result.responsesTurn,
+                responsesTurn = result.responsesTurn, anthropicThinking = result.anthropicThinking,
                 operationId = operationId,
                 round = round,
                 usage = result.usage,
@@ -506,7 +506,7 @@ class HarnessProviderRunner(
         round: Int = 0,
         usage: ChatUsage? = null,
         model: ModelConfig? = null,
-        responsesTurn: ResponsesTurn? = null,
+        responsesTurn: ResponsesTurn? = null, anthropicThinking: AnthropicThinking? = null,
     ) {
         val message = AssistantText(
             id = id,
@@ -515,7 +515,7 @@ class HarnessProviderRunner(
             reasoning = reasoning,
             totalMs = totalMs,
             reasoningMs = reasoningMs,
-            responsesTurn = responsesTurn,
+            responsesTurn = responsesTurn, anthropicThinking = anthropicThinking,
             modelId = model?.model,
             providerId = model?.provider,
             promptTokens = usage?.messagePromptTokens(model?.protocol ?: ApiProtocol.OPENAI),

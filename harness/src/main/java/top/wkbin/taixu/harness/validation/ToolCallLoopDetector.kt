@@ -63,9 +63,10 @@ class ToolCallLoopDetector(
         // 0. 同 path 连续 Hashline STALE：即使用不同 ops 盲试也拦截，强制先 read。
         if (isEditTool(toolName)) {
             val path = pathOf(args)
-            val staleStreak = path?.let { hashlineStaleByPath[it] } ?: 0
+            val staleStreak = path?.let(::staleStreakOf) ?: 0
             if (path != null && staleStreak >= maxHashlineStalePerPath) {
-                val shown = "/$path"
+                // 提示沿用模型本次传入的路径写法，避免把相对路径篡改成不可读的 `/src/...`。
+                val shown = rawPathOf(args) ?: path
                 return LoopVerdict.Block(
                     reason = "检测到 Hashline 死循环：`$shown` 已连续 HASHLINE_STALE $staleStreak 次",
                     guidance = buildString {
@@ -235,22 +236,31 @@ class ToolCallLoopDetector(
     ) {
         val path = pathOf(args) ?: return
         if (isReadTool(toolName) && success) {
-            hashlineStaleByPath.remove(path)
+            // 模型可能用相对路径 edit、却用 /workspace 前缀或带 :1-80 行窗 read；
+            // 统一按后缀命中清空，否则过期计数永远无法归零。
+            hashlineStaleByPath.keys.filter { samePath(it, path) }.forEach(hashlineStaleByPath::remove)
             return
         }
         if (!isEditTool(toolName)) return
         if (success) {
-            hashlineStaleByPath.remove(path)
+            hashlineStaleByPath.keys.filter { samePath(it, path) }.forEach(hashlineStaleByPath::remove)
             return
         }
         val code = metadata["hashline_error"].orEmpty()
         if (code == "HASHLINE_STALE" || code == "stale") {
-            hashlineStaleByPath[path] = (hashlineStaleByPath[path] ?: 0) + 1
+            hashlineStaleByPath[path] = staleStreakOf(path) + 1
         } else {
             // 非 STALE 的 edit 失败打断「连续过期盲试」计数，避免与其它错误混叠。
-            hashlineStaleByPath.remove(path)
+            hashlineStaleByPath.keys.filter { samePath(it, path) }.forEach(hashlineStaleByPath::remove)
         }
     }
+
+    /** 同一文件的不同书写方式（相对 / /workspace 绝对 / 带行窗）视为同一 path。 */
+    private fun samePath(left: String, right: String): Boolean =
+        left == right || left.endsWith("/$right") || right.endsWith("/$left")
+
+    private fun staleStreakOf(path: String): Int =
+        hashlineStaleByPath.entries.filter { samePath(it.key, path) }.maxOfOrNull { it.value } ?: 0
 
     /**
      * 清空当前检测器的历史（在用户发送新消息或会话重置时调用）。
@@ -269,10 +279,17 @@ class ToolCallLoopDetector(
         else -> value
     }
 
+    private fun rawPathOf(args: JsonObject): String? =
+        (args["path"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+
     private fun pathOf(args: JsonObject): String? {
         val raw = (args["path"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         if (raw.isEmpty()) return null
-        return raw.trimStart('/')
+        return raw.replace('\\', '/')
+            // read 支持 `path:start-end` 行窗语法，尾缀不属于文件身份。
+            .replace(Regex(""":\d+(?:-\d+)?$"""), "")
+            .trimStart('/')
+            .removePrefix("workspace/")
     }
 
     private fun isEditTool(name: String): Boolean = name.equals("edit", ignoreCase = true)

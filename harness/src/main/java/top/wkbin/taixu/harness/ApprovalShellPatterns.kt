@@ -37,11 +37,11 @@ internal object ShellApprovalEvaluator {
     )
 
     private val GIT_SAFE_GLOBAL_FLAGS = Regex(
-        """^git(?:\s+(?:--no-pager|--no-optional-locks|-c\s+[^\s;&|<>\x24`()]+|-C\s+[^\s;&|<>\x24`()]+))*\s+(status|diff|log|show|rev-parse|ls-files|ls-tree|blame|merge-base|cat-file|describe)\b""",
+        """^git(?:\s+(?:--no-pager|--no-optional-locks))*\s+(status|diff|log|show|rev-parse|ls-files|ls-tree|blame|merge-base|cat-file|describe)\b""",
     )
 
     private val ROUTINE_PRIMARY = Regex(
-        """^(pwd|ls|find|rg|grep|head|tail|cat|wc|uniq|tr|cut|file|stat|du|df|which|uname|gradle(w)?\b.*(test|check|assemble)|npm\s+(test|run\s+(test|lint|build))|flutter\s+(test|analyze|build)|pytest\b|kotlinc\b|\./gradlew\b.*(test|check|assemble))""",
+        """^((?:pwd|ls|find|rg|grep|head|tail|cat|wc|uniq|tr|cut|file|stat|du|df|which|uname)(?=\s|$)|gradle(w)?\b.*(test|check|assemble)|npm\s+(test|run\s+(test|lint|build))|flutter\s+(test|analyze|build)|pytest\b|kotlinc\b|\./gradlew\b.*(test|check|assemble))""",
     )
 
     private val READ_ONLY_PRIMARY = Regex(
@@ -50,7 +50,7 @@ internal object ShellApprovalEvaluator {
 
     private val SED_INPLACE_OR_SCRIPT_FILE = Regex("""(?:^|\s)-(?:[a-z]*[if]|-in-place\b|-file\b)""")
     private val SED_UNSAFE_MODIFIER = Regex(
-        """(?:^|[;'\s"])(?:w|W|e)(?:\s|$)|s([^\w\s]).*?\1.*?\1[gip0-9]*[ew]""",
+        """(?:^|[;0-9$'\s"])(?:w|W|e)(?:\s|$)|s([^\w\s]).*?\1.*?\1[gimp0-9]*[ew]""",
     )
 
     private val DESTRUCTIVE_PATTERNS = listOf(
@@ -74,7 +74,7 @@ internal object ShellApprovalEvaluator {
 
     fun isProtectedHookConfigPath(rawPath: String): Boolean {
         val normalized = rawPath.trim().replace('\\', '/')
-        return PROTECTED_HOOK_PATHS.containsMatchIn(normalized)
+        return PROTECTED_HOOK_PATHS.containsMatchIn(normalized.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/"))
     }
 
     fun isRoutineCommand(command: String): Boolean =
@@ -153,6 +153,7 @@ internal object ShellApprovalEvaluator {
 
     private fun hasCommonUnsafePrimitives(command: String): Boolean {
         val deobfuscated = shellDeobfuscated(command)
+        if (deobfuscated.startsWith("git ") && "--output" in deobfuscated) return true
         if (FIND_WRITE_OR_EXEC.containsMatchIn(deobfuscated)) return true
         if (UNSAFE_EXEC_FEATURES.containsMatchIn(deobfuscated)) return true
         if (BLOCKED_NETWORK_OR_MUTATION.containsMatchIn(deobfuscated)) return true

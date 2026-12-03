@@ -33,9 +33,8 @@ class McpToolDispatcher(
         initiatorKind: String = ActionPolicyInitiator.PERSON,
     ): JsonObject {
         // 先让外部 provider 认领（其名称空间与 browser.* 不重叠，命中即转发）
-        extraProviders.firstOrNull { provider ->
-            provider.listTools().any { (it["name"] as? JsonPrimitive)?.content == toolName }
-        }?.let { return it.callTool(toolName, args) }
+        extraProviders.firstOrNull { provider -> provider.owns(toolName) }
+            ?.let { return it.callTool(toolName, args) }
 
         val res = browserTools.invoke(toolName, args, initiatorKind = initiatorKind)
         // 统一脱敏出口：cookie/页面源码/console 等可能夹带敏感值，防止直接回灌 LLM

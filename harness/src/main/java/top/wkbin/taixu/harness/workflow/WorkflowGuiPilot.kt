@@ -115,6 +115,7 @@ class WorkflowGuiPilot(
                     sessionKey = sessionKey,
                 ).content.orEmpty()
             }.getOrElse { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
                 appendLog("模型调用失败：${err.message}")
                 failedReason = "模型调用失败：${err.message}"
                 break

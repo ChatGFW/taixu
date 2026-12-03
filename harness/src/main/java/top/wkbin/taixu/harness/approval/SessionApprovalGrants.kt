@@ -86,12 +86,13 @@ class SessionApprovalGrants() {
                 return "mcp:$server:$innerTool"
             }
             args.stringOf("command")?.takeIf { it.isNotBlank() }?.let { command ->
-                val prefix = commandPrefix(command) ?: return@let
+                val prefix = commandPrefix(command) ?: return null
                 return "cmd:$prefix"
             }
             val path = args.stringOf("path") ?: args.stringOf("destination")
             if (tool in PATH_SCOPED_TOOLS && !path.isNullOrBlank()) {
-                val parent = parentDir(path)
+                if (".." in path.replace('\\', '/').split('/')) return null
+                val parent = parentDir(path.trim())
                 return "dir:$parent"
             }
             return "exact:${sha256(argumentsJson)}"
@@ -99,6 +100,7 @@ class SessionApprovalGrants() {
 
         /** 命令前缀：剥掉开头的环境变量赋值后取前两个 token（`git push origin main` → `git push`）。 */
         private fun commandPrefix(command: String): String? {
+            if (!Regex("""[A-Za-z0-9_./:=+@, -]+""").matches(command)) return null
             val tokens = command.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
                 .dropWhile { ENV_ASSIGNMENT.matches(it) }
             if (tokens.isEmpty()) return null

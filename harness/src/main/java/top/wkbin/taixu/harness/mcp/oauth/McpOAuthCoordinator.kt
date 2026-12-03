@@ -83,11 +83,14 @@ class McpOAuthCoordinator(
      * 服务器未暴露发现端点且手动字段不全时抛可行动的 IllegalStateException。
      */
     internal suspend fun provision(server: McpServerConfig): Provisioned {
+        // 发现请求会先访问服务端 URL；必须先做协议校验，避免被诱导去请求内网/回环地址。
+        OAuthEndpointPolicy.requireSecure(server.serverUrl)
         if (server.oauthClientId.isNotBlank() && server.oauthAuthorizationEndpoint.isNotBlank() && server.oauthTokenEndpoint.isNotBlank()) {
             return Provisioned(server, clientSecret = null)
         }
         val protectedResource = runCatching { discovery.discoverProtectedResource(server.serverUrl) }.getOrNull()
         val authServer = protectedResource?.authorizationServers?.firstOrNull() ?: server.serverUrl
+        OAuthEndpointPolicy.requireSecure(authServer)
         val metadata = runCatching { discovery.discoverAuthorizationServer(authServer) }.getOrNull()
         var effective = server
         if (effective.oauthAuthorizationEndpoint.isBlank()) {
@@ -256,6 +259,7 @@ class McpOAuthCoordinator(
                     }
                     try {
                         response.use {
+                            check(it.body.contentLength() <= MAX_TOKEN_RESPONSE_BYTES) { "OAuth token 响应过大" }
                             val text = it.body.string()
                             check(it.isSuccessful) { "OAuth token request failed (HTTP ${it.code})" }
                             val json = JSONObject(text)
@@ -300,5 +304,6 @@ class McpOAuthCoordinator(
         const val TRANSACTION_TTL_MS = 10 * 60 * 1000L
         const val REFRESH_SKEW_MS = 30_000L
         const val CLIENT_NAME = "太墟 (TaiXu)"
+        private const val MAX_TOKEN_RESPONSE_BYTES = 256L * 1024
     }
 }

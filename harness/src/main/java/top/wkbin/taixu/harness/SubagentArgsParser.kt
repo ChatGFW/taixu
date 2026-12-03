@@ -27,7 +27,6 @@ object SubagentArgsParser {
             val role = candidate.string("role").orEmpty().trim()
             val department = candidate.string("department").orEmpty().trim()
             val agentQuery = candidate.string("agentQuery").orEmpty().trim()
-            if (role.isBlank() && (department.isBlank() || agentQuery.isBlank())) return@mapNotNull null
             val rawModel = candidate.string("model") ?: candidate.string("modelId") ?: candidate.string("model_id")
             val model = rawModel?.trim()?.takeIf { it.isNotBlank() }
             val writePaths = (candidate.strings("writePaths") + candidate.strings("write_paths"))
@@ -37,6 +36,7 @@ object SubagentArgsParser {
             val taskId = (candidate.string("task_id") ?: candidate.string("taskId"))
                 ?.trim()?.takeIf { it.isNotBlank() }
 
+            if (taskId == null && role.isBlank() && (department.isBlank() || agentQuery.isBlank())) return@mapNotNull null
             SubagentTaskSpec(
                 taskName = candidate.string("taskName")?.trim()?.takeIf { it.isNotBlank() } ?: defaultTaskName,
                 role = role,

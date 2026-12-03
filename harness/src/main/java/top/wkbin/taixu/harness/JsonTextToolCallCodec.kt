@@ -24,6 +24,7 @@ import kotlinx.serialization.json.jsonPrimitive
  * 所有结果仍会经过现有工具名映射、Schema 校验与审批策略；本层只负责协议解码。
  */
 object TextToolCallCodec {
+    private val BRACKET_START = Regex("""\[\[tool_call\]\]""")
     private val bracketPattern = Regex(
         """\[\[tool_call\]\](.*?)\[\[/tool_call\]\]""",
         RegexOption.DOT_MATCHES_ALL,
@@ -53,7 +54,14 @@ object TextToolCallCodec {
             addAll(xmlSegments(text))
         }.sortedBy { it.range.first }
 
-        if (segments.isEmpty()) return Normalization(emptyList(), text, 0, 0)
+        // 未闭合的 `[[tool_call]]...` 不会被正则命中；必须显式标记为未解析，
+        // 否则整段标记会被当作普通正文静默结束，上层永远收不到可重试的失败信号。
+        val danglingBrackets = BRACKET_START.findAll(text).count { marker ->
+            segments.none { marker.range.first in it.range }
+        }
+        if (segments.isEmpty()) {
+            return Normalization(emptyList(), text, danglingBrackets, danglingBrackets)
+        }
 
         // 防止极端兼容端输出嵌套/重叠标记导致同一段被解析或剥离两次。
         val nonOverlapping = buildList {
@@ -69,8 +77,8 @@ object TextToolCallCodec {
         return Normalization(
             calls = calls,
             displayText = stripSegments(text, nonOverlapping),
-            markerCount = nonOverlapping.size,
-            invalidMarkerCount = nonOverlapping.size - calls.size,
+            markerCount = nonOverlapping.size + danglingBrackets,
+            invalidMarkerCount = nonOverlapping.size - calls.size + danglingBrackets,
         )
     }
 

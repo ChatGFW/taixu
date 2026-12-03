@@ -50,6 +50,28 @@ class ResponsesHistoryReplayTest {
         assertEquals("reasoning.encrypted_content", body(project())["include"]!!.jsonArray.single().jsonPrimitive.content)
     }
 
+    @Test fun `parallel image result follows all native results and preserves opaque replay`() {
+        val entries = history().toMutableList()
+        entries[3] = (entries[3] as ToolResult).copy(imageDataUrl = "data:image/png;base64,YQ==")
+        val projected = ApiMessageProjector.project(entries, ToolCallMode.NATIVE, true)
+        assertEquals(listOf("assistant", "tool", "tool", "user"), projected.map { it.role })
+        assertEquals(output, JsonArray(input(projected).take(output.size)))
+    }
+
+    @Test fun `legacy tool-only fallback emits calls without an empty assistant item`() {
+        val items = input(project(history().drop(1)))
+        assertEquals(listOf("function_call", "function_call", "function_call_output", "function_call_output"),
+            items.map { it.jsonObject.getValue("type").jsonPrimitive.content })
+    }
+
+    @Test fun `provider arguments survive persistence separately from execution defaults`() {
+        val entries = history().toMutableList()
+        val call = entries[1] as ToolCall
+        entries[1] = call.copy(args = JsonObject(call.args + ("cwd" to JsonPrimitive("/workspace/p"))), providerArgs = call.args)
+        val restored = json.decodeFromString<List<HarnessMessage>>(json.encodeToString(entries))
+        assertEquals(output, JsonArray(input(project(restored)).take(output.size)))
+    }
+
     @Test fun `old persisted messages decode without artifact and never invent reasoning items`() {
         val legacy = json.decodeFromString<HarnessMessage>("""{"type":"assistant","id":"old","createdAt":1,"text":"answer","reasoning":"thinking"}""")
         assertNull((legacy as AssistantText).responsesTurn)

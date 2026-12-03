@@ -112,18 +112,9 @@ internal fun botPeerAndTodoTools(
             }
             val stamp = DateTimeFormatter.ISO_LOCAL_DATE.withZone(ZoneOffset.UTC).format(Instant.now())
             val cleanNote = note.replace('\n', ' ').take(600)
-            val existing = runCatching { mem.readMemory(target.id, BotMemoryManager.DIALOGUE_NOTES) }.getOrDefault("")
-            val appended = buildString {
-                if (existing.isNotBlank()) {
-                    append(existing.trimEnd())
-                    appendLine()
-                } else {
-                    appendLine("# 历史工作备忘笔记")
-                }
-                appendLine("- $cleanNote [by: ${caller.name}; added: $stamp]")
-            }
             runCatching {
-                mem.writeMemory(target.id, BotMemoryManager.DIALOGUE_NOTES, appended, "note: 来自 ${caller.name} 的交接备注")
+                mem.appendDialogueNote(target.id, cleanNote, caller.name, stamp)
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it
             }.fold(
                 onSuccess = { PluginToolOutput(true, "✅ 已向 ${target.name} 留存私下备注（不唤醒对方）") },
                 onFailure = { PluginToolOutput(false, "备注写入失败：${it.message}") },

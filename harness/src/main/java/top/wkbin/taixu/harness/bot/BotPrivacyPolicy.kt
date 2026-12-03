@@ -53,11 +53,14 @@ object BotPrivacyPolicy {
         require(!hasGroupMembership) { "隐私 Bot 不能加入群聊；请先将其移出所有群聊后再开启隐私隔离" }
     }
 
-    suspend fun checkToolAccess(sessionId: String, call: ToolCall, bots: PersonaBotRepository): String? {
+    suspend fun checkToolAccess(sessionId: String, call: ToolCall, bots: PersonaBotRepository, workspace: String = ""): String? {
         val pathArg = extractTargetPath(call) ?: return null
-        val normalized = normalizeToolPath(pathArg) ?: return null
         val allBots = bots.listBots()
         val caller = bots.getBotBySessionId(sessionId)
+        val base = workspace.ifBlank { caller?.workspacePath.orEmpty().ifBlank {
+            if (caller?.isPrivate == true) defaultPrivateWorkspace(caller.id) else "/workspace"
+        } }
+        val normalized = normalizeToolPath(pathArg, base) ?: return "隐私隔离：文件路径含无效目录段"
 
         val privateOwners = allBots.filter { it.isPrivate }.mapNotNull { bot ->
             val folder = bot.workspacePath?.takeIf { it.isNotBlank() } ?: defaultPrivateWorkspace(bot.id)
@@ -82,21 +85,26 @@ object BotPrivacyPolicy {
 
     private fun extractTargetPath(call: ToolCall): String? {
         if (call.tool !in FILE_TOOLS) return null
-        for (key in listOf("path", "file_path", "target_path", "directory")) {
+        val keys = if (call.tool == HarnessTool.DOWNLOAD) listOf("destination") else listOf("path", "file_path", "target_path", "directory")
+        for (key in keys) {
             val value = (call.args[key] as? JsonPrimitive)?.content?.trim()
             if (!value.isNullOrEmpty()) return value
         }
         return null
     }
 
-    private fun normalizeToolPath(raw: String): String? {
+    private fun normalizeToolPath(raw: String, workspace: String): String? {
         val clean = raw.replace('\\', '/').trimEnd('/')
         if (clean.isEmpty()) return null
-        return if (clean.startsWith("/")) clean else "/workspace/$clean"
+        val base = if (workspace.startsWith('/')) workspace else "/workspace/$workspace"
+        val absolute = if (clean.startsWith('/')) clean else "$base/$clean"
+        val segments = absolute.split('/').filter { it.isNotEmpty() && it != "." }
+        if (".." in segments) return null
+        return segments.joinToString("/", prefix = "/")
     }
 
-    private val FILE_TOOLS = setOf(HarnessTool.READ, HarnessTool.WRITE, HarnessTool.EDIT)
-    private val WRITE_FILE_TOOLS = setOf(HarnessTool.WRITE, HarnessTool.EDIT)
+    private val FILE_TOOLS = setOf(HarnessTool.READ, HarnessTool.WRITE, HarnessTool.EDIT, HarnessTool.DOWNLOAD)
+    private val WRITE_FILE_TOOLS = setOf(HarnessTool.WRITE, HarnessTool.EDIT, HarnessTool.DOWNLOAD)
 }
 
 /** 防止同伴 `message-bot` 互相无限唤醒风暴的硬上限守卫（滑动窗口 + 冷却）。 */

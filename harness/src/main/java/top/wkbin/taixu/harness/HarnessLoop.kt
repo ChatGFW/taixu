@@ -524,12 +524,12 @@ class HarnessLoop(
         sessionDao.rename(id, title, System.currentTimeMillis())
     }
     override suspend fun deleteSession(id: String) {
-        // Tombstone blocks new runs; do not hold the session lock while draining finally blocks.
         tombstonedSessions.add(id)
         A2uiSurfaceBus.releaseSession(id)
         cancelApprovalTimeout(id)
         _sessionPendingMessages[id]?.value = emptyList()
         sessionJobs[id]?.cancelAndJoin()
+        skillEvolutionAdvisor?.cancelForSession(id)
         executionEnvironments?.closeSession(id)
         _sessionPendingMessages.remove(id)
         turnCoordinator.evictSession(id)

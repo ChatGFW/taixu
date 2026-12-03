@@ -112,7 +112,7 @@ class LinuxNodeExecutor(
             try { linuxRuntime.execute(
             ShellCommand(
                 commandLine = commandLine,
-                workingDirectory = node.config["workingDirectory"]?.let { interpolate(it, context) }
+                workingDirectory = node.config["workingDirectory"]?.let { interpolate(it, context, quoteValues = false) }
                     ?: context.workspacePath,
                 timeoutMs = node.timeoutSeconds * 1_000L,
                 forcePty = node.type == WorkflowNodeType.TAIXU_BUILD,
@@ -148,17 +148,22 @@ class LinuxNodeExecutor(
         else -> null
     }
 
-    private fun interpolate(template: String, context: WorkflowRuntimeContext): String = VARIABLE.replace(template) { match ->
-        val key = match.groupValues[1]
-        val value = when {
-            context.resultReference(key) != null -> context.resultReference(key).orEmpty()
-            key == "WORKSPACE_PATH" -> context.workspacePath
-            key == "previous.output" -> context.previousOutput()
-            key.endsWith(".output") -> context.nodeOutputs[key.removeSuffix(".output")]?.textOutput.orEmpty()
-            else -> context.globalVariables[key].orEmpty()
+    /**
+     * 插值只替换本引擎已知变量；未知的 `${HOME}`/`${PATH}` 等原样保留，交给 shell 解释。
+     * [quoteValues] 仅用于命令文本：路径类上下文（workingDirectory）不能加引号。
+     */
+    private fun interpolate(template: String, context: WorkflowRuntimeContext, quoteValues: Boolean = true): String =
+        VARIABLE.replace(template) { match ->
+            val key = match.groupValues[1]
+            val value: String? = when {
+                context.resultReference(key) != null -> context.resultReference(key)
+                key == "WORKSPACE_PATH" -> context.workspacePath
+                key == "previous.output" -> context.previousOutput()
+                key.endsWith(".output") -> context.nodeOutputs[key.removeSuffix(".output")]?.textOutput
+                else -> context.globalVariables[key]
+            }
+            if (value == null) match.value else if (quoteValues) ShellQuote.of(value) else value
         }
-        ShellQuote.of(value)
-    }
 
     private companion object {
         // Android ICU treats an unescaped closing brace as a syntax error, while the

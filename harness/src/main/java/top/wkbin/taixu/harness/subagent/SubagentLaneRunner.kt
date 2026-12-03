@@ -58,6 +58,7 @@ class SubagentLaneRunner(
     private val toolRoundDispatcher: ToolRoundDispatcher,
     private val environments: SessionExecutionEnvironments? = null,
 ) {
+    private val failover = top.wkbin.taixu.harness.routing.ModelFailoverTracker()
     suspend fun run(
         sessionId: String,
         laneName: String,
@@ -111,7 +112,6 @@ class SubagentLaneRunner(
             // 收束轮额外追加：最后一轮不向 Provider 暴露工具，若把它算进 toolRounds，
             // 用户配置 N 轮实际只有 N-1 轮能执行工具。
             val totalRounds = toolRounds + 1
-            val historyBudgetTokens = laneHistoryBudget(configuredModel)
             repeat(totalRounds) { round ->
                 if (SubagentTimeBudget.exhausted(deadlineAtMs, now())) {
                     finalizer.finish(sessionId, "failed", details = "time budget exhausted", laneName = laneName)
@@ -127,14 +127,14 @@ class SubagentLaneRunner(
                 // 时间预算进入收尾窗口后即使轮数未到也停止派工具：轮数上限看不出口袋里还剩多少时间。
                 val forceFinalAnswer = shouldForceSubagentFinalAnswer(round, totalRounds) ||
                     SubagentTimeBudget.shouldWrapUp(deadlineAtMs, now())
-                val model = if (forceFinalAnswer) configuredModel.copy(pureChatMode = true) else configuredModel
+                val initialModel = if (forceFinalAnswer) configuredModel.copy(pureChatMode = true) else configuredModel
                 val responseId = UUID.randomUUID().toString()
                 operations.providerIntent(operationId, responseId, round, 1, NETWORK_ATTEMPTS)
                 val text = StringBuilder()
-                val result = subagentChatWithRetry(
+                val (model, result) = subagentChatWithRetry(
                     providerClient = providerClient,
-                    model = model,
-                    messages = providerMessages(sessionId, laneName, forceFinalAnswer, configuredModel, historyBudgetTokens),
+                    model = initialModel, tracker = failover,
+                    messages = { selected -> providerMessages(sessionId, laneName, forceFinalAnswer, selected, laneHistoryBudget(selected)) },
                     text = text, sessionKey = sessionId,
                 )
                 val rawAssistantText = text.toString().ifBlank { result.content.orEmpty() }
@@ -153,19 +153,19 @@ class SubagentLaneRunner(
                     operations.usageEntity(
                         sessionId = sessionId,
                         operationId = operationId,
-                        entryId = responseId.takeIf { assistantText.isNotBlank() || result.responsesTurn != null },
+                        entryId = responseId.takeIf { assistantText.isNotBlank() || result.responsesTurn != null || result.anthropicThinking != null },
                         provider = model.provider,
                         modelId = model.model,
                         usage = it,
                     )
                 }
-                if (assistantText.isNotBlank() || result.responsesTurn != null) {
+                if (assistantText.isNotBlank() || result.responsesTurn != null || result.anthropicThinking != null) {
                     val assistant = AssistantText(
                         id = responseId,
                         createdAt = now(),
                         text = assistantText,
                         reasoning = result.reasoningContent,
-                        responsesTurn = result.responsesTurn,
+                        responsesTurn = result.responsesTurn, anthropicThinking = result.anthropicThinking,
                         modelId = model.model,
                         providerId = model.provider,
                         promptTokens = result.usage.messagePromptTokens(model.protocol),

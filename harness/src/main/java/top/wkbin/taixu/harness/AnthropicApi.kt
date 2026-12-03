@@ -48,7 +48,7 @@ internal class AnthropicApi(
                 call.execute().use { response ->
                     val body = response.body.string()
                     if (!response.isSuccessful) {
-                        if (response.code == 429) {
+                        if (response.code in setOf(401, 402, 403, 429)) {
                             throw ProviderClient.rateLimitException(response.code, body, response.header("Retry-After"))
                         }
                         if (response.code in 500..599) {
@@ -56,7 +56,7 @@ internal class AnthropicApi(
                         }
                         throw httpError(response.code, body)
                     }
-                    parseFinalResponse(body)
+                    parseAnthropicResponse(json, model, body)
                 }
             } finally {
                 cancelHandle?.dispose()
@@ -76,6 +76,7 @@ internal class AnthropicApi(
         val mergedReasoning = StringBuilder()
         val mergedToolCalls = mutableListOf<ApiToolCallSpec>()
         var mergedUsage = ChatUsage()
+        val thinkingBlocks = mutableListOf<JsonObject>()
         var continuations = 0
         var finalResult = ChatResult(content = null, toolCalls = emptyList())
         var done = false
@@ -85,6 +86,7 @@ internal class AnthropicApi(
             round.content?.takeIf { it.isNotEmpty() }?.let { mergedContent.append(it) }
             round.reasoningContent?.takeIf { it.isNotEmpty() }?.let { mergedReasoning.append(it) }
             mergedToolCalls += round.toolCalls
+            thinkingBlocks += round.thinking?.blocks.orEmpty()
             mergedUsage = ChatUsage(
                 inputTokens = mergedUsage.inputTokens + round.usage.inputTokens,
                 outputTokens = mergedUsage.outputTokens + round.usage.outputTokens,
@@ -100,7 +102,7 @@ internal class AnthropicApi(
                     content = mergedContent.toString().ifEmpty { null },
                     toolCalls = mergedToolCalls,
                     reasoningContent = mergedReasoning.toString().ifEmpty { null },
-                    usage = mergedUsage,
+                    usage = mergedUsage, anthropicThinking = AnthropicThinking.capture(model, thinkingBlocks),
                 )
                 done = true
             } else {
@@ -117,13 +119,13 @@ internal class AnthropicApi(
         val reasoningContent: String?,
         val toolCalls: List<ApiToolCallSpec>,
         val usage: ChatUsage,
-        val stopReason: String?,
+        val stopReason: String?, val thinking: AnthropicThinking?,
     )
 
     /** pause_turn 续跑：把本轮 assistant 部分回复转成下轮请求的前缀消息。 */
     private fun StreamRound.toResumeMessage(): ApiMessage = ApiMessage(
         role = "assistant",
-        content = content,
+        content = content, anthropicThinking = thinking,
         tool_calls = toolCalls.map { call ->
             ApiToolCall(
                 id = call.id,
@@ -151,7 +153,7 @@ internal class AnthropicApi(
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val errorBody = response.body.string()
-                    if (response.code == 429) {
+                    if (response.code in setOf(401, 402, 403, 429)) {
                         throw ProviderClient.rateLimitException(response.code, errorBody, response.header("Retry-After"))
                     }
                     if (response.code in 500..599) {
@@ -172,7 +174,7 @@ internal class AnthropicApi(
                     if (status.terminal) break
                 }
                 val decoded = decoder.finish()
-                StreamRound(decoded.content, decoded.reasoningContent, decoded.toolCalls, decoded.usage, decoder.stopReason)
+                StreamRound(decoded.content, decoded.reasoningContent, decoded.toolCalls, decoded.usage, decoder.stopReason, AnthropicThinking.capture(model, decoder.thinkingStream.finish()))
             }
         } catch (io: IOException) {
             throw streamFailure(io, firstEventState.get(), firstEventTimeoutMs, okHttpClient.readTimeoutMillis.toLong())
@@ -253,6 +255,7 @@ internal class AnthropicApi(
                 }
                 "assistant" -> {
                     val content = buildJsonArray {
+                        message.anthropicThinking?.takeIf { it.matches(model) }?.blocks?.forEach { add(it) }
                         if (!message.content.isNullOrBlank()) {
                             add(buildJsonObject {
                                 put("type", "text")
@@ -446,6 +449,10 @@ internal class AnthropicApi(
             blocks.none { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "tool_result" } &&
                 blocks.any { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "text" }
         }
+        val last = messages.lastOrNull()
+        if (last?.get("role")?.jsonPrimitive?.content == "user" &&
+            last["content"]?.jsonArray?.lastOrNull()?.jsonObject?.get("type")?.jsonPrimitive?.content == "tool_result"
+        ) messages[messages.lastIndex] = injectCacheControlToMessage(last, model)
         if (realUserIndices.size < 2) return
         messages[realUserIndices[realUserIndices.size - 2]] =
             injectCacheControlToMessage(messages[realUserIndices[realUserIndices.size - 2]], model)
@@ -470,44 +477,6 @@ internal class AnthropicApi(
         )
         return JsonObject(message.toMutableMap().apply { this["content"] = cachedContent })
     }
-
-    private fun parseFinalResponse(body: String): ChatResult {
-        if (!ProviderClient.looksLikeJsonResponse(body)) {
-            throw IllegalStateException(ProviderClient.formatHttpErrorMessage(200, body))
-        }
-        val root = json.parseToJsonElement(body).jsonObject
-        val contentBlocks = root["content"]?.jsonArray.orEmpty()
-        val text = StringBuilder()
-        val reasoning = StringBuilder()
-        val calls = mutableListOf<ApiToolCallSpec>()
-        contentBlocks.forEach { block ->
-            val obj = block as? JsonObject ?: return@forEach
-            when (obj["type"]?.jsonPrimitive?.contentOrNull) {
-                "text" -> text.append(obj["text"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                "thinking" -> reasoning.append(obj["thinking"]?.jsonPrimitive?.contentOrNull.orEmpty())
-                "tool_use" -> calls += ApiToolCallSpec(
-                    id = obj["id"]?.jsonPrimitive?.contentOrNull?.ifBlank { ToolCallIdNormalizer.normalize(null) }
-                        ?: ToolCallIdNormalizer.normalize(null),
-                    name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty(),
-                    argumentsJson = obj["input"]?.toString() ?: "{}",
-                )
-            }
-        }
-        return ChatResult(
-            content = text.toString().ifEmpty { null },
-            toolCalls = calls,
-            reasoningContent = reasoning.toString().ifEmpty { null },
-            usage = (root["usage"] as? JsonObject)?.let(::parseUsage) ?: ChatUsage(),
-        )
-    }
-
-    /** Anthropic usage：input/output_tokens + cache_read/cache_creation_input_tokens。 */
-    private fun parseUsage(usage: JsonObject): ChatUsage = ChatUsage(
-        inputTokens = usage["input_tokens"]?.jsonPrimitive?.longOrNull ?: 0,
-        outputTokens = usage["output_tokens"]?.jsonPrimitive?.longOrNull ?: 0,
-        cacheReadTokens = usage["cache_read_input_tokens"]?.jsonPrimitive?.longOrNull ?: 0,
-        cacheWriteTokens = usage["cache_creation_input_tokens"]?.jsonPrimitive?.longOrNull ?: 0,
-    )
 
     /** 非 429/5xx 的 HTTP 错误：413 与上下文超限文案走可自愈类型，供引擎紧急压缩后重试。 */
     private fun httpError(code: Int, body: String): Exception {

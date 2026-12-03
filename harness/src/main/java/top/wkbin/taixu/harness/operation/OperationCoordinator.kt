@@ -1,6 +1,7 @@
 package top.wkbin.taixu.harness.operation
 
 import java.util.UUID
+import top.wkbin.taixu.harness.session.SessionLaneLocks.withRetainedLaneLock
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -59,20 +60,22 @@ class OperationCoordinator(
         val previous = initial.currentOperationId?.let { repository.findOperation(it) }
         if (reuseActive && previous != null && previous.status != OperationStatus.SUSPENDED.id) return previous.id
         if (previous != null) settleInterruptedTool(previous.id)
-        val lane = repository.ensureLane(sessionId, laneName)
-        check(lane.currentOperationId == initial.currentOperationId) { "Lane changed during input takeover" }
-        val now = System.currentTimeMillis()
-        val operationId = UUID.randomUUID().toString()
-        val operation = newOperation(operationId, sessionId, lane, now)
-        val entry = userMessage?.let { messageEntry(sessionId, lane.leafId, it) }
-        val acceptedLane = lane.copy(leafId = entry?.id ?: lane.leafId, currentOperationId = operationId, updatedAt = now, faulted = false)
-        val result = previous?.let { HarnessLaneResultEntity(sessionId, lane.name, it.id, "aborted", null,
-            "上次运行未完成（进程中断或审批等待失效），已被新请求接管", now) }
-        repository.acceptRunTakeover(queueItemId, entry, acceptedLane, operation, lane, result, taskId)
-        if (result != null) eventBus.emit(HarnessEvent.OperationFinished(sessionId, now, result.operationId,
-            lane.name, result.outcome, result.detailsJson))
-        eventBus.emit(HarnessEvent.OperationStarted(sessionId, now, operationId, laneName))
-        return operationId
+        return withRetainedLaneLock(sessionId, laneName) {
+            val lane = repository.ensureLane(sessionId, laneName)
+            check(lane.currentOperationId == initial.currentOperationId) { "Lane changed during input takeover" }
+            val now = System.currentTimeMillis()
+            val operationId = UUID.randomUUID().toString()
+            val operation = newOperation(operationId, sessionId, lane, now)
+            val entry = userMessage?.let { messageEntry(sessionId, lane.leafId, it) }
+            val acceptedLane = lane.copy(leafId = entry?.id ?: lane.leafId, currentOperationId = operationId, updatedAt = now, faulted = false)
+            val result = previous?.let { HarnessLaneResultEntity(sessionId, lane.name, it.id, "aborted", null,
+                "上次运行未完成（进程中断或审批等待失效），已被新请求接管", now) }
+            repository.acceptRunTakeover(queueItemId, entry, acceptedLane, operation, lane, result, taskId)
+            if (result != null) eventBus.emit(HarnessEvent.OperationFinished(sessionId, now, result.operationId,
+                lane.name, result.outcome, result.detailsJson))
+            eventBus.emit(HarnessEvent.OperationStarted(sessionId, now, operationId, laneName))
+            operationId
+        }
     }
 
     suspend fun beginRun(sessionId: String, laneName: String = SessionTreeStore.MAIN_LANE): String = acceptMutex.withLock {
@@ -175,9 +178,9 @@ class OperationCoordinator(
         transition(operationId, OperationStatus.SUSPENDED, snapshot, current.replayPolicy?.let(::replayPolicy))
     }
 
-    suspend fun finish(sessionId: String, outcome: String, finalEntryId: String? = null, details: String? = null, laneName: String = SessionTreeStore.MAIN_LANE) {
+    suspend fun finish(sessionId: String, outcome: String, finalEntryId: String? = null, details: String? = null, laneName: String = SessionTreeStore.MAIN_LANE) = withRetainedLaneLock(sessionId, laneName) {
         val lane = repository.ensureLane(sessionId, laneName)
-        val operationId = lane.currentOperationId ?: return
+        val operationId = lane.currentOperationId ?: return@withRetainedLaneLock
         val now = System.currentTimeMillis()
         // faulted 必须在这里落盘：LaneManager.branches() 用它给子智能体 lane 的圆点着色
         // （红=中断 / 绿=正常），而此前全仓库没有写入点，字段恒为 false，于是"批次汇总判失败、
@@ -199,7 +202,7 @@ class OperationCoordinator(
         return repository.listActiveOperations(sessionId).firstOrNull { it.laneName == laneName }
     }
 
-    suspend fun completeTask(sessionId: String, taskId: String): TaskDelivery {
+    suspend fun completeTask(sessionId: String, taskId: String): TaskDelivery = withRetainedLaneLock(sessionId, SessionTreeStore.MAIN_LANE) {
         val lane = repository.findLane(sessionId, SessionTreeStore.MAIN_LANE) ?: error("Delivery lane missing")
         val operation = requireOperation(lane.currentOperationId ?: error("Delivery operation missing"))
         val entries = repository.branchTail(sessionId, lane.leafId, TaskDeliveryBuilder.MAX_SOURCE_ENTRIES + 1)
@@ -209,7 +212,7 @@ class OperationCoordinator(
         repository.completeTaskOperation(taskId, HarnessLaneResultEntity(sessionId, lane.name, operation.id,
             "completed", lane.leafId, null, now), lane, entry)
         eventBus.emit(HarnessEvent.OperationFinished(sessionId, now, operation.id, lane.name, "completed", null))
-        return delivery
+        delivery
     }
 
     suspend fun operationExists(operationId: String): Boolean = repository.findOperation(operationId) != null
@@ -260,22 +263,25 @@ class OperationCoordinator(
         replay: ReplayPolicy? = null,
     ) = settlementMutex.withLock {
         val current = requireOperation(operationId)
-        val lane = repository.findLane(current.sessionId, current.laneName) ?: error("Missing lane ${current.laneName}")
-        val entry = message?.let { messageEntry(current.sessionId, lane.leafId, it) }
-        val now = System.currentTimeMillis()
-        val memory = failureMemoryAfterSettlement(repository, json, current, message, now)
-        val next = current.copy(
-            status = if (current.status == OperationStatus.SUSPENDED.id && snapshot.phase == OperationPhase.TOOL_SETTLED.id)
-                current.status else OperationStatus.RUNNING.id,
-            phase = snapshot.phase,
-            updatedAt = now,
-            stateJson = json.encodeToString(OperationSnapshot.serializer(), snapshot.copy(failureMemory = memory)),
-            pendingEffectKind = snapshot.effectKind,
-            pendingEffectId = snapshot.effectId,
-            replayPolicy = replay?.id,
-            attempt = snapshot.attempt,
-        )
-        repository.settleEffect(entry, usage, next, lane.copy(leafId = entry?.id ?: lane.leafId, updatedAt = now))
+        withRetainedLaneLock(current.sessionId, current.laneName) {
+            val lane = repository.findLane(current.sessionId, current.laneName) ?: error("Missing lane ${current.laneName}")
+            check(lane.currentOperationId == operationId) { "Operation no longer owns the lane" }
+            val entry = message?.let { messageEntry(current.sessionId, lane.leafId, it) }
+            val now = System.currentTimeMillis()
+            val memory = failureMemoryAfterSettlement(repository, json, current, message, now)
+            val next = current.copy(
+                status = if (current.status == OperationStatus.SUSPENDED.id && snapshot.phase == OperationPhase.TOOL_SETTLED.id)
+                    current.status else OperationStatus.RUNNING.id,
+                phase = snapshot.phase,
+                updatedAt = now,
+                stateJson = json.encodeToString(OperationSnapshot.serializer(), snapshot.copy(failureMemory = memory)),
+                pendingEffectKind = snapshot.effectKind,
+                pendingEffectId = snapshot.effectId,
+                replayPolicy = replay?.id,
+                attempt = snapshot.attempt,
+            )
+            repository.settleEffect(entry, usage, next, lane.copy(leafId = entry?.id ?: lane.leafId, updatedAt = now))
+        }
     }
 
     private suspend fun transition(operationId: String, status: OperationStatus, snapshot: OperationSnapshot, replay: ReplayPolicy?) = settlementMutex.withLock {

@@ -25,6 +25,7 @@ private data class ExecutableToolCall(
     val tool: HarnessTool,
     val toolName: String,
     val args: JsonObject,
+    val providerArgs: JsonObject?,
 )
 
 /** 工具回合边界：参数校验、限额、执行、审批暂停和结果结算。 */
@@ -157,7 +158,7 @@ class HarnessToolRoundRunner(
                 metrics.toolCallRecorded(failed = true)
                 return@forEach
             }
-            var args = parsedArgs
+            var args = ToolSchemaValidator.normalizeArgs(parsedArgs, applyAliases = tool != HarnessTool.MCP, isMcpTool = tool == HarnessTool.MCP)
             if (tool == HarnessTool.BASE && autoCwd && sessionWorkspace.isNotBlank() && args["cwd"] == null) {
                 args = buildJsonObject {
                     put("cwd", sessionWorkspace)
@@ -205,7 +206,7 @@ class HarnessToolRoundRunner(
             }
 
             loopDetector.recordIntent(toolNameTrimmed, args)
-            executable += ExecutableToolCall(spec, tool, toolNameTrimmed, args)
+            executable += ExecutableToolCall(spec, tool, toolNameTrimmed, args, parsedArgs.takeIf { it != args })
         }
 
         if (executable.isEmpty()) return false
@@ -240,6 +241,7 @@ class HarnessToolRoundRunner(
                 args = item.args,
                 reasoning = reasoning,
                 rawToolName = item.toolName,
+                providerArgs = item.providerArgs,
             )
             val toolStart = now()
             DurableToolRunner.run<ToolResult>(

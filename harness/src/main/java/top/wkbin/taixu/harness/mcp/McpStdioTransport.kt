@@ -255,7 +255,7 @@ class McpStdioTransport(
             }
         } catch (t: Throwable) {
             setProcessState(server.id, if (t is CancellationException) McpConnectionState.UNKNOWN else McpConnectionState.OFFLINE)
-            downUntil[server.id] = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+            if (t !is CancellationException) downUntil[server.id] = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
             throw t
         }
         downUntil.remove(server.id)

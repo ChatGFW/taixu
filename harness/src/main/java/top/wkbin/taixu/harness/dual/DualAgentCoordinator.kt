@@ -112,10 +112,10 @@ class DualAgentCoordinator(
             roundCount++
             onStatusUpdate("规划者 (Planner) 正在深度推演…（轮次 $roundCount/$maxSteps）")
 
-            // 1. 调用 Planner 生成决策
             val plannerResult = runCatching {
                 providerClient.chat(effectivePlannerModel, plannerMessages, sessionKey = sessionId)
             }.getOrElse { throwable ->
+                if (throwable is kotlinx.coroutines.CancellationException) throw throwable
                 return@withContext DualAgentOutcome.Failed(
                     message = "Planner 模型调用失败：${throwable.message}",
                     plan = steps,

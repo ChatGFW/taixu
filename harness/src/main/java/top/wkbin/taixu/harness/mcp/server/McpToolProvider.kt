@@ -1,6 +1,7 @@
 package top.wkbin.taixu.harness.mcp.server
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 可挂载到 [McpToolDispatcher] 的工具来源。
@@ -15,4 +16,12 @@ interface McpToolProvider {
     fun listTools(): List<JsonObject>
 
     suspend fun callTool(name: String, args: JsonObject): JsonObject
+
+    /**
+     * 工具是否属于本来源——必须独立于 [listTools] 的能力门控：
+     * 被开关禁用的写工具仍应被本来源认领并返回明确的拒绝原因，
+     * 而不是落到浏览器工具分支报「未知浏览器工具」。
+     */
+    fun owns(toolName: String): Boolean =
+        listTools().any { (it["name"] as? JsonPrimitive)?.content == toolName }
 }

@@ -20,10 +20,11 @@ object WorkflowEdgeCondition {
         return runCatching { Regex(expression) }.exceptionOrNull()?.let { "条件正则无效：${it.message}" }
     }
 
-    fun matches(edge: WorkflowEdge, output: NodeExecutionOutput): Boolean {
+    fun matches(edge: WorkflowEdge, output: NodeExecutionOutput, conditionBranch: Boolean = false): Boolean {
+        val branchFalse = conditionBranch && output.exitCode != 0
         val portMatches = when (edge.fromPort.lowercase()) {
-            "success" -> output.status == NodeRunStatus.SUCCESS
-            "failure" -> output.status == NodeRunStatus.FAILED
+            "success" -> output.status == NodeRunStatus.SUCCESS && !branchFalse
+            "failure" -> output.status == NodeRunStatus.FAILED || (output.status == NodeRunStatus.SUCCESS && branchFalse)
             "output" -> output.status !in setOf(NodeRunStatus.SKIPPED, NodeRunStatus.CANCELLED)
             else -> false
         }

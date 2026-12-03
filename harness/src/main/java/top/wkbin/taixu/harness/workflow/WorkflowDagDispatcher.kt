@@ -30,7 +30,7 @@ internal suspend fun dispatchWorkflowDag(
             var skipped = false
             resolvable.forEach { id ->
                 val activeEdges = incoming[id].orEmpty().filter { edge ->
-                    context.nodeOutputs[edge.fromNodeId]?.let { WorkflowEdgeCondition.matches(edge, it) } == true
+                    context.nodeOutputs[edge.fromNodeId]?.let { WorkflowEdgeCondition.matches(edge, it, nodes[edge.fromNodeId]?.type == WorkflowNodeType.CONDITION_BRANCH) } == true
                 }
                 if (incoming[id].orEmpty().isNotEmpty() && activeEdges.isEmpty()) {
                     val output = NodeExecutionOutput(NodeRunStatus.SKIPPED, textOutput = "上游分支未选择此节点")

@@ -100,7 +100,7 @@ class TaskBudgetGuardTest {
         assertEquals("8192", Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject["max_tokens"]!!.jsonPrimitive.content)
     }
 
-    @Test fun `credential retry retains failed attempt reservation instead of treating it as free`() = runBlocking {
+    @Test fun `rate limited attempt releases reservation and successful retry settles usage`() = runBlocking {
         seed()
         server.enqueue(MockResponse().setResponseCode(429).setBody("""{"error":{"message":"rate limit","type":"rate_limit_error"}}"""))
         server.enqueue(reply())
@@ -108,8 +108,8 @@ class TaskBudgetGuardTest {
         val state = budgets.forSession("managed")!!
         assertEquals(2, server.requestCount)
         assertEquals(19L, state.usedTokens)
-        assertTrue(state.heldTokens > 0)
-        assertEquals(1, state.unknownRequests)
+        assertEquals(0L, state.heldTokens)
+        assertEquals(0, state.unknownRequests)
     }
 
     @Test fun `anthropic cached input is charged without treating cached tokens as free`() = runBlocking {

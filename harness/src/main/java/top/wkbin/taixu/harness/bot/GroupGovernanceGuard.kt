@@ -12,13 +12,13 @@ import top.wkbin.taixu.harness.ToolCall
 /** Runs even for approved/replayed calls. A team review is separate from tool approval. */
 class GroupGovernanceGuard(private val groups: GroupChatRepository, private val bots: PersonaBotRepository,
     private val tasks: BotAssignmentRepository) {
-    suspend fun blockReason(sessionId: String, call: ToolCall): String? = try {
-        verify(sessionId, call)
+    suspend fun blockReason(sessionId: String, call: ToolCall, workspace: String = ""): String? = try {
+        verify(sessionId, call, workspace)
     } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
     catch (_: Exception) { "无法核验团队审议状态，本次工具未执行；请先核对群聊与方案记录" }
 
-    private suspend fun verify(sessionId: String, call: ToolCall): String? {
-        BotPrivacyPolicy.checkToolAccess(sessionId, call, bots)?.let { return it }
+    private suspend fun verify(sessionId: String, call: ToolCall, workspace: String): String? {
+        BotPrivacyPolicy.checkToolAccess(sessionId, call, bots, workspace)?.let { return it }
         val task = tasks.assignmentForSession(sessionId)
         val groupId = task?.groupId ?: bots.observeGroupSessionRefs().first()[sessionId]?.groupId ?: return null
         val group = groups.getGroup(groupId)

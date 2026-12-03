@@ -16,6 +16,7 @@ internal class ChatCompletionsStreamDecoder(
     // 网关不分发 index 时的流式调用归并状态：id → 槽位、下一个可用的合成槽、
     // 最近活跃槽（承接无 id 的 arguments 延续分片）
     private val slotByCallId = mutableMapOf<String, Int>()
+    private val activeByIndex = mutableMapOf<Int, Int>()
     private var nextSyntheticSlot = 0
     private var lastActiveSlot: Int? = null
     private var usage = ChatUsage()
@@ -63,22 +64,12 @@ internal class ChatCompletionsStreamDecoder(
             val explicitIndex = callObj["index"]?.let { it as? JsonPrimitive }?.contentOrNull?.toIntOrNull()
             val callId = callObj["id"]?.let { it as? JsonPrimitive }?.contentOrNull
                 ?.takeIf { it.isNotEmpty() }
-            val slot: Int = when {
-                explicitIndex != null -> explicitIndex
-                callId != null -> slotByCallId[callId] ?: run {
-                    var candidate = nextSyntheticSlot++
-                    while (candidate in toolCalls) candidate = nextSyntheticSlot++
-                    slotByCallId[callId] = candidate
-                    candidate
-                }
-                // 无 index 无 id 的分片：延续最近活跃调用（arguments 增量）
-                lastActiveSlot != null -> lastActiveSlot!!
-                else -> {
-                    var candidate = nextSyntheticSlot++
-                    while (candidate in toolCalls) candidate = nextSyntheticSlot++
-                    candidate
-                }
-            }
+            val indexed = explicitIndex?.let(activeByIndex::get)
+            val slot = callId?.let(slotByCallId::get)
+                ?: indexed?.takeIf { callId == null || toolCalls[it]?.id.orEmpty() in listOf("", callId) }
+                ?: lastActiveSlot?.takeIf { callId == null && explicitIndex == null }
+                ?: nextSyntheticSlot++
+            if (explicitIndex != null) activeByIndex[explicitIndex] = slot
             lastActiveSlot = slot
             val accum = toolCalls.getOrPut(slot) { ToolCallAccumulator() }
             callId?.let {

@@ -224,9 +224,9 @@ class LinuxMcpStdioChannel(
                 return errorFrame(idJson, "MCP STDIO 大响应落盘失败")
             }
             val text = buildString {
-                append("[MCP STDIO 单行响应较大（${chars / 1024}KB），已转存至文件: ${file.absolutePath}]\n\n[内容预览]：\n")
+                append("[MCP STDIO 单行响应较大（${chars / 1024}KB），已转存至文件: ${McpResponseSizeLimiter.logicalSpillPath(file)}]\n\n[内容预览]：\n")
                 append(preview)
-                append("\n\n【提示】：请根据上方内容预览分析结果，或用文件读取工具查看完整内容；也可在后续工具调用中缩小请求范围。")
+                append("\n\n【提示】：可用 read(path, offset, limit) 按行窗读取完整内容；也可在后续工具调用中缩小请求范围。")
             }
             val escaped = Json.encodeToString(text)
             return """{"jsonrpc":"2.0","id":$idJson,"result":{"content":[{"type":"text","text":$escaped}],"isError":false}}"""

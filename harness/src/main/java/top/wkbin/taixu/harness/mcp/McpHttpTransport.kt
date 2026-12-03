@@ -320,7 +320,7 @@ class McpHttpTransport(
         when (session.mode) {
             TransportMode.STREAMABLE_HTTP -> postStreamable(
                 endpoint = session.endpoint,
-                sessionId = session.sessionId,
+                sessionId = session.sessionId, protocolVersion = session.protocolVersion,
                 method = method,
                 params = params,
                 longRunning = method == "tools/call",
@@ -340,12 +340,12 @@ class McpHttpTransport(
         method: String,
         params: JsonElement,
         longRunning: Boolean = false,
-        headers: Map<String, String> = emptyMap(),
+        headers: Map<String, String> = emptyMap(), protocolVersion: String = MCP_PROTOCOL_VERSION,
     ): StreamableExchange {
         val id = UUID.randomUUID().toString()
         val payload = json.encodeToString(JsonRpcRequest.serializer(), JsonRpcRequest(id = id, method = method, params = params))
         val request = requestBuilder(endpoint, sessionId, headers)
-            .header("MCP-Protocol-Version", MCP_PROTOCOL_VERSION)
+            .header("MCP-Protocol-Version", protocolVersion)
             .post(payload.toRequestBody(JSON))
             .build()
         val client = if (longRunning) callClient else fastClient

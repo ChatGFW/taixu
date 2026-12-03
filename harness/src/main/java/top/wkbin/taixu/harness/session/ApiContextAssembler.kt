@@ -123,8 +123,6 @@ class ApiContextAssembler(
         // 技能 @提及按全会话累计（一旦提及，规则常驻本会话）：避免「下一轮未提及→章节
         // 撤出」造成的 system prompt 漂移。MCP @ 提及已不裁剪 tools 数组也不动提示词
         // （只写能力事件，见 HarnessProviderRunner.resolveEffectiveModel）。
-        val mentionedNames = msgs.filterIsInstance<UserMessage>()
-            .flatMapTo(mutableSetOf()) { MentionExtractor.parse(it.text) }
         val userMessageTexts = msgs.filterIsInstance<UserMessage>().map { it.text }
 
         val rawSystemPrompt = if (!model.pureChatMode) {
@@ -135,11 +133,12 @@ class ApiContextAssembler(
             systemPromptBuilder.build(
                 workspacePath,
                 toolCallMode,
-                mentionedNames,
+                emptySet(),
                 sessId,
                 projectTypeOverride,
                 userMessageTexts,
                 runMode,
+                model.model,
             )
         } else {
             ""
@@ -263,7 +262,7 @@ class ApiContextAssembler(
                         visionEnabled = model.capabilities.images,
                         recallBlocks = selectedRecall,
                         // 被折叠区域的 provider 可见形态：截断已发生过，与主对话实际发送的字节一致
-                        replayPrefix = msgs.take(computedKeepFromIndex),
+                        replayPrefix = msgs.take(keepFromIndex),
                     ),
                 ).also { trace?.messages(ContextStage.COMPACTION, msgs, it.messages) }
                 msgs = compactedContext.messages
@@ -305,12 +304,33 @@ class ApiContextAssembler(
                     ),
                 )
             }
+            val ephemeralBlocks = listOf(failureMemory, pluginContext).filter(String::isNotBlank)
             val projectedMessages = ApiMessageProjector.project(
                 msgs = msgs,
                 toolCallMode = toolCallMode,
                 visionEnabled = model.capabilities.images,
                 recallSuffixes = selectedRecall,
-            ).let { it + listOf(failureMemory, pluginContext).filter(String::isNotBlank).map { text -> ApiMessage(role = "user", content = text) } }
+            ).let { projected ->
+                when {
+                    ephemeralBlocks.isEmpty() -> projected
+                    // 收尾是 assistant：追加一条新的 user 轮，语义正确。
+                    projected.lastOrNull()?.role == "assistant" ->
+                        projected + ephemeralBlocks.map { ApiMessage(role = "user", content = it) }
+                    // 其余情况（user / tool）统一并入最近一条 user 消息：
+                    // 绝不能在 tool 之后追加 user，否则推理模型会把工具结果当成新用户轮；
+                    // 也不能塞进 system，插件事实必须保持低权限。
+                    projected.any { it.role == "user" } -> {
+                        val index = projected.indexOfLast { it.role == "user" }
+                        projected.toMutableList().also { list ->
+                            val target = list[index]
+                            list[index] = target.copy(
+                                content = (listOf(target.content) + ephemeralBlocks).filterNotNull().joinToString("\n\n"),
+                            )
+                        }
+                    }
+                    else -> projected + ephemeralBlocks.map { ApiMessage(role = "system", content = it) }
+                }
+            }
             // Split-Turn 压缩后保留段可能从 assistant / tool_call 中途开始。补一条合成 user
             // 消息作为角色桥接，满足 provider 的角色交替与「首条消息必须是 user」约束
             // （Anthropic 尤其严格），并提示模型不要重复已折叠的步骤。

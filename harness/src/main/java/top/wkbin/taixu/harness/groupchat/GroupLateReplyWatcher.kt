@@ -147,6 +147,7 @@ internal class GroupLateReplyWatcher(
                 }) { checkpoint ->
                     observer.awaitReply(
                         sessionId, bot, baseline, startedAt, baselineOutputRevision, completionOnly = true, taskId = taskId,
+                        executionPolicy = group.executionLimits.let { GroupExecutionPolicy(it.warnAfterMs, it.stopAfterMs) },
                     ) { progress ->
                         liveReplies.update { it + (placeholderId to progress) }
                         checkpoint(progress)
@@ -160,7 +161,7 @@ internal class GroupLateReplyWatcher(
                 null
             }
             val latest = outcome?.candidate?.text?.trim().orEmpty()
-            val failed = outcome == null || outcome.replyTimedOut || outcome.failed || outcome.interrupted ||
+            val failed = outcome == null || outcome.replyTimedOut || outcome.noExecutionProgress || outcome.stalled || outcome.firstTokenTimedOut || outcome.failed || outcome.interrupted ||
                 (outcome.candidate == null && outcome.steps.isEmpty())
             val finalText = when {
                 outcome?.replyTimedOut == true ->

@@ -58,7 +58,7 @@ object ApiMessageProjector {
             id = tc.id,
             function = ApiFunctionCall(
                 name = tc.rawToolName ?: HarnessApiMapper.apiName(tc.tool),
-                arguments = tc.args.toString(),
+                arguments = (tc.providerArgs ?: tc.args).toString(),
             ),
         )
 
@@ -88,6 +88,7 @@ object ApiMessageProjector {
         }
 
         return buildList {
+            val pendingImages = mutableListOf<ApiMessage>()
             var i = 0
             while (i < msgs.size) {
                 val message = msgs[i]
@@ -96,6 +97,10 @@ object ApiMessageProjector {
                 ) {
                     i++
                     continue
+                }
+                if (message !is ToolResult && pendingImages.isNotEmpty()) {
+                    addAll(pendingImages)
+                    pendingImages.clear()
                 }
                 if (toolCallMode == ToolCallMode.JSON_TEXT) {
                     when (message) {
@@ -176,7 +181,7 @@ object ApiMessageProjector {
                     val turn = (message as? AssistantText)?.responsesTurn?.takeIf {
                         ResponsesReplay.canProject(it, projected, msgs.subList(i, j).filterIsInstance<ToolCall>(), msgs)
                     }
-                    add(projected.copy(responsesTurn = turn))
+                    add(projected.copy(responsesTurn = turn, anthropicThinking = (message as? AssistantText)?.anthropicThinking))
                     i = j
                 } else if (message is ToolResult) {
                     val imageOmitted = visionEnabled &&
@@ -195,9 +200,9 @@ object ApiMessageProjector {
                             tool_call_id = message.toolCallId,
                         ),
                     )
-                    // 沙箱图片多模态直通：紧跟 tool 结果追加一条图片 user 消息
+                    // 图片消息须排在整批工具结果之后。
                     if (!imageOmitted) {
-                        visionBridgeMessage(message, visionEnabled)?.let { add(it) }
+                        visionBridgeMessage(message, visionEnabled)?.let(pendingImages::add)
                     }
                     i++
                 } else {
@@ -207,6 +212,7 @@ object ApiMessageProjector {
                     i++
                 }
             }
+            addAll(pendingImages)
         }
     }
 

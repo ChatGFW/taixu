@@ -15,7 +15,7 @@ data class ToolExecutionRequest(
 
 /** Json containers delegate to caller collections, so copy and freeze every container. */
 internal fun ToolExecutionRequest.observationSnapshot(): ToolExecutionRequest =
-    copy(call = call.copy(args = call.args.readOnlySnapshot() as JsonObject))
+    copy(call = call.copy(args = call.args.readOnlySnapshot() as JsonObject, providerArgs = null))
 
 private fun JsonElement.readOnlySnapshot(): JsonElement = when (this) {
     is JsonObject -> JsonObject(Collections.unmodifiableMap(mapValues { (_, value) -> value.readOnlySnapshot() }))

@@ -41,13 +41,13 @@ class RepositoryBotCapabilityScope(
     override suspend fun allowedMcpTools(sessionId: String, serverId: String): Set<String>? {
         val policy = policyForSession(sessionId)
         if (policy.servers?.contains(serverId.lowercase()) == false) return emptySet()
-        return policy.tools[serverId]?.toSet()
+        return policy.tools[serverId.lowercase()]?.toSet()
     }
 
     override suspend fun allowsTool(sessionId: String, serverId: String, tool: String): Boolean {
         val policy = policyForSession(sessionId)
         return (policy.servers?.contains(serverId.lowercase()) != false) &&
-            (policy.tools[serverId]?.contains(tool) != false)
+            (policy.tools[serverId.lowercase()]?.contains(tool) != false)
     }
 
     override suspend fun issueTaskGrant(task: BotAssignment, sourceSessionId: String): BotTaskCapabilityGrant {
@@ -95,13 +95,16 @@ class RepositoryBotCapabilityScope(
 
     private suspend fun policyFor(bot: Bot): BotCapabilityPolicy {
         val entries = bot.capabilityServerNames
-        val configured = if (entries != null || bot.capabilityCatalogNames.isNotEmpty()) servers.servers.first() else emptyList()
+        val configured = if (entries != null || bot.capabilityToolNames.isNotEmpty() || bot.capabilityCatalogNames.isNotEmpty()) servers.servers.first() else emptyList()
         fun canonicalize(raw: String): String = configured.firstOrNull {
             it.id.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
         }?.id?.lowercase() ?: raw.lowercase()
         val canonical = entries?.map(::canonicalize)?.distinct()
         val catalog = bot.capabilityCatalogNames.map(::canonicalize).distinct()
-        return BotCapabilityPolicy(canonical, bot.capabilityToolNames, bot.capabilityExpiresAt, catalog)
+        val tools = bot.capabilityToolNames.entries.groupBy { canonicalize(it.key) }.mapValues { (_, aliases) ->
+            aliases.map { it.value.toSet() }.reduce(Set<String>::intersect).toList()
+        }
+        return BotCapabilityPolicy(canonical, tools, bot.capabilityExpiresAt, catalog)
     }
 
     private companion object {

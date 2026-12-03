@@ -43,7 +43,7 @@ internal class ResponsesApi(
                 call.execute().use { response ->
                     val body = response.body.string()
                     if (!response.isSuccessful) {
-                        if (response.code == 429) {
+                        if (response.code in setOf(401, 402, 403, 429)) {
                             throw ProviderClient.rateLimitException(response.code, body, response.header("Retry-After"))
                         }
                         if (response.code in 500..599) {
@@ -76,7 +76,7 @@ internal class ResponsesApi(
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val rawBody = response.body.string().take(512)
-                    if (response.code == 429) {
+                    if (response.code in setOf(401, 402, 403, 429)) {
                         throw ProviderClient.rateLimitException(response.code, rawBody, response.header("Retry-After"))
                     }
                     if (response.code in 500..599) {
