@@ -168,6 +168,15 @@ class TaiXuGuiAccessibilityService : AccessibilityService() {
                     ?.toString()
             }.getOrNull()
         }
+
+        /**
+         * 内存直读指定显示屏（0=主屏，>0=分身虚拟屏）的无障碍节点树；
+         * 服务未连接或窗口树为空时返回 null，供调用方降级到 uiautomator / 纯截图。
+         */
+        fun observeDisplay(displayId: Int = 0, onlyInteractive: Boolean = true): ScreenObservation? {
+            val service = instance?.get() ?: return null
+            return AccessibilityNodeTreeReader.readDisplayObservation(service, displayId, onlyInteractive)
+        }
     }
 }
 

@@ -12,9 +12,11 @@ import top.wkbin.taixu.core.datastore.ChatBackgroundImageStore
 import top.wkbin.taixu.core.datastore.ChatBackgroundPreferences
 import top.wkbin.taixu.core.datastore.ChatIdentityPreferences
 import top.wkbin.taixu.core.datastore.ContainerBackendPreferences
+import top.wkbin.taixu.core.datastore.EncryptedGuiSecretVault
 import top.wkbin.taixu.core.datastore.EncryptedRemoteServerRepository
 import top.wkbin.taixu.core.datastore.FirstUseGuidePreferences
 import top.wkbin.taixu.core.datastore.FtpPreferences
+import top.wkbin.taixu.core.datastore.GuiSecretVault
 import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.OnboardingPreferences
@@ -50,6 +52,9 @@ val coreDatastoreModule = module {
     single { ContainerBackendPreferences(context = get()) }
     single<RemoteServerRepository> {
         EncryptedRemoteServerRepository(get(), get())
+    }
+    single<GuiSecretVault> {
+        EncryptedGuiSecretVault(get(), get())
     }
     single<BackupPreferenceStore> { BackupPreferences(context = get()) }
     single<AppearancePreferences> { AppearancePreferences(store = get()) }

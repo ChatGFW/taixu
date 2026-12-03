@@ -8,6 +8,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.database.WorkflowRepository
 import top.wkbin.taixu.core.datastore.AgentPreferences
+import top.wkbin.taixu.core.datastore.GuiSecretVault
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
 import top.wkbin.taixu.core.model.workflow.PhoneOperationWorkflow
 import top.wkbin.taixu.core.model.workflow.PhoneWorkflowOperation
@@ -61,6 +62,8 @@ internal suspend fun resolvePhoneRunModel(
 class PhoneAgentServices(
     private val events: AgentEventLogger,
     private val workflows: WorkflowRepository,
+    val secretVault: GuiSecretVault? = null,
+    val trajectoryRecorder: PhoneAgentTrajectoryRecorder? = null,
 ) {
     suspend fun log(session: String, message: String) {
         try { events.log(session, "PhoneAgent", message) }
@@ -85,7 +88,8 @@ internal fun phoneRecordingIssue(operations: List<PhoneWorkflowOperation>): Stri
 }
 
 internal fun phoneActionLog(action: PhoneAgentAction): String = when (action) {
-    is PhoneAgentAction.Type -> "Type textLength=${action.text.length}"
+    is PhoneAgentAction.Type -> "Type textLength=${action.text.length}" + (action.index?.let { " index=$it" } ?: "")
+    is PhoneAgentAction.TypeSecret -> "TypeSecret id=${action.secretId}" + (action.index?.let { " index=$it" } ?: "")
     is PhoneAgentAction.Finish -> "Finish"
     is PhoneAgentAction.Note -> "Note"
     is PhoneAgentAction.TakeOver -> "TakeOver"
@@ -93,16 +97,24 @@ internal fun phoneActionLog(action: PhoneAgentAction): String = when (action) {
     else -> action.toString()
 }
 
-internal fun PhoneAgentAction.workflowOperation(waitMs: Long, resolvedPackage: String? = null): PhoneWorkflowOperation? {
-    fun point(x: Int, y: Int) = mapOf("x" to "$x", "y" to "$y")
+internal fun PhoneAgentAction.workflowOperation(
+    waitMs: Long,
+    resolvedPackage: String? = null,
+    resolvedRelativePoint: Pair<Int, Int>? = null,
+): PhoneWorkflowOperation? {
+    fun point(x: Int, y: Int): Map<String, String>? {
+        val (rx, ry) = if (x in 0..1000 && y in 0..1000) x to y else (resolvedRelativePoint ?: return null)
+        return mapOf("x" to "$rx", "y" to "$ry")
+    }
     val (action, parameters) = when (this) {
-        is PhoneAgentAction.Tap -> "virtual_screen_click" to point(x, y)
-        is PhoneAgentAction.DoubleTap -> "virtual_screen_double_click" to point(x, y)
-        is PhoneAgentAction.LongPress -> "virtual_screen_long_press" to (point(x, y) + ("duration_ms" to "800"))
+        is PhoneAgentAction.Tap -> "virtual_screen_click" to (point(x, y) ?: return null)
+        is PhoneAgentAction.DoubleTap -> "virtual_screen_double_click" to (point(x, y) ?: return null)
+        is PhoneAgentAction.LongPress -> "virtual_screen_long_press" to ((point(x, y) ?: return null) + ("duration_ms" to "800"))
         is PhoneAgentAction.Swipe -> "virtual_screen_swipe" to mapOf(
             "x1" to "$x1", "y1" to "$y1", "x2" to "$x2", "y2" to "$y2", "duration_ms" to "300",
         )
         is PhoneAgentAction.Type -> "virtual_screen_set_text" to mapOf("text" to text)
+        is PhoneAgentAction.TypeSecret -> "virtual_screen_type_secret" to mapOf("secret_id" to secretId)
         is PhoneAgentAction.Launch -> "virtual_screen_launch" to mapOf("package" to (resolvedPackage ?: return null))
         PhoneAgentAction.Back -> "virtual_screen_key" to mapOf("key" to "back")
         PhoneAgentAction.Home -> "virtual_screen_key" to mapOf("key" to "home")

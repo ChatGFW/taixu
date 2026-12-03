@@ -213,41 +213,29 @@ class HostCapabilityToolBackend(
             "screen_input_text", "paste_text" -> {
                 refuseMainScreenSteal(args, action)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
-                val text = JsonArgs.requireString(args, "text")
-                val res = gui.inputText(text)
-                res.fold(
-                    onSuccess = { msg -> true to msg },
-                    onFailure = { guiError(it) }
-                )
+                gui.inputText(JsonArgs.requireString(args, "text")).fold({ true to it }, ::guiError)
+            }
+            "screen_type_secret" -> {
+                refuseMainScreenSteal(args, action)?.let { return it }
+                val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
+                val id = JsonArgs.requireString(args, "secret_id").trim()
+                val secret = phoneAgentServices?.secretVault?.resolveSecret(id)
+                    ?: return false to "未找到凭据 ID「$id」，请先在设置 → 手机操作模型 → 零明文凭据保险箱添加"
+                gui.inputSecret(secret).fold({ true to "$it (id=$id)" }, ::guiError)
             }
             "screen_key" -> {
                 refuseMainScreenSteal(args, "screen_key")?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
-                val key = JsonArgs.requireString(args, "key")
-                val res = gui.sendKey(key)
-                res.fold(
-                    onSuccess = { msg -> true to msg },
-                    onFailure = { guiError(it) }
-                )
+                gui.sendKey(JsonArgs.requireString(args, "key")).fold({ true to it }, ::guiError)
             }
             "app_launch" -> {
                 refuseMainScreenSteal(args, "app_launch")?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
-                val packageName = requireHostIdentifier(args, "package", PACKAGE_NAME)
-                val res = gui.launchApp(packageName)
-                res.fold(
-                    onSuccess = { msg -> true to msg },
-                    onFailure = { guiError(it) }
-                )
+                gui.launchApp(requireHostIdentifier(args, "package", PACKAGE_NAME)).fold({ true to it }, ::guiError)
             }
             "screen_capture" -> {
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
-                val targetPath = JsonArgs.requireString(args, "path")
-                val res = gui.captureScreenshot(targetPath)
-                res.fold(
-                    onSuccess = { msg -> true to msg },
-                    onFailure = { guiError(it) }
-                )
+                gui.captureScreenshot(JsonArgs.requireString(args, "path")).fold({ true to it }, ::guiError)
             }
             else -> {
                 val packageName = if (action in APP_DATABASE_GUARDED_ACTIONS || action == "app_grant_permission") {

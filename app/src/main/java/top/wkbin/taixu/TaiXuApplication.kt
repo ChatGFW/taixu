@@ -26,6 +26,7 @@ import top.wkbin.taixu.core.common.memory.MemoryWatchdog
 import top.wkbin.taixu.core.database.AgentSkillRepository
 import top.wkbin.taixu.core.database.McpServerRepository
 import top.wkbin.taixu.core.datastore.AppStatsPreferences
+import top.wkbin.taixu.core.network.AndroidNetworkChangeBridge
 import top.wkbin.taixu.di.taiXuModule
 import top.wkbin.taixu.harness.HarnessLoop
 import top.wkbin.taixu.harness.agent.AgentMcpBootstrap
@@ -39,6 +40,7 @@ import top.wkbin.taixu.harness.projection.SessionMessageProjector
 import top.wkbin.taixu.harness.session.SessionTreeStore
 import top.wkbin.taixu.harness.workflow.WorkflowRunManager
 import top.wkbin.taixu.runtime.RuntimePathManager
+import top.wkbin.taixu.runtime.prefetch.SandboxBootPrefetcher
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 import top.wkbin.taixu.service.AgentForegroundService
@@ -88,6 +90,8 @@ class TaiXuApplication : Application(), Configuration.Provider {
     private val virtualDisplayCoordinatorLazy: Lazy<VirtualDisplayCoordinator> = inject()
     private val sessionTreeStoreLazy: Lazy<SessionTreeStore> = inject()
     private val sessionMessageProjectorLazy: Lazy<SessionMessageProjector> = inject()
+    private val networkChangeBridgeLazy: Lazy<AndroidNetworkChangeBridge> = inject()
+    private val bootPrefetcherLazy: Lazy<SandboxBootPrefetcher> = inject()
 
     /**
      * 内存水位哨兵：低频采样堆水位，越过 85% 时先释放"可再生数据"（视频等待缓冲等）
@@ -146,6 +150,10 @@ class TaiXuApplication : Application(), Configuration.Provider {
                 launch { runCatching { botAssignmentTrackerLazy.value.recoverOrphaned() } }
                 // models.dev 模型目录：先装本地快照供元数据查询，过期后再联网刷新（失败静默）
                 launch { runCatching { modelsDevUpdaterLazy.value.start() } }
+                // 默认网络切换哨兵：Wi-Fi <-> 蜂窝切换时主动中断陈旧 LLM 连接，避免阻塞数分钟读超时
+                launch { runCatching { networkChangeBridgeLazy.value.start() } }
+                // 沙箱热点文件页缓存预热：后台异步预读 PRoot / 动态链接器 / bash，不阻塞主线程与首帧
+                launch { runCatching { bootPrefetcherLazy.value.prefetchInstalledDistros() } }
             }
             appStatsPreferences.incrementLaunchCount()
             // Bot 定时排期：进程重启后收敛旧唤醒链，只保留最近一次触发。
@@ -205,6 +213,7 @@ class TaiXuApplication : Application(), Configuration.Provider {
     }
 
     override fun onTerminate() {
+        if (networkChangeBridgeLazy.isInitialized()) networkChangeBridgeLazy.value.stop()
         memoryWatchdog.stop()
         appScope.cancel()
         super.onTerminate()

@@ -63,8 +63,9 @@ internal class HostControlEndpoints(
             )
             "shot" -> respond(capabilities.screenShot(obj.text("name").ifBlank { null }))
             "text" -> respond(capabilities.screenText(obj.text("text")))
+            "type_secret" -> respond(capabilities.screenTypeSecret(obj.text("secret_id")))
             "key" -> respond(capabilities.screenKey(obj.text("key")))
-            else -> usage("op 仅支持 observe / tap / swipe / shot / text / key")
+            else -> usage("op 仅支持 observe / tap / swipe / shot / text / type_secret / key")
         }
     }
 

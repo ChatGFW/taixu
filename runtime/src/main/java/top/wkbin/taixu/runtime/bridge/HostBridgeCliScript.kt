@@ -219,11 +219,15 @@ case "@@1" in
         [ -z "@@*" ] && die usage "Usage: taixu-host screen text <text>" 2
         post /api/screen "{\"op\":\"text\",\"text\":\"@@(jesc "@@*")\"}"
         ;;
+      type-secret|type_secret)
+        [ -z "@@{3:-}" ] && die usage "Usage: taixu-host screen type-secret <secret_id>" 2
+        post /api/screen "{\"op\":\"type_secret\",\"secret_id\":\"@@(jesc "@@3")\"}"
+        ;;
       key)
         [ -z "@@{3:-}" ] && die usage "Usage: taixu-host screen key <back|home|recents|enter|delete|paste|power>" 2
         post /api/screen "{\"op\":\"key\",\"key\":\"@@(jesc "@@3")\"}"
         ;;
-      *) die usage "Usage: taixu-host screen observe|tap|swipe|text|key ..." 2 ;;
+      *) die usage "Usage: taixu-host screen observe|tap|swipe|shot|text|type-secret|key ..." 2 ;;
     esac
     ;;
   doctor)

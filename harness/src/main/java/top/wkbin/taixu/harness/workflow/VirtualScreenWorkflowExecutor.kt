@@ -51,6 +51,7 @@ class VirtualScreenWorkflowExecutor(
                     } ?: default
                 },
                 optionalSession = { session },
+                services = services,
                 canInject = { task.isCurrent(version) },
             )
             services.log(session, "WorkflowAction execution=${context.executionId} node=${node.id} action=$action waitMs=$waitMs")

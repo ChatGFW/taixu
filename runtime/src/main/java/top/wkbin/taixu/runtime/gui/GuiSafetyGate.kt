@@ -168,6 +168,30 @@ class GuiSafetyGate(
     fun isCurrentSecretTarget(screen: ScreenSnapshot? = lastScreen): Boolean =
         screen?.hasSecretEditable == true
 
+    /**
+     * 评估来自 `GuiSecretVault` 的 `type_secret(secret_id)` 注入：
+     * 明文由用户在本地设置预存且不经过模型，因此放行密码框限制，但仍严守自身界面与系统受保护页红线。
+     */
+    fun evaluateSecretVaultInjection(): GuiSafetyVerdict {
+        val screen = lastScreen
+        val pkg = screen?.packageName
+        if (pkg != null) {
+            if (pkg == ownPackageName && !unlocks.allowOwnApp) {
+                return GuiSafetyVerdict(
+                    kind = GuiSafetyVerdictKind.BLOCK_OWN_APP,
+                    reason = "安全拦截：禁止操作太墟自身界面（$pkg）",
+                )
+            }
+            if (GuiSafetyRules.isProtectedPage(pkg, screen.titles) && !unlocks.allowSystemPages) {
+                return GuiSafetyVerdict(
+                    kind = GuiSafetyVerdictKind.BLOCK_PROTECTED_PAGE,
+                    reason = "安全拦截：当前处于系统受保护页面（$pkg），请由用户亲自操作",
+                )
+            }
+        }
+        return GuiSafetyVerdict(GuiSafetyVerdictKind.ALLOW)
+    }
+
     fun maskTextIfSecret(text: String): String =
         if (isCurrentSecretTarget()) GuiSafetyRules.SECRET_MASK else text
 

@@ -51,6 +51,7 @@ val featureSettingsModule = module {
             connectionTester = get(),
             skillStore = getOrNull(),
             guiController = getOrNull(),
+            secretVault = getOrNull(),
         )
     }
     viewModel { FirstResponseTimeoutViewModel(preferences = get()) }

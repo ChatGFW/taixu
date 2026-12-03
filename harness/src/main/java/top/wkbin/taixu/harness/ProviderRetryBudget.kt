@@ -52,7 +52,8 @@ internal fun providerIsTransientFailure(throwable: Throwable): Boolean {
             cause is InterruptedIOException ||
             cause is javax.net.ssl.SSLException ||
             cause is EOFException ||
-            cause is TransientHttpException
+            cause is TransientHttpException ||
+            cause is top.wkbin.taixu.core.network.NetworkSwitchedIOException
         ) {
             return true
         }

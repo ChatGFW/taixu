@@ -1,10 +1,15 @@
 package top.wkbin.taixu.harness
 
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
+import top.wkbin.taixu.core.network.InFlightLlmCallTracker
+import top.wkbin.taixu.core.network.NetworkChangeAbortInterceptor
+import top.wkbin.taixu.core.network.NetworkSwitchedIOException
 import top.wkbin.taixu.harness.bot.TaskBudgetGuard
 import top.wkbin.taixu.harness.diagnostics.withRequestDiagnostics
 
@@ -13,17 +18,20 @@ internal class ProviderTransport(
     client: OkHttpClient,
     json: Json,
     private val budgetGuard: TaskBudgetGuard? = null,
+    private val callTracker: InFlightLlmCallTracker? = null,
     private val adapters: (OkHttpClient) -> LlmApiRegistry = { LlmApiRegistry.builtIn(it, json) },
 ) {
     private val keys = ApiKeyScheduler()
     // Total timeout for ordinary requests; SSE uses read inactivity and first-event watchdogs.
     private val httpClient = client.newBuilder()
         .addInterceptor(ProviderRequestBudget())
+        .apply { if (callTracker != null) addInterceptor(NetworkChangeAbortInterceptor(callTracker)) }
         .callTimeout(5 * 60 * 1_000L, TimeUnit.MILLISECONDS)
         .readTimeout(ProviderClient.READ_TIMEOUT_MS, TimeUnit.MILLISECONDS)
         .build()
     private val streamClient = client.newBuilder()
         .addInterceptor(ProviderRequestBudget())
+        .apply { if (callTracker != null) addInterceptor(NetworkChangeAbortInterceptor(callTracker)) }
         .callTimeout(0, TimeUnit.MILLISECONDS)
         .readTimeout(REASONING_STREAM_WAIT_MS, TimeUnit.MILLISECONDS)
         .build()
@@ -36,10 +44,19 @@ internal class ProviderTransport(
         sessionKey: String? = null,
     ): ChatResult {
         val transcript = sanitizeApiTranscript(messages)
-        return budgeted(sessionKey, model, httpClient) { capped, client ->
+        suspend fun sendOnce(): ChatResult = budgeted(sessionKey, model, httpClient) { capped, client ->
             val apis = if (client === httpClient) ordinaryApis else adapters(client)
             request(capped, sessionKey) { selected -> apis.forModel(selected).chat(selected, transcript) }
-        }.also(::requireContent)
+        }
+        val result = try {
+            sendOnce()
+        } catch (_: NetworkSwitchedIOException) {
+            currentCoroutineContext().ensureActive()
+            delay(NETWORK_SWITCH_SETTLE_MS)
+            sendOnce()
+        }
+        requireContent(result)
+        return result
     }
 
     suspend fun chatStream(
@@ -52,21 +69,37 @@ internal class ProviderTransport(
         onDelta: (String) -> Unit,
     ): ChatResult {
         val timing = ReasoningTimingTracker()
+        val emittedAny = AtomicBoolean(false)
         val timedReasoning: (String) -> Unit = { chunk ->
+            emittedAny.set(true)
             timing.onReasoningChunk()
             onReasoning(chunk)
         }
+        val trackedToolProgress: (ToolCallStreamProgress) -> Unit = { progress ->
+            emittedAny.set(true)
+            onToolProgress(progress)
+        }
         val timedDelta: (String) -> Unit = { chunk ->
+            emittedAny.set(true)
             timing.onContentChunk()
             onDelta(chunk)
         }
         val transcript = sanitizeApiTranscript(messages)
-        val result = budgeted(sessionKey, model, streamClient) { capped, managed ->
+        suspend fun streamOnce(): ChatResult = budgeted(sessionKey, model, streamClient) { capped, managed ->
             val client = if (onRequest == null) managed else managed.withRequestDiagnostics(onRequest)
             val registry = if (client === streamClient) streamApis else adapters(client)
             request(capped, sessionKey) { selected ->
-                registry.forModel(selected).chatStream(selected, transcript, timedReasoning, onToolProgress, timedDelta)
+                registry.forModel(selected).chatStream(selected, transcript, timedReasoning, trackedToolProgress, timedDelta)
             }
+        }
+        val result = try {
+            streamOnce()
+        } catch (switched: NetworkSwitchedIOException) {
+            currentCoroutineContext().ensureActive()
+            // 尚未向上层发出任何增量时可在传输层无痕重发一次；若已有增量则抛给上层清空半截流式气泡再重发。
+            if (emittedAny.get()) throw switched
+            delay(NETWORK_SWITCH_SETTLE_MS)
+            streamOnce()
         }
         requireContent(result)
         val reasoningMs = timing.finish()
@@ -94,5 +127,9 @@ internal class ProviderTransport(
         // Preserve cancellation, instead of exposing a socket failure or retrying a stopped turn.
         currentCoroutineContext().ensureActive()
         throw failure
+    }
+
+    companion object {
+        private const val NETWORK_SWITCH_SETTLE_MS = 250L
     }
 }

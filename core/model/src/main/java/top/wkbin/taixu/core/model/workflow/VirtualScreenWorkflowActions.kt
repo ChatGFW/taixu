@@ -31,6 +31,8 @@ object VirtualScreenWorkflowActions {
             field("text", "输入内容", "支持多行或 \${TEXT_1}", true)),
         action("virtual_screen_set_text", "虚拟屏替换输入", "发送全选和粘贴按键；目标控件需支持，空文本用于清空。",
             field("text", "替换内容", "支持多行或 \${TEXT_1}")),
+        action("virtual_screen_type_secret", "虚拟屏凭据输入", "从零明文凭据保险箱按 ID 注入敏感内容，不落盘明文。",
+            field("secret_id", "凭据 ID", "例如 work_email_pwd", true)),
         action("virtual_screen_key", "虚拟屏按键", "向虚拟屏发送按键。",
             field("key", "按键", "back / home / enter / delete / paste / recents", true)),
         action("virtual_screen_wait", "虚拟屏等待", "只等待，不调用模型。",

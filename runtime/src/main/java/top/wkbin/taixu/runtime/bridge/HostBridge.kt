@@ -51,6 +51,7 @@ class HostBridge(
     private val pathManager: RuntimePathManager,
     private val credentialAuthority: HostCredentialAuthority,
     private val guiController: HostGuiController? = null,
+    private val guiSecretVault: top.wkbin.taixu.core.datastore.GuiSecretVault? = null,
 ) {
     companion object {
         const val BRIDGE_PORT = 7980
@@ -66,7 +67,7 @@ class HostBridge(
 
     private val apkInstall = HostBridgeApkInstall(context, logger, embeddedAdbManager, pathManager)
 
-    private val capabilities = HostCapabilityActions(context, privilegeManager, guiController, pathManager.workspaceDir)
+    private val capabilities = HostCapabilityActions(context, privilegeManager, guiController, pathManager.workspaceDir, guiSecretVault)
 
     private val controlEndpoints = HostControlEndpoints(json, capabilities)
 

@@ -228,24 +228,10 @@ val runtimeModule = module {
     single { AttachmentMigrator(context = get(), logger = get()) }
 
     single<HostBridge> {
-        HostBridge(
-            context = get(),
-            logger = get(),
-            privilegeManager = get(),
-            embeddedAdbManager = get(),
-            pathManager = get(),
-            credentialAuthority = get(),
-            guiController = get(),
-        )
+        HostBridge(get(), get(), get(), get(), get(), get(), get(), getOrNull())
     }
 
-    single<EmbeddedAdbManager> {
-        EmbeddedAdbManager(
-            context = get(),
-            preferences = get(),
-            pathManager = get(),
-        )
-    }
+    single<EmbeddedAdbManager> { EmbeddedAdbManager(context = get(), preferences = get(), pathManager = get()) }
 
     single { SelfUpdateApkInspector(context = get()) }
     single { PrivilegedSelfUpdater(get(), get(), get(), get(), get()) }
@@ -316,11 +302,7 @@ val runtimeModule = module {
 
     // 虚拟屏门面：首次 get 时把 ShellRunner 装配进 ShowerEnvironment（showerclient 注入点）
     single<VirtualDisplayCoordinator> {
-        VirtualDisplayCoordinator(
-            context = get(),
-            privilegeManager = get(),
-            logger = get(),
-        )
+        VirtualDisplayCoordinator(context = get(), privilegeManager = get(), logger = get(), accessibilityEnabler = get())
     }
 
     // 虚拟屏 GUI 原语执行器：复用 GuiPrimitive，定向到指定会话的 Shower 虚拟屏
@@ -392,5 +374,5 @@ val runtimeModule = module {
         ExternalAgentRuntimeServer(gateway = get(), logger = get())
     }
     single<TarStreamExtractor> { TarStreamExtractor(logger = get()) }
-    includes(workspaceCleanupRuntimeModule)
+    includes(workspaceCleanupRuntimeModule, prefetchRuntimeModule)
 }

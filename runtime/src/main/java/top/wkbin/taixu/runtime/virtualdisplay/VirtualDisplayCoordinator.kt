@@ -37,6 +37,7 @@ class VirtualDisplayCoordinator(
     private val context: Context,
     privilegeManager: PrivilegeManager,
     private val logger: AppLogger,
+    private val accessibilityEnabler: top.wkbin.taixu.runtime.gui.GuiAccessibilityEnabler? = null,
 ) {
 
     private val sessions = ConcurrentHashMap<String, ShowerController>()
@@ -175,6 +176,21 @@ class VirtualDisplayCoordinator(
         screencapToBytes(sessionId)?.let { return@withContext it }
         logger.w("虚拟屏截图回退 Binder 通道（session=$sessionId）")
         controller(sessionId).requestScreenshot(timeoutMs)
+    }
+
+    /**
+     * 读取分身虚拟屏的内存级无障碍节点树（Android 11+ `windowsOnAllDisplays`）：
+     * 特权模式下若无障碍服务尚未启用会自动尝试静默授权；不可用或空白画面返回 null。
+     */
+    suspend fun observeDisplayTree(
+        sessionId: String = DEFAULT_SESSION_ID,
+        onlyInteractive: Boolean = true,
+    ): top.wkbin.taixu.runtime.gui.ScreenObservation? = withContext(Dispatchers.IO) {
+        val displayId = getDisplayId(sessionId) ?: return@withContext null
+        if (!top.wkbin.taixu.runtime.gui.AccessibilityGestureBridge.isAvailable()) {
+            runCatching { accessibilityEnabler?.ensureEnabled() }
+        }
+        top.wkbin.taixu.runtime.gui.TaiXuGuiAccessibilityService.observeDisplay(displayId, onlyInteractive)
     }
 
     /** shell screencap：先逻辑 id，再物理 id（见 [VirtualDisplayScreencap]）。 */

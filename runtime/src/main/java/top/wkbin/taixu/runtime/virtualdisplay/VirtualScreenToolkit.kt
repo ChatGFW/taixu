@@ -8,6 +8,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import top.wkbin.taixu.runtime.gui.GuiClipboardHelper
 import top.wkbin.taixu.runtime.gui.GuiClipboardLock
 import top.wkbin.taixu.runtime.gui.GuiBackendId
 import top.wkbin.taixu.runtime.gui.GuiExecResult
@@ -151,12 +152,19 @@ class VirtualScreenToolkit(
     /** AutoGLM Type 的替换语义；普通 virtual_screen_input_text 继续保留追加语义。 */
     suspend fun setText(sessionId: String, text: String, canInject: () -> Boolean = { true }): GuiExecResult = withContext(Dispatchers.IO) {
         GuiClipboardLock.use {
-            pasteTextLocked(sessionId, text, GuiBackendId.SHOWER_VIRTUAL_DISPLAY, replace = true, canInject = canInject)
+            pasteTextLocked(sessionId, text, GuiBackendId.SHOWER_VIRTUAL_DISPLAY, replace = true, secret = false, canInject = canInject)
+        }
+    }
+
+    /** 零明文凭据输入（`type_secret`）：优先 ACTION_SET_TEXT，回退剪贴板时标记敏感并立即清空，回执全掩码。 */
+    suspend fun typeSecret(sessionId: String, secretValue: String, canInject: () -> Boolean = { true }): GuiExecResult = withContext(Dispatchers.IO) {
+        GuiClipboardLock.use {
+            pasteTextLocked(sessionId, secretValue, GuiBackendId.SHOWER_VIRTUAL_DISPLAY, replace = true, secret = true, canInject = canInject)
         }
     }
 
     private suspend fun pasteTextLocked(
-        sessionId: String, text: String, backend: GuiBackendId, replace: Boolean, canInject: () -> Boolean = { true },
+        sessionId: String, text: String, backend: GuiBackendId, replace: Boolean, secret: Boolean = false, canInject: () -> Boolean = { true },
     ): GuiExecResult {
         val controller = coordinator.controller(sessionId)
         if (!canInject()) return GuiExecResult(false, "任务已暂停或画面已失效", backend)
@@ -168,28 +176,37 @@ class VirtualScreenToolkit(
         if (canInject() && controller.setText(text, replace = replace)) {
             return GuiExecResult(
                 true,
-                "已通过无障碍直接${if (replace) "写入" else "追加"}文本（${text.length} 字）",
+                if (secret) "已通过无障碍安全填入凭据（已脱敏）" else "已通过无障碍直接${if (replace) "写入" else "追加"}文本（${text.length} 字）",
                 backend,
             )
         }
-        // 回退：系统剪贴板 + KEYCODE_PASTE。
-        if (text.isNotEmpty() && !writeClipboard(text)) {
+        // 回退：系统剪贴板 + KEYCODE_PASTE；敏感凭据标记 EXTRA_IS_SENSITIVE 并在 finally 清空剪贴板。
+        val wrote = if (secret) GuiClipboardHelper.writeClip(context, text, secret = true) else (text.isEmpty() || writeClipboard(text))
+        if (text.isNotEmpty() && !wrote) {
             return GuiExecResult(false, "写入剪贴板失败，虚拟屏粘贴中止", backend)
         }
-        delay(PASTE_SETTLE_MS)
-        if (!canInject()) return GuiExecResult(false, "文本输入已中止：任务暂停或画面失效", backend)
-        if (replace) {
-            if (!controller.keyWithMeta(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)) {
-                return GuiExecResult(false, "全选按键注入失败，文本替换中止", backend)
+        try {
+            delay(PASTE_SETTLE_MS)
+            if (!canInject()) return GuiExecResult(false, "文本输入已中止：任务暂停或画面失效", backend)
+            if (replace) {
+                if (!controller.keyWithMeta(KeyEvent.KEYCODE_A, KeyEvent.META_CTRL_ON)) {
+                    return GuiExecResult(false, "全选按键注入失败，文本替换中止", backend)
+                }
+                delay(80)
             }
-            delay(80)
-        }
-        if (!canInject()) return GuiExecResult(false, "文本输入已中止：任务暂停或画面失效", backend)
-        val accepted = controller.key(if (text.isEmpty()) KeyEvent.KEYCODE_DEL else GuiKey.PASTE.keyCode)
-        return if (accepted) {
-            GuiExecResult(true, "已发送${if (replace) "替换" else "粘贴"}文本按键（${text.length} 字），请核对下一张截图", backend)
-        } else {
-            GuiExecResult(false, "KEYCODE_PASTE 注入失败：目标应用可能不响应粘贴键", backend)
+            if (!canInject()) return GuiExecResult(false, "文本输入已中止：任务暂停或画面失效", backend)
+            val accepted = controller.key(if (text.isEmpty()) KeyEvent.KEYCODE_DEL else GuiKey.PASTE.keyCode)
+            return if (accepted) {
+                GuiExecResult(
+                    true,
+                    if (secret) "已通过剪贴板安全填入凭据（已清空剪贴板）" else "已发送${if (replace) "替换" else "粘贴"}文本按键（${text.length} 字），请核对下一张截图",
+                    backend,
+                )
+            } else {
+                GuiExecResult(false, "KEYCODE_PASTE 注入失败：目标应用可能不响应粘贴键", backend)
+            }
+        } finally {
+            if (secret) GuiClipboardHelper.clearClip(context)
         }
     }
 

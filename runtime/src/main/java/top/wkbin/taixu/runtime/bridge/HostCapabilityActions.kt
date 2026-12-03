@@ -31,6 +31,7 @@ internal class HostCapabilityActions(
     private val privilegeManager: PrivilegeManager,
     private val gui: HostGuiController? = null,
     private val workspaceDir: File? = null,
+    private val secretVault: top.wkbin.taixu.core.datastore.GuiSecretVault? = null,
 ) {
 
     sealed interface Outcome {
@@ -224,6 +225,21 @@ internal class HostCapabilityActions(
         return controller.inputText(text).fold(
             onSuccess = { Outcome.Ok(it) },
             onFailure = { rejected(HostFailure.INTERNAL, it.message ?: "输入失败") },
+        )
+    }
+
+    suspend fun screenTypeSecret(secretId: String): Outcome {
+        val controller = gui ?: return rejected(HostFailure.UNAVAILABLE, "宿主 GUI 控制器不可用")
+        val vault = secretVault ?: return rejected(HostFailure.UNAVAILABLE, "GUI 凭据保险箱未初始化")
+        val cleanId = secretId.trim()
+        if (!top.wkbin.taixu.core.datastore.GuiSecretMeta.SECRET_ID_PATTERN.matches(cleanId)) {
+            return rejected(HostFailure.USAGE, "secret_id 格式不合法")
+        }
+        val secret = vault.resolveSecret(cleanId)
+            ?: return rejected(HostFailure.NOT_FOUND, "未找到已保存的凭据 ID：$cleanId")
+        return controller.inputSecret(secret).fold(
+            onSuccess = { Outcome.Ok("$it (id=$cleanId)") },
+            onFailure = { rejected(HostFailure.INTERNAL, it.message ?: "填入凭据失败") },
         )
     }
 

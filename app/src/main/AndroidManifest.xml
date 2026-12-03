@@ -102,6 +102,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/taixu_file_paths" />
         </provider>
+        <!-- 系统文件管理器（SAF）侧栏直连：挂载 workspace（读写）与诊断轨迹/日志（只读），严格隔离凭据目录 -->
+        <provider
+            android:name="top.wkbin.taixu.runtime.provider.TaiXuDocumentsProvider"
+            android:authorities="${applicationId}.documents"
+            android:exported="true"
+            android:grantUriPermissions="true"
+            android:permission="android.permission.MANAGE_DOCUMENTS">
+            <intent-filter>
+                <action android:name="android.content.action.DOCUMENTS_PROVIDER" />
+            </intent-filter>
+        </provider>
         <!-- Shizuku Binder 接收器（硬性要求）：Shizuku App 通过该 Provider 把 Binder 推送到本应用进程，
              缺失它 Shizuku.pingBinder() 将永远返回 false，表现为"Shizuku 服务未运行"。 -->
         <provider

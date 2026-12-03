@@ -48,33 +48,36 @@ class HostGuiController(
         hud.beginScreenOp("感知屏幕…")
         try {
             runCatching {
-                val foreground = getForegroundInfo()
-                val dumpPath = "/data/local/tmp/taixu_gui_dump.xml"
-                val fallbackDumpPath = "/sdcard/taixu_gui_dump.xml"
-
-                // 优先 dump 到 /data/local/tmp，失败则回退 /sdcard
-                val dumpResult = privilegeManager.executeShellCommand(
-                    "/system/bin/uiautomator dump $dumpPath >/dev/null 2>&1 && /system/bin/cat $dumpPath; /system/bin/rm -f $dumpPath"
-                )
-
-                val xmlContent = if (dumpResult.success && dumpResult.stdout.isNotBlank()) {
-                    dumpResult.stdout
+                // 优先走内存级无障碍节点树直读（毫秒级，免拉起 app_process）；未启用或树为空时再回退 uiautomator dump
+                val fastObservation = TaiXuGuiAccessibilityService.observeDisplay(displayId = 0, onlyInteractive = onlyInteractive)
+                val base = if (fastObservation != null && fastObservation.nodes.isNotEmpty()) {
+                    val fg = if (fastObservation.packageName.isNotBlank() && fastObservation.activityName.isNotBlank()) {
+                        fastObservation.packageName to fastObservation.activityName
+                    } else {
+                        val fallbackFg = getForegroundInfo()
+                        fastObservation.packageName.ifBlank { fallbackFg.first } to fastObservation.activityName.ifBlank { fallbackFg.second }
+                    }
+                    fastObservation.copy(packageName = fg.first, activityName = fg.second)
                 } else {
-                    val fallback = privilegeManager.executeShellCommand(
-                        "/system/bin/uiautomator dump $fallbackDumpPath >/dev/null 2>&1 && /system/bin/cat $fallbackDumpPath; /system/bin/rm -f $fallbackDumpPath"
+                    val foreground = getForegroundInfo()
+                    val dumpPath = "/data/local/tmp/taixu_gui_dump.xml"
+                    val fallbackDumpPath = "/sdcard/taixu_gui_dump.xml"
+                    val dumpResult = privilegeManager.executeShellCommand(
+                        "/system/bin/uiautomator dump $dumpPath >/dev/null 2>&1 && /system/bin/cat $dumpPath; /system/bin/rm -f $dumpPath"
                     )
-                    fallback.stdout
-                }
-
-                val nodes = AndroidGuiXmlParser.parse(xmlContent, onlyInteractive)
-                // rawXml 不再随观察结果持有：uiautomator 全量 XML 可达数 MB，挂存会让每次
-                // screen_observe 都把整棵节点树常驻 Java 堆（无人消费的死重，曾致 target
-                // footprint OOM）。解析所需的瞬态字符串在此作用域结束后即可被 GC 回收。
-                val base = ScreenObservation(
-                    packageName = foreground.first,
-                    activityName = foreground.second,
-                    nodes = nodes,
-                ).also(safetyGate::recordObservation)
+                    val xmlContent = if (dumpResult.success && dumpResult.stdout.isNotBlank()) {
+                        dumpResult.stdout
+                    } else {
+                        privilegeManager.executeShellCommand(
+                            "/system/bin/uiautomator dump $fallbackDumpPath >/dev/null 2>&1 && /system/bin/cat $fallbackDumpPath; /system/bin/rm -f $fallbackDumpPath"
+                        ).stdout
+                    }
+                    ScreenObservation(
+                        packageName = foreground.first,
+                        activityName = foreground.second,
+                        nodes = AndroidGuiXmlParser.parse(xmlContent, onlyInteractive),
+                    )
+                }.also(safetyGate::recordObservation)
                 base.copy(compactSummary = screenDiffer.format(base, turnEpoch = safetyGate.turnEpoch))
             }
         } finally {
@@ -160,6 +163,23 @@ class HostGuiController(
      * 向当前焦点控件输入文本（CJK 走剪贴板粘贴，多后端降级）。
      */
     suspend fun inputText(text: String): Result<String> = execute(GuiPrimitive.PasteText(text))
+
+    /**
+     * 经凭据仓库解析后的零明文注入（`type_secret`）：明文从未经过模型，允许填入密码框并强制全链路掩码 + 清剪贴板。
+     */
+    suspend fun inputSecret(secretValue: String): Result<String> {
+        val verdict = safetyGate.evaluateSecretVaultInjection()
+        if (!verdict.allowed) return Result.failure(GuiSafetyBlockedException(verdict))
+        hud.beginScreenOp("输入 ${GuiSafetyRules.SECRET_MASK}…")
+        return try {
+            runCatching {
+                val result = toolkit.execute(GuiPrimitive.PasteText(secretValue), secret = true)
+                if (result.success) "已安全填入凭据（已脱敏）" else error("填入凭据失败")
+            }
+        } finally {
+            hud.endScreenOp()
+        }
+    }
 
     /** 发送系统导航或功能按键 */
     suspend fun sendKey(keyName: String): Result<String> {

@@ -22,6 +22,7 @@ import top.wkbin.taixu.core.datastore.ChatBackgroundImageStore
 import top.wkbin.taixu.core.datastore.ChatBackgroundPreferences
 import top.wkbin.taixu.core.datastore.ChatIdentityPreferences
 import top.wkbin.taixu.core.datastore.ContainerBackendPreferences
+import top.wkbin.taixu.core.datastore.EncryptedGuiSecretVault
 import top.wkbin.taixu.core.datastore.EncryptedRemoteServerRepository
 import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
@@ -34,6 +35,7 @@ import top.wkbin.taixu.core.tools.PluginReceiptStore
 import top.wkbin.taixu.core.tools.backup.BackupLocations
 import top.wkbin.taixu.harness.WorkspaceFileAccess
 import top.wkbin.taixu.harness.WorkspaceToolBackend
+import top.wkbin.taixu.harness.PhoneAgentTrajectoryRecorder
 import top.wkbin.taixu.harness.core.ToolCheckpoints
 import top.wkbin.taixu.harness.diagnostics.RequestDiagnosticsStore
 import top.wkbin.taixu.harness.directory.CapabilityToolGateway
@@ -91,6 +93,8 @@ class TaiXuModulesTest {
                 definition<BundledRootfsProvisioner>(File::class),
                 definition<RuntimeSafeModeTracker>(File::class),
                 definition<PhoneSkillStore>(File::class),
+                definition<PhoneAgentTrajectoryRecorder>(File::class, Function1::class, Function0::class),
+                definition<EncryptedGuiSecretVault>(android.util.AtomicFile::class, Function1::class, Function0::class),
                 definition<SessionWorkspaceCatalog>(Function0::class, Function2::class),
                 definition<SessionExecutionTargets>(Function1::class),
                 definition<LocalDistributionSelection>(kotlinx.coroutines.flow.Flow::class, kotlinx.coroutines.flow.StateFlow::class, kotlinx.coroutines.CoroutineScope::class),

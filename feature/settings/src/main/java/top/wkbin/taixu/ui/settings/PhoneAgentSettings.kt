@@ -26,6 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.datastore.AgentPreferences
+import top.wkbin.taixu.core.datastore.GuiSecretMeta
+import top.wkbin.taixu.core.datastore.GuiSecretVault
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
 import top.wkbin.taixu.core.tools.AgentModelConnectionTester
 import top.wkbin.taixu.harness.skill.PhoneSkillRecord
@@ -53,8 +55,10 @@ class PhoneAgentSettingsViewModel(
     private val connectionTester: AgentModelConnectionTester,
     private val skillStore: PhoneSkillStore? = null,
     private val guiController: HostGuiController? = null,
+    private val secretVault: GuiSecretVault? = null,
 ) : ViewModel() {
     val config: Flow<PhoneAgentEndpoint> = preferences.phoneAgentConfig
+    val secrets: StateFlow<List<GuiSecretMeta>> = secretVault?.entries ?: MutableStateFlow(emptyList())
     private val _testing = MutableStateFlow(false)
     val testing: StateFlow<Boolean> = _testing.asStateFlow()
     private val _skills = MutableStateFlow(skillStore?.listAll().orEmpty())
@@ -85,6 +89,19 @@ class PhoneAgentSettingsViewModel(
 
     fun save(value: PhoneAgentEndpoint) {
         viewModelScope.launch { preferences.setPhoneAgentConfig(value) }
+    }
+
+    fun saveGuiSecret(id: String, label: String, secret: String, onDone: (String?) -> Unit) {
+        val vault = secretVault ?: run { onDone("凭据保险箱未初始化"); return }
+        viewModelScope.launch {
+            runCatching { vault.put(id, label, secret) }
+                .onSuccess { onDone(null) }
+                .onFailure { onDone(it.message ?: "保存凭据失败") }
+        }
+    }
+
+    fun removeGuiSecret(id: String) {
+        viewModelScope.launch { runCatching { secretVault?.remove(id) } }
     }
 
     fun test(baseUrl: String, model: String, apiKey: String, onResult: (String) -> Unit) {
@@ -131,6 +148,7 @@ fun PhoneAgentSettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val testing by viewModel?.testing?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val skills by viewModel?.skills?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val guiSecrets by viewModel?.secrets?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val safetyMode by viewModel?.safetyMode?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyMode.TASK)
     val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -242,6 +260,13 @@ fun PhoneAgentSettingsScreen(
                 unlocks = safetyUnlocks,
                 onSelectMode = { viewModel?.setSafetyMode(it) },
                 onUpdateUnlocks = { viewModel?.setSafetyUnlocks(it) },
+            )
+        }
+        item(key = "gui-secrets") {
+            GuiSecretsSection(
+                secrets = guiSecrets,
+                onSaveSecret = { id, label, secret, onDone -> viewModel?.saveGuiSecret(id, label, secret, onDone) ?: onDone(null) },
+                onDeleteSecret = { viewModel?.removeGuiSecret(it) },
             )
         }
         item(key = "phone-skills") {
