@@ -1,0 +1,503 @@
+package top.wkbin.taixu.ui.developer
+
+import top.wkbin.taixu.ui.miuix.*
+import androidx.compose.runtime.*
+
+import top.wkbin.taixu.ui.components.previewOrNull
+import top.wkbin.taixu.ui.components.previewStateOf
+import org.koin.compose.viewmodel.koinViewModel
+import top.wkbin.taixu.ui.components.RuntimeAlertDialog
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.components.RuntimeButton as Button
+import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
+import top.wkbin.taixu.ui.components.RuntimeOutlinedButton as OutlinedButton
+import top.wkbin.taixu.ui.components.RuntimeFilledTextField
+import top.wkbin.taixu.ui.developer.LocalizedText as Text
+import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import top.wkbin.taixu.core.model.InstalledRuntime
+import top.wkbin.taixu.core.model.RuntimeState
+import top.wkbin.taixu.ui.components.IconTile
+import top.wkbin.taixu.ui.components.InfoRow
+import top.wkbin.taixu.ui.components.NoticeBanner
+import top.wkbin.taixu.ui.components.RuntimeCard
+import top.wkbin.taixu.ui.components.RuntimeIcon
+import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeTopBar
+import top.wkbin.taixu.ui.components.SectionHeader
+import top.wkbin.taixu.ui.components.StatusBadge
+import top.wkbin.taixu.runtime.bridge.adb.EmbeddedAdbManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.util.Log
+import android.widget.Toast
+import top.wkbin.taixu.runtime.RootfsUpdateInfo
+import top.wkbin.taixu.ui.components.RuntimeActionRow
+import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeListScrollEffects
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.wkbin.taixu.ui.theme.semanticColors
+
+@Composable
+internal fun LocalDeveloperScreen(
+    onBack: () -> Unit,
+    viewModel: DeveloperViewModel? = previewOrNull { koinViewModel() },
+) {
+    val runtimeState by viewModel?.runtimeState?.collectAsStateWithLifecycle() ?: previewStateOf(RuntimeState.Ready)
+    val busy by viewModel?.busy?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val commandInput by viewModel?.commandInput?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    val health by viewModel?.health?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val commandResult by viewModel?.commandResult?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val message by viewModel?.message?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val messageIsError by viewModel?.messageIsError?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val registryStatusIsError by viewModel?.registryStatusIsError?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val unusedRuntimes by viewModel?.unusedRuntimes?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val processes by viewModel?.processes?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val rootfsVersion by viewModel?.rootfsVersion?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val rootfsUpdate by viewModel?.rootfsUpdate?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val savedManifestUrl by viewModel?.registryManifestUrl?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    val savedSignatureUrl by viewModel?.registrySignatureUrl?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    val savedPublicKey by viewModel?.registryPublicKey?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    val registryStatus by viewModel?.registryStatus?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val agentLoggingEnabled by viewModel?.agentLoggingEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val agentLogSize by viewModel?.agentLogSize?.collectAsStateWithLifecycle() ?: previewStateOf(0L)
+    val agentLogLocation by viewModel?.agentLogLocation?.collectAsStateWithLifecycle() ?: previewStateOf("")
+    var manifestUrl by remember(savedManifestUrl) { mutableStateOf(savedManifestUrl) }
+    var signatureUrl by remember(savedSignatureUrl) { mutableStateOf(savedSignatureUrl) }
+    var publicKey by remember(savedPublicKey) { mutableStateOf(savedPublicKey) }
+    var cleanupTarget by remember { mutableStateOf<InstalledRuntime?>(null) }
+    var showRootfsUpdateConfirmation by remember { mutableStateOf(false) }
+    var showResetConfirmation by remember { mutableStateOf(false) }
+    var showAgentLogDialog by remember { mutableStateOf(false) }
+    var agentLogText by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    Scaffold(
+        containerColor = RuntimeTheme.colorScheme.background,
+        topBar = { RuntimeTopBar("开发者控制台", onBack) },
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier.fillMaxSize().then(runtimeScrollViewport(innerPadding))
+                .runtimeListScrollEffects().verticalScroll(rememberScrollState())
+                .padding(runtimeScrollContentPadding(innerPadding, runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom))),
+            verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
+        ) {
+            RuntimeControlCard(
+                state = runtimeState,
+                rootfsVersion = rootfsVersion,
+                rootfsUpdate = rootfsUpdate,
+                busy = busy,
+                onInitialize = { viewModel?.initialize() },
+                onCancel = { viewModel?.cancelInitialization() },
+                onUpdate = { showRootfsUpdateConfirmation = true },
+                onCheckUpdate = { viewModel?.checkRootfsUpdate() },
+                onHealthCheck = { viewModel?.runHealthCheck() },
+                onReset = { showResetConfirmation = true },
+            )
+
+            message?.let { NoticeBanner(it, isError = messageIsError) }
+
+            health?.let { result ->
+                RuntimeCard(
+                    Modifier.fillMaxWidth(),
+                    containerColor = if (result.isHealthy) RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                    else RuntimeTheme.colorScheme.error.copy(alpha = 0.08f),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        IconTile(
+                            if (result.isHealthy) RuntimeIconName.Shield else RuntimeIconName.Alert,
+                            color = if (result.isHealthy) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.error,
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(if (result.isHealthy) "健康检查通过" else "健康检查异常", style = RuntimeTheme.typography.titleLarge)
+                            Text(result.detail ?: "Runtime 核心能力已完成检测", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                    Spacer(Modifier.height(15.dp))
+                    InfoRow("系统", result.osRelease ?: "-")
+                    Spacer(Modifier.height(8.dp))
+                    InfoRow("架构", result.architecture ?: "-")
+                    Spacer(Modifier.height(8.dp))
+                    InfoRow("工作区可写", if (result.workspaceWritable) "是" else "否")
+                }
+            }
+
+            SectionHeader("工具源", "远程清单更新：HTTPS + Ed25519 验签（自定义公钥仅防传输损坏，非防篡改信任锚）")
+            RuntimeCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    // 保存前校验：两个地址必须是 HTTPS，公钥不能为空
+                    val manifestUrlValid = manifestUrl.trim().startsWith("https://")
+                    val signatureUrlValid = signatureUrl.trim().startsWith("https://")
+                    val publicKeyValid = publicKey.isNotBlank()
+                    RuntimeFilledTextField(
+                        value = manifestUrl,
+                        onValueChange = { manifestUrl = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        labelText = resolveLocalizedString("清单 HTTPS 地址"),
+                        isError = manifestUrl.isNotBlank() && !manifestUrlValid,
+                        supportingText = {
+                            if (manifestUrl.isNotBlank() && !manifestUrlValid) Text("地址需以 https:// 开头")
+                        },
+                        singleLine = true,
+                    )
+                    RuntimeFilledTextField(
+                        value = signatureUrl,
+                        onValueChange = { signatureUrl = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        labelText = resolveLocalizedString("签名 HTTPS 地址"),
+                        isError = signatureUrl.isNotBlank() && !signatureUrlValid,
+                        supportingText = {
+                            if (signatureUrl.isNotBlank() && !signatureUrlValid) Text("地址需以 https:// 开头")
+                        },
+                        singleLine = true,
+                    )
+                    RuntimeFilledTextField(
+                        value = publicKey,
+                        onValueChange = { publicKey = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        labelText = resolveLocalizedString("Ed25519 公钥（Base64）"),
+                        isError = !publicKeyValid,
+                        supportingText = {
+                            if (!publicKeyValid) Text("公钥不能为空")
+                        },
+                        minLines = 2,
+                    )
+                    Text(
+                        "提示：能控制清单地址的人也能提供公钥，自填密钥只用于防传输损坏/校验内容一致性，不能提供端到端防篡改。如需真正的信任锚，请在 APK 内置固定公钥。",
+                        style = RuntimeTheme.typography.labelSmall,
+                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                    )
+                    RuntimeActionRow() {
+                        Button(
+                            onClick = { viewModel?.saveRegistryConfig(manifestUrl.trim(), signatureUrl.trim(), publicKey.trim()) },
+                            enabled = manifestUrlValid && signatureUrlValid && publicKeyValid,
+                        ) { Text("保存配置") }
+                        OutlinedButton(
+                            onClick = { viewModel?.updateRegistry() },
+                            enabled = manifestUrlValid && signatureUrlValid && publicKeyValid,
+                        ) { Text("检查更新") }
+                    }
+                    registryStatus?.let { NoticeBanner(it, isError = registryStatusIsError) }
+                }
+            }
+
+            SectionHeader("资源管理", "后台 Linux 进程与共享依赖")
+
+            RuntimeCard(Modifier.fillMaxWidth()) {
+                ResourceHeader(RuntimeIconName.Cpu, "后台进程", "${processes.size} 个活动进程", { viewModel?.refreshProcesses() })
+                Spacer(Modifier.height(14.dp))
+                if (processes.isEmpty()) {
+                    Text("当前没有登记中的后台进程。", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    processes.forEachIndexed { index, process ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(process.toolId ?: process.id, style = RuntimeTheme.typography.titleMedium)
+                                Text("${process.type} · PID ${process.pid ?: "未知"}", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { viewModel?.stopProcess(process.id) }, enabled = !busy) { Text("停止") }
+                        }
+                    }
+                }
+            }
+
+            RuntimeCard(Modifier.fillMaxWidth()) {
+                ResourceHeader(RuntimeIconName.Package, "可清理 Runtime", "引用计数为 0", { viewModel?.refreshUnusedRuntimes() })
+                Spacer(Modifier.height(8.dp))
+                Text("这里只列出未被任何工具引用的共享依赖，清理会在 Linux 沙箱内执行包管理清理。", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.height(12.dp))
+                if (unusedRuntimes.isEmpty()) {
+                    Text("当前没有可安全清理的共享 Runtime。", color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                } else {
+                    unusedRuntimes.forEachIndexed { index, runtime ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(runtime.name.name, style = RuntimeTheme.typography.titleMedium)
+                                Text(runtime.version ?: "版本未知", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { cleanupTarget = runtime }, enabled = !busy) { Text("清理") }
+                        }
+                    }
+                }
+            }
+
+            AgentDiagnosticsSection(
+                agentLoggingEnabled = agentLoggingEnabled,
+                agentLogSize = agentLogSize,
+                agentLogLocation = agentLogLocation,
+                onToggleLogging = { viewModel?.setAgentLoggingEnabled(it) },
+                onViewLogs = {
+                    agentLogText = viewModel?.readAgentLogs().orEmpty()
+                    showAgentLogDialog = true
+                },
+                onCopyLogs = {
+                    val logs = viewModel?.readAgentLogs().orEmpty()
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("TaiXu Agent Logs", logs))
+                    Toast.makeText(context, "日志已复制到剪贴板", Toast.LENGTH_SHORT).show()
+                },
+                onClearLogs = { viewModel?.clearAgentLogs() },
+            )
+
+            SectionHeader("命令诊断", "在隔离的 Linux 环境中执行一次性 Shell 命令")
+            RuntimeCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    IconTile(RuntimeIconName.Terminal)
+                    Column(Modifier.weight(1f)) {
+                        Text("Shell Runner", style = RuntimeTheme.typography.titleMedium)
+                        Text("适合快速诊断，不会创建持久终端会话", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                RuntimeFilledTextField(
+                    value = commandInput,
+                    onValueChange = { arg0 -> viewModel?.onCommandInputChanged(arg0) },
+                    modifier = Modifier.fillMaxWidth(),
+                    labelText = resolveLocalizedString("Shell 命令"),
+                    singleLine = true,
+                    textStyle = RuntimeTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(onClick = { viewModel?.runCommand() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                    RuntimeIcon(RuntimeIconName.Play, Modifier.size(18.dp)); Spacer(Modifier.size(7.dp)); Text("执行命令")
+                }
+                commandResult?.let { result ->
+                    Spacer(Modifier.height(14.dp))
+                    val sem = semanticColors()
+                    Column(
+                        Modifier.fillMaxWidth().squircleBackground(sem.terminalSurface, 16.dp).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("exit ${result.exitCode}  •  ${result.durationMs} ms", style = RuntimeTheme.typography.labelMedium, color = if (result.exitCode == 0) sem.success else RuntimeTheme.colorScheme.error)
+                        Text(result.stdout.ifBlank { "(no stdout)" }, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = sem.terminalText)
+                        if (result.stderr.isNotBlank()) { Text(result.stderr, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = RuntimeTheme.colorScheme.error) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+
+    cleanupTarget?.let { runtime ->
+        RuntimeAlertDialog(
+            onDismissRequest = { cleanupTarget = null },
+            title = { Text("清理 ${runtime.name.name}？") },
+            text = { Text("将移除未被工具引用的共享 Runtime，此操作无法自动恢复。") },
+            confirmButton = { TextButton(onClick = { cleanupTarget = null; viewModel?.cleanupRuntime(runtime.id) }) { Text("确认清理") } },
+            dismissButton = { TextButton(onClick = { cleanupTarget = null }) { Text("取消") } },
+        )
+    }
+    if (showResetConfirmation) {
+        var countdown by remember { mutableStateOf(3) }
+        LaunchedEffect(Unit) {
+            while (countdown > 0) {
+                delay(1000)
+                countdown--
+            }
+        }
+        RuntimeAlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("重置当前沙箱？") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("• 将清除自行安装的软件包与系统修改", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                    Text("• 重置后将返回首次引导流程重新初始化沙箱", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                    Text("• 不会删除 /workspace 中的项目代码", style = RuntimeTheme.typography.bodyMedium, color = RuntimeTheme.colorScheme.primary)
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showResetConfirmation = false; viewModel?.resetLinuxEnvironment() },
+                    enabled = countdown == 0,
+                ) {
+                    Text(
+                        if (countdown > 0) "确认重置 (${countdown}s)" else "确认重置",
+                        color = if (countdown == 0) RuntimeTheme.colorScheme.error else RuntimeTheme.colorScheme.error.copy(alpha = 0.4f),
+                    )
+                }
+            },
+            dismissButton = { TextButton(onClick = { showResetConfirmation = false }) { Text("取消") } },
+        )
+    }
+    if (showRootfsUpdateConfirmation) {
+        RuntimeAlertDialog(
+            onDismissRequest = { showRootfsUpdateConfirmation = false },
+            title = { Text("更新 Linux RootFS？") },
+            text = { Text("将在线下载并校验新版本，保留 /root 与 /opt/taixu。更新期间后台 Linux 进程会停止，失败时自动恢复旧版本。") },
+            confirmButton = { TextButton(onClick = { showRootfsUpdateConfirmation = false; viewModel?.updateRootfs() }) { Text("确认更新") } },
+            dismissButton = { TextButton(onClick = { showRootfsUpdateConfirmation = false }) { Text("取消") } },
+        )
+    }
+    if (showAgentLogDialog) {
+        RuntimeAlertDialog(
+            onDismissRequest = { showAgentLogDialog = false },
+            title = { Text("智能体本地调试日志") },
+            text = {
+                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+                    Text(
+                        agentLogText.ifBlank { "暂无日志" },
+                        style = RuntimeTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAgentLogDialog = false }) { Text("关闭") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    clipboard.setPrimaryClip(ClipData.newPlainText("TaiXu Agent Logs", agentLogText))
+                    Toast.makeText(context, "日志已复制", Toast.LENGTH_SHORT).show()
+                }) { Text("复制") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun RuntimeControlCard(
+    state: RuntimeState,
+    rootfsVersion: String?,
+    rootfsUpdate: RootfsUpdateInfo?,
+    busy: Boolean,
+    onInitialize: () -> Unit,
+    onCancel: () -> Unit,
+    onUpdate: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onHealthCheck: () -> Unit,
+    onReset: () -> Unit,
+) {
+    val color = when (state) {
+        RuntimeState.Ready -> RuntimeTheme.colorScheme.secondary
+        is RuntimeState.Error -> RuntimeTheme.colorScheme.error
+        else -> RuntimeTheme.colorScheme.primary
+    }
+    RuntimeCard(Modifier.fillMaxWidth(), containerColor = color.copy(alpha = 0.08f)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconTile(RuntimeIconName.Terminal, color = color)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Linux Runtime", style = RuntimeTheme.typography.titleLarge)
+                Text("RootFS ${rootfsVersion ?: "未安装"}", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+                rootfsUpdate?.let { info ->
+                    Text(
+                        if (info.hasUpdate) "检测到可用更新" else "已是最新",
+                        style = RuntimeTheme.typography.labelSmall,
+                        color = if (info.hasUpdate) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            StatusBadge(describeState(state), color)
+        }
+        val initializing = state as? RuntimeState.Initializing
+        if (initializing != null) {
+            Spacer(Modifier.height(16.dp))
+            LinearProgressIndicator(progress = { initializing.progress }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(displayStep(initializing.step), style = RuntimeTheme.typography.bodySmall)
+                Text("${(initializing.progress * 100).toInt()}%", style = RuntimeTheme.typography.labelLarge)
+            }
+            initializing.detail?.let { Text(it, style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant) }
+            Spacer(Modifier.height(10.dp))
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("取消下载") }
+        } else {
+            Spacer(Modifier.height(16.dp))
+            Button(onClick = onInitialize, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Text(if (state is RuntimeState.Error) "重试初始化" else if (state is RuntimeState.Ready) "重新检查初始化" else "下载并初始化")
+            }
+            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = onHealthCheck,
+                    enabled = !busy,
+                    modifier = Modifier,
+                ) {
+                    Text("健康检查", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onCheckUpdate,
+                    enabled = !busy && state is RuntimeState.Ready,
+                    modifier = Modifier,
+                ) {
+                    Text("检查更新", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onUpdate,
+                    enabled = !busy && state is RuntimeState.Ready,
+                    modifier = Modifier,
+                ) {
+                    Text("更新RootFS", maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(9.dp))
+            OutlinedButton(
+                onClick = onReset,
+                enabled = !busy && state !is RuntimeState.Initializing,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("恢复 Linux 初始状态", color = RuntimeTheme.colorScheme.error) }
+        }
+        (state as? RuntimeState.Error)?.let {
+            Spacer(Modifier.height(12.dp))
+            // 面向用户的提示与原始异常解耦：原始异常进日志，避免技术文本直接展示
+            androidx.compose.runtime.LaunchedEffect(it.throwable) {
+                Log.w("DeveloperScreen", "Runtime error: ${it.throwable.message}")
+            }
+            NoticeBanner("Runtime 初始化失败，请检查网络与存储空间后点击「重试初始化」", isError = true)
+        }
+    }
+}
+
+@Composable
+private fun ResourceHeader(icon: RuntimeIconName, title: String, detail: String, onRefresh: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        IconTile(icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = RuntimeTheme.typography.titleMedium)
+            Text(detail, style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+        }
+        TextButton(onClick = onRefresh) { Text("刷新") }
+    }
+}
+
+private fun describeState(state: RuntimeState): String = when (state) {
+    RuntimeState.NotInitialized -> "未初始化"
+    is RuntimeState.Initializing -> "初始化中"
+    RuntimeState.Ready -> "已就绪"
+    is RuntimeState.Error -> "异常"
+}
+
+private fun displayStep(step: String): String = when (step) {
+    "detectArchitecture" -> "检测设备架构"
+    "checkStorage" -> "检查可用空间"
+    "createDirectories" -> "创建运行目录"
+    "准备 PRoot" -> "准备 PRoot 启动组件"
+    "configureRootfs" -> "配置 Linux 系统"
+    "configureDns" -> "配置 DNS"
+    "configureEnvironment" -> "配置环境变量"
+    "createWorkspace" -> "创建工作区"
+    "runHealthCheck" -> "运行健康检查"
+    else -> step
+}
