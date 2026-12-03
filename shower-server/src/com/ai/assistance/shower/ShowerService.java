@@ -38,7 +38,12 @@ final class ShowerService extends IShowerService.Stub {
     }
 
     private InputController inputFor(int displayId) {
-        if (displayId == 0) return mainInput;
+        if (displayId == 0) {
+            if (mainInput == null) {
+                throw new IllegalStateException("Main InputController unavailable");
+            }
+            return mainInput;
+        }
         DisplaySession session = sessions.get(displayId);
         if (session == null) {
             throw new IllegalStateException("No InputController for displayId=" + displayId);
@@ -302,8 +307,11 @@ final class ShowerService extends IShowerService.Stub {
             }
         }
         try {
-            java.io.File file = new java.io.File(
-                    "/data/local/tmp/shower_cap_" + displayId + ".jpg");
+            java.io.File tmpDir = new java.io.File("/data/local/tmp");
+            if (!tmpDir.isDirectory() || !tmpDir.canWrite()) {
+                tmpDir = new java.io.File("/data/data/com.android.shell/files");
+            }
+            java.io.File file = new java.io.File(tmpDir, "shower_cap_" + displayId + ".jpg");
             ProcessBuilder pb = new ProcessBuilder(
                     "screencap", "-d", String.valueOf(displayId),
                     "-p", file.getAbsolutePath());

@@ -24,6 +24,11 @@ final class ShellContext extends ContextWrapper {
     }
 
     @Override
+    public int getDeviceId() {
+        return 0;
+    }
+
+    @Override
     public Context getApplicationContext() {
         return this;
     }

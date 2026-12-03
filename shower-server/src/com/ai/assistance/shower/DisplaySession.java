@@ -1,33 +1,22 @@
 package com.ai.assistance.shower;
 
 import android.content.Context;
-import android.content.ContextWrapper;
 import android.graphics.Bitmap;
-import android.graphics.PixelFormat;
-import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.Image;
 import android.media.ImageReader;
-import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
-import android.os.Process;
 import android.view.Surface;
 import java.io.ByteArrayOutputStream;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 
 /**
- * VirtualDisplay + ImageReader（usage 514）；trusted 15689 / secondary-home 16201 /
- * API34|81920 / untrusted 8521；IME+windowing；客户端 Surface 直挂。
+ * VirtualDisplay 会话管理：离屏 ImageReader 兜底、IME+windowing 策略与客户端 Surface 直挂。
+ * 建屏标志位与跨 ROM 降级由 {@link VirtualDisplayCreator} 负责。
  */
 final class DisplaySession {
-    private static final long OFFSCREEN_USAGE = 514L;
-    private static final int FLAGS_TRUSTED = 15689;
-    private static final int FLAGS_SECONDARY_HOME = 16201;
-    private static final int FLAGS_API34 = 81920;
-    private static final int FLAGS_UNTRUSTED = 8521;
     /** 与宿主 ImagePayloadCompressor.MAX_EDGE_PX 对齐，保证模型看到够清的坐标参考。 */
     private static final int CAPTURE_MAX_EDGE = 1280;
     /** 与宿主 ImagePayloadCompressor.JPEG_QUALITY 对齐。 */
@@ -77,8 +66,7 @@ final class DisplaySession {
     }
 
     /**
-     * @param preferredClient 非空且 valid 时创建即挂客户端 Surface（与 HostDisplay 一致），
-     *                        否则先挂 ImageReader 占位。
+     * @param preferredClient 非空且 valid 时优先挂客户端 Surface，否则先挂 ImageReader 占位。
      */
     static DisplaySession create(
             Context context, int width, int height, int dpi, Surface preferredClient
@@ -88,70 +76,80 @@ final class DisplaySession {
 
         HandlerThread offscreen = new HandlerThread("guest-offscreen");
         offscreen.start();
-        Handler handler = new Handler(offscreen.getLooper());
-        final ImageReader reader;
-        if (Build.VERSION.SDK_INT >= 29) {
-            reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2, OFFSCREEN_USAGE);
-        } else {
-            reader = ImageReader.newInstance(w, h, PixelFormat.RGBA_8888, 2);
-        }
-        boolean useClient = preferredClient != null && preferredClient.isValid();
-        Surface bootstrap = useClient ? preferredClient : reader.getSurface();
-        String owner = resolveOwnerPackage(context);
-        DisplayManager dm = createOwnedDisplayManager(context, owner);
-
-        String secondaryName = SecondaryHome.resolveActivityName(context);
-        // 仅 Launcher3 SecondaryDisplayLauncher 才开 16201，与 HostDisplay 一致。
-        boolean secondaryHome = SecondaryHome.matchesLauncher3(secondaryName);
-        ServerLog.d(
-                "secondary home name=" + secondaryName + " enableFlags=" + secondaryHome
-                        + " bootstrapClient=" + useClient,
-                null);
-
-        boolean trusted = true;
-        VirtualDisplay vd;
+        ImageReader reader = null;
+        VirtualDisplay vd = null;
+        boolean succeeded = false;
         try {
-            vd = dm.createVirtualDisplay(
-                    DISPLAY_NAME, w, h, dpi, bootstrap, trustedFlags(secondaryHome));
-        } catch (SecurityException se) {
-            ServerLog.d("trusted display refused, creating an untrusted one: " + se.getMessage(), se);
-            trusted = false;
-            secondaryHome = false;
-            vd = dm.createVirtualDisplay(
-                    DISPLAY_NAME, w, h, dpi, bootstrap, FLAGS_UNTRUSTED);
-        }
-        if (vd == null || vd.getDisplay() == null) {
-            reader.close();
-            offscreen.quitSafely();
-            throw new IllegalStateException("createVirtualDisplay returned null");
-        }
-        int id = vd.getDisplay().getDisplayId();
-        applyImePolicy(id);
-        applyWindowingMode(id);
-        DisplayKeepAwake.pulse(id);
+            Handler handler = new Handler(offscreen.getLooper());
+            reader = VirtualDisplayCreator.createOffscreenReader(w, h);
+            String secondaryName = SecondaryHome.resolveActivityName(context);
+            // 仅 Launcher3 SecondaryDisplayLauncher 才开 16201，与 HostDisplay 一致。
+            boolean wantSecondaryHome = SecondaryHome.matchesLauncher3(secondaryName);
+            ServerLog.d(
+                    "secondary home name=" + secondaryName + " enableFlags=" + wantSecondaryHome
+                            + " preferredValid=" + (preferredClient != null && preferredClient.isValid()),
+                    null);
 
-        InputController input = new InputController();
-        input.setDisplayId(id);
-        boolean hasSecondary = trusted && secondaryHome;
-        ServerLog.d(
-                "Created virtual display id=" + id + " size=" + w + "x" + h
-                        + " owner=" + owner + " trusted=" + trusted
-                        + " secondaryHome=" + hasSecondary
-                        + " clientBoot=" + useClient
-                        + " name=" + DISPLAY_NAME,
-                null);
-        final DisplaySession session = new DisplaySession(
-                id, w, h, dpi, vd, reader, offscreen, input, trusted, hasSecondary);
-        if (useClient) {
-            session.clientSurface = preferredClient;
-        }
-        reader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
-            @Override
-            public void onImageAvailable(ImageReader imageReader) {
-                session.acceptOffscreenFrame(imageReader);
+            VirtualDisplayCreator.CreatedDisplay created = VirtualDisplayCreator.createVirtualDisplay(
+                    context,
+                    DISPLAY_NAME,
+                    w,
+                    h,
+                    dpi,
+                    preferredClient,
+                    reader.getSurface(),
+                    wantSecondaryHome);
+            vd = created.virtualDisplay;
+            int id = vd.getDisplay().getDisplayId();
+            applyImePolicy(id);
+            applyWindowingMode(id);
+            DisplayKeepAwake.pulse(id);
+
+            InputController input = new InputController();
+            input.setDisplayId(id);
+            ServerLog.d(
+                    "Created virtual display id=" + id + " size=" + w + "x" + h
+                            + " owner=" + created.ownerPackage
+                            + " trusted=" + created.trusted
+                            + " flags=" + created.flags
+                            + " secondaryHome=" + created.hasSecondaryHome
+                            + " clientBoot=" + created.usedClientSurface
+                            + " name=" + DISPLAY_NAME,
+                    null);
+            final DisplaySession session = new DisplaySession(
+                    id, w, h, dpi, vd, reader, offscreen, input,
+                    created.trusted, created.hasSecondaryHome);
+            if (created.usedClientSurface) {
+                session.clientSurface = preferredClient;
             }
-        }, handler);
-        return session;
+            reader.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
+                @Override
+                public void onImageAvailable(ImageReader imageReader) {
+                    session.acceptOffscreenFrame(imageReader);
+                }
+            }, handler);
+            succeeded = true;
+            return session;
+        } finally {
+            if (!succeeded) {
+                if (vd != null) {
+                    try {
+                        vd.release();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                if (reader != null) {
+                    try {
+                        reader.close();
+                    } catch (Throwable ignored) {
+                    }
+                }
+                try {
+                    offscreen.quitSafely();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
     }
 
     private void acceptOffscreenFrame(ImageReader imageReader) {
@@ -173,37 +171,13 @@ final class DisplaySession {
         }
     }
 
-    private static int trustedFlags(boolean secondaryHome) {
-        int flags = secondaryHome ? FLAGS_SECONDARY_HOME : FLAGS_TRUSTED;
-        if (Build.VERSION.SDK_INT >= 34) {
-            flags |= FLAGS_API34;
-        }
-        return flags;
-    }
-
-    private static String resolveOwnerPackage(Context context) {
-        int uid = Process.myUid();
-        if (uid == 1000) return "android";
-        if (uid == 2000) return "com.android.shell";
-        String pkg = context.getPackageName();
-        return pkg != null ? pkg : "com.android.shell";
-    }
-
-    private static DisplayManager createOwnedDisplayManager(Context context, String ownerPackage)
-            throws Exception {
-        Context owned = new OwnerPackageContext(context, ownerPackage);
-        Constructor<DisplayManager> ctor = DisplayManager.class.getDeclaredConstructor(Context.class);
-        ctor.setAccessible(true);
-        return ctor.newInstance(owned);
-    }
-
     private static void applyImePolicy(int displayId) {
         try {
             Object wmg = windowManagerGlobal();
             Method m = wmg.getClass().getMethod("setDisplayImePolicy", int.class, int.class);
             m.invoke(wmg, displayId, 0);
         } catch (Throwable t) {
-            ServerLog.d("ime policy: " + t.getMessage(), t);
+            ServerLog.d("ime policy: " + t, null);
         }
     }
 
@@ -213,7 +187,7 @@ final class DisplaySession {
             Method m = wmg.getClass().getMethod("setWindowingMode", int.class, int.class);
             m.invoke(wmg, displayId, 1);
         } catch (Throwable t) {
-            ServerLog.d("windowing mode: " + t.getMessage(), t);
+            ServerLog.d("windowing mode: " + t, null);
         }
     }
 
@@ -252,7 +226,6 @@ final class DisplaySession {
             if (restore != null) {
                 virtualDisplay.setSurface(imageReader.getSurface());
                 switched = true;
-                // 丢掉旧帧，等新合成。
                 synchronized (offscreenLock) {
                     if (latestOffscreen != null) {
                         try {
@@ -268,7 +241,6 @@ final class DisplaySession {
             while (System.currentTimeMillis() < deadline) {
                 synchronized (offscreenLock) {
                     if (latestOffscreen != null) {
-                        // 取出所有权：编码期间 listener 不得再 close 同一张 Image。
                         snapshot = latestOffscreen;
                         latestOffscreen = null;
                         break;
@@ -364,24 +336,5 @@ final class DisplaySession {
         }
         clientSurface = null;
         input.setDisplayId(0);
-    }
-
-    private static final class OwnerPackageContext extends ContextWrapper {
-        private final String ownerPackage;
-
-        OwnerPackageContext(Context base, String ownerPackage) {
-            super(base);
-            this.ownerPackage = ownerPackage;
-        }
-
-        @Override
-        public String getPackageName() {
-            return ownerPackage;
-        }
-
-        @Override
-        public String getOpPackageName() {
-            return ownerPackage;
-        }
     }
 }

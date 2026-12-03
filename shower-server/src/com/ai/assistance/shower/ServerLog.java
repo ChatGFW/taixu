@@ -1,30 +1,27 @@
 package com.ai.assistance.shower;
 
-import java.io.File;
-import java.io.FileWriter;
-import java.io.IOException;
-import java.io.PrintWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/** 落盘到工作目录旁的 shower.log（与旧 server 同路径约定）。 */
+/**
+ * 输出到标准输出，由宿主启动命令统一重定向至已探测可写工作目录下的 shower.log。
+ * 避免硬编码 /data/local/tmp/shower.log（小米/澎湃 Android 16 等机型上该目录可能缺失）。
+ */
 final class ServerLog {
     private static final SimpleDateFormat FMT =
             new SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US);
-    private static PrintWriter out;
 
     private ServerLog() {}
 
     static synchronized void d(String msg, Throwable t) {
         try {
-            if (out == null) {
-                out = new PrintWriter(new FileWriter(new File("/data/local/tmp/shower.log"), true), true);
+            System.out.println(FMT.format(new Date()) + " " + msg);
+            if (t != null) {
+                t.printStackTrace(System.out);
             }
-            out.println(FMT.format(new Date()) + " " + msg);
-            if (t != null) t.printStackTrace(out);
-        } catch (IOException e) {
-            e.printStackTrace();
+            System.out.flush();
+        } catch (Throwable ignored) {
         }
     }
 }

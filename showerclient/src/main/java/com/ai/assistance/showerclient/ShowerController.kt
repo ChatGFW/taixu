@@ -84,8 +84,27 @@ class ShowerController {
     @Volatile
     private var videoHeight: Int = 0
 
+    @Volatile
+    private var lastEnsureFailure: String? = null
+
+    fun getLastEnsureFailure(): String? = lastEnsureFailure
+
     fun getVideoSize(): Pair<Int, Int>? =
         if (videoWidth > 0 && videoHeight > 0) Pair(videoWidth, videoHeight) else null
+
+    private fun clearCachedBinder() {
+        binderService = null
+        ShowerBinderRegistry.setService(null)
+    }
+
+    private fun resetLocalDisplayState() {
+        virtualDisplayId = null
+        videoWidth = 0
+        videoHeight = 0
+    }
+
+    private fun isBinderDied(e: Throwable): Boolean =
+        e is DeadObjectException || e is RemoteException || e.cause is DeadObjectException
 
     private val frames = ShowerFrameBuffer()
 
@@ -113,18 +132,6 @@ class ShowerController {
      * without creating a virtual display.
      */
     suspend fun prepareMainDisplay(context: Context): Boolean = withContext(Dispatchers.IO) {
-        fun clearCachedBinder() {
-            binderService = null
-            ShowerBinderRegistry.setService(null)
-        }
-        fun resetLocalDisplayState() {
-            virtualDisplayId = null
-            videoWidth = 0
-            videoHeight = 0
-        }
-        fun isBinderDied(e: Throwable): Boolean {
-            return e is DeadObjectException || e is RemoteException || e.cause is DeadObjectException
-        }
         fun doPrepare(service: IShowerService): Boolean {
             // If this controller was previously bound to a virtual display, release it first.
             val oldId = virtualDisplayId
@@ -178,18 +185,7 @@ class ShowerController {
         dpi: Int,
         bitrateKbps: Int? = null,
     ): Boolean = withContext(Dispatchers.IO) {
-        fun clearCachedBinder() {
-            binderService = null
-            ShowerBinderRegistry.setService(null)
-        }
-        fun resetLocalDisplayState() {
-            virtualDisplayId = null
-            videoWidth = 0
-            videoHeight = 0
-        }
-        fun isBinderDied(e: Throwable): Boolean {
-            return e is DeadObjectException || e is RemoteException || e.cause is DeadObjectException
-        }
+        lastEnsureFailure = null
         val targetWidth = alignToCodecBlockSize(width)
         val targetHeight = alignToCodecBlockSize(height)
         val bitrate = bitrateKbps ?: 0
@@ -213,13 +209,18 @@ class ShowerController {
             val id = service.ensureDisplay(targetWidth, targetHeight, dpi, bitrate)
             if (id < 0) {
                 resetLocalDisplayState()
-                ShowerLog.e(TAG, "ensureDisplay: server reported invalid displayId=$id")
+                val serverLog = runCatching { ShowerServerManager.readRecentServerLog() }.getOrNull()
+                val summary = serverLog?.lineSequence()
+                    ?.map { it.trim() }
+                    ?.lastOrNull { it.contains("ensureDisplay failed") || it.contains("rejected") || it.contains("Exception") }
+                lastEnsureFailure = summary ?: "服务端返回无效 displayId=$id"
+                val detail = if (!serverLog.isNullOrBlank()) "\n--- shower.log ---\n$serverLog" else ""
+                ShowerLog.e(TAG, "ensureDisplay: server reported invalid displayId=$id$detail")
                 return false
             }
             virtualDisplayId = id
             videoWidth = targetWidth
             videoHeight = targetHeight
-            
             ShowerLog.d(TAG, "ensureDisplay complete, new displayId=$virtualDisplayId, size=${videoWidth}x${videoHeight}")
             return true
         }
@@ -256,32 +257,34 @@ class ShowerController {
         }
     }
 
-    suspend fun launchApp(packageName: String): Boolean = withContext(Dispatchers.IO) {
+    private suspend inline fun withDisplay(
+        opLabel: String,
+        crossinline block: (IShowerService, Int) -> Boolean,
+    ): Boolean = withContext(Dispatchers.IO) {
         val service = getBinder() ?: return@withContext false
         val id = virtualDisplayId ?: return@withContext false
-        if (packageName.isBlank()) return@withContext false
         try {
-            service.launchApp(packageName, id)
-            true
+            block(service, id)
         } catch (e: Exception) {
             if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "launchApp failed for $packageName on $id", e)
+            ShowerLog.e(TAG, "$opLabel failed on $id", e)
             false
         }
     }
 
-    suspend fun tap(x: Int, y: Int): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
-            service.tap(id, x.toFloat(), y.toFloat())
+    suspend fun launchApp(packageName: String): Boolean {
+        if (packageName.isBlank()) return false
+        return withDisplay("launchApp($packageName)") { service, id ->
+            service.launchApp(packageName, id)
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "tap($x, $y) failed on $id", e)
-            false
         }
     }
+
+    suspend fun tap(x: Int, y: Int): Boolean =
+        withDisplay("tap($x, $y)") { service, id ->
+            service.tap(id, x.toFloat(), y.toFloat())
+            true
+        }
 
     suspend fun swipe(
         startX: Int,
@@ -289,99 +292,49 @@ class ShowerController {
         endX: Int,
         endY: Int,
         durationMs: Long = 300L,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
-            service.swipe(id, startX.toFloat(), startY.toFloat(), endX.toFloat(), endY.toFloat(), durationMs)
-            true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "swipe failed on $id", e)
-            false
-        }
+    ): Boolean = withDisplay("swipe") { service, id ->
+        service.swipe(id, startX.toFloat(), startY.toFloat(), endX.toFloat(), endY.toFloat(), durationMs)
+        true
     }
 
-    suspend fun touchDown(x: Int, y: Int): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun touchDown(x: Int, y: Int): Boolean =
+        withDisplay("touchDown($x, $y)") { service, id ->
             service.touchDown(id, x.toFloat(), y.toFloat())
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "touchDown($x, $y) failed on $id", e)
-            false
         }
-    }
 
-    suspend fun touchMove(x: Int, y: Int): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun touchMove(x: Int, y: Int): Boolean =
+        withDisplay("touchMove($x, $y)") { service, id ->
             service.touchMove(id, x.toFloat(), y.toFloat())
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "touchMove($x, $y) failed on $id", e)
-            false
         }
-    }
 
-    suspend fun touchUp(x: Int, y: Int): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun touchUp(x: Int, y: Int): Boolean =
+        withDisplay("touchUp($x, $y)") { service, id ->
             service.touchUp(id, x.toFloat(), y.toFloat())
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "touchUp($x, $y) failed on $id", e)
-            false
         }
-    }
 
     /** 直挂客户端 Surface（null=回到保活占位面）。 */
-    suspend fun setDisplaySurface(surface: Surface?): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun setDisplaySurface(surface: Surface?): Boolean =
+        withDisplay("setDisplaySurface") { service, id ->
             service.setDisplaySurface(id, surface)
             ShowerLog.d(TAG, "setDisplaySurface display=$id attached=${surface != null}")
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "setDisplaySurface failed on $id", e)
-            false
         }
-    }
 
     /** UiAutomation ACTION_SET_TEXT；失败时由上层回退剪贴板粘贴。 */
-    suspend fun setText(text: String, replace: Boolean = false): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun setText(text: String, replace: Boolean = false): Boolean =
+        withDisplay("setText") { service, id ->
             service.setText(id, text, replace)
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "setText failed on $id", e)
-            false
         }
-    }
 
     /** 原样注入 MotionEvent（多指）；坐标须已映射到 VD。 */
-    suspend fun injectMotionEvent(event: android.view.MotionEvent): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun injectMotionEvent(event: android.view.MotionEvent): Boolean =
+        withDisplay("injectMotionEvent") { service, id ->
             service.injectMotionEvent(id, event)
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "injectMotionEvent failed on $id", e)
-            false
         }
-    }
 
     suspend fun injectTouchEvent(
         action: Int,
@@ -396,31 +349,12 @@ class ShowerController {
         yPrecision: Float,
         deviceId: Int,
         edgeFlags: Int,
-    ): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
-            service.injectTouchEvent(
-                id,
-                action,
-                x,
-                y,
-                downTime,
-                eventTime,
-                pressure,
-                size,
-                metaState,
-                xPrecision,
-                yPrecision,
-                deviceId,
-                edgeFlags
-            )
-            true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "injectTouchEvent(action=$action, x=$x, y=$y) failed on $id", e)
-            false
-        }
+    ): Boolean = withDisplay("injectTouchEvent(action=$action, x=$x, y=$y)") { service, id ->
+        service.injectTouchEvent(
+            id, action, x, y, downTime, eventTime,
+            pressure, size, metaState, xPrecision, yPrecision, deviceId, edgeFlags,
+        )
+        true
     }
 
     fun shutdown() {
@@ -442,24 +376,15 @@ class ShowerController {
         }
     }
 
-    suspend fun key(keyCode: Int): Boolean = withContext(Dispatchers.IO) {
-        keyWithMeta(keyCode, 0)
-    }
+    suspend fun key(keyCode: Int): Boolean = keyWithMeta(keyCode, 0)
 
-    suspend fun keyWithMeta(keyCode: Int, metaState: Int): Boolean = withContext(Dispatchers.IO) {
-        val service = getBinder() ?: return@withContext false
-        val id = virtualDisplayId ?: return@withContext false
-        try {
+    suspend fun keyWithMeta(keyCode: Int, metaState: Int): Boolean =
+        withDisplay("keyWithMeta(keyCode=$keyCode, metaState=$metaState)") { service, id ->
             if (metaState == 0) {
                 service.injectKey(id, keyCode)
             } else {
                 service.injectKeyWithMeta(id, keyCode, metaState)
             }
             true
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            ShowerLog.e(TAG, "keyWithMeta(keyCode=$keyCode, metaState=$metaState) failed on $id", e)
-            false
         }
-    }
 }

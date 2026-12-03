@@ -125,7 +125,12 @@ class VirtualDisplayCoordinator(
             bitrateKbps = bitrateKbps,
         )
         if (!ok) {
-            logger.w("虚拟屏创建失败（session=$sessionId，server 已启动）")
+            val detail = controller.getLastEnsureFailure()
+            if (!detail.isNullOrBlank()) {
+                creationFailures[sessionId] = detail
+            }
+            logger.w("虚拟屏创建失败（session=$sessionId，server 已启动）" +
+                if (!detail.isNullOrBlank()) "：$detail" else "")
             return null
         }
         // 有活跃虚拟屏时拉起 SPECIAL_USE FGS 保活后台显示。

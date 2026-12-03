@@ -5,6 +5,7 @@ $androidJar = "C:\Users\wangk\AppData\Local\Android\Sdk\platforms\android-35\and
 $d8 = "C:\Users\wangk\AppData\Local\Android\Sdk\build-tools\36.0.0\d8.bat"
 $javaHome = $env:JAVA_HOME
 if (-not $javaHome) { $javaHome = "C:\Program Files\Android\Android Studio\jbr" }
+$env:JAVA_HOME = $javaHome
 $javac = Join-Path $javaHome "bin\javac.exe"
 $jarTool = Join-Path $javaHome "bin\jar.exe"
 

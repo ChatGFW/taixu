@@ -52,6 +52,10 @@ object ShowerServerManager {
     @Volatile
     private var deployedAssetCrc: Long = -1L
 
+    /** 当前活跃 server 的日志落盘路径，供建屏异常时回读服务端栈。 */
+    @Volatile
+    private var activeLogPath: String? = null
+
     /**
      * Ensure the Shower server is started in the background.
      * Returns true if the start command was issued successfully and a Binder
@@ -103,6 +107,7 @@ object ShowerServerManager {
         // 3) Remove any stale jar and log in the resolved work dir.
         val remoteJarPath = "$workDir/$LOCAL_JAR_NAME"
         val remoteLogPath = "$workDir/shower.log"
+        activeLogPath = remoteLogPath
         val cleanupCmd = "rm -f $remoteJarPath $remoteLogPath || true"
         ShowerLog.d(TAG, "Cleaning up previous Shower jar and log with command: $cleanupCmd")
         val cleanupResult = runner.run(cleanupCmd, ShellIdentity.DEFAULT)
@@ -247,6 +252,16 @@ object ShowerServerManager {
             ShowerLog.w(TAG, "拒绝来源不明的 Binder 广播：sentFromUid=$uid")
         }
         return trusted
+    }
+
+    /** 读回当前活跃 server 日志尾部，供 ensureDisplay 返回 -1 时在宿主侧定位根因。 */
+    suspend fun readRecentServerLog(): String? {
+        val runner = ShowerEnvironment.shellRunner ?: return null
+        val path = activeLogPath
+            ?: ShowerEnvironment.workDirCandidates.firstOrNull()?.let { "$it/shower.log" }
+            ?: return null
+        val text = readServerLog(runner, path)
+        return text.takeIf { it.isNotBlank() && it != "(空)" }
     }
 
     /** 读回 server 落盘日志的尾部，用于定位启动失败原因；本身绝不抛异常。 */

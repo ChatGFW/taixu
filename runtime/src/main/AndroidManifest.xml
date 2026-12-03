@@ -31,18 +31,22 @@
                 <action android:name="top.wkbin.taixu.action.ANSWER_AGENT_NEED" />
             </intent-filter>
         </receiver>
-        <!-- 虚拟屏占位；shell am 指定 display 需 exported -->
+        <!-- 虚拟屏占位；shell am 指定 display 需 exported；allowEmbedded 兼容降级后的非受信任虚拟屏 -->
         <activity
             android:name=".virtualdisplay.TwinBackdropActivity"
+            android:allowEmbedded="true"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:resizeableActivity="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen" />
-        <!-- 分身副屏桌面；exported 供 am；SECONDARY_HOME 作 Soft Home 落点 -->
+        <!-- 分身副屏桌面；exported 供 am；SECONDARY_HOME 作 Soft Home 落点；allowEmbedded 兼容非受信任虚拟屏 -->
         <activity
             android:name=".virtualdisplay.TwinLauncherActivity"
+            android:allowEmbedded="true"
             android:exported="true"
             android:excludeFromRecents="true"
+            android:resizeableActivity="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoTitleBar.Fullscreen"
             android:launchMode="singleInstance">
