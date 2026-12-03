@@ -31,6 +31,7 @@ internal data class OfficeActor(
     val state: BotAvatarState,
     val waitSeconds: Int? = null,
     val idleAction: OfficeIdleAction = OfficeIdleAction.NONE,
+    val needsSecret: Boolean = false,
 )
 
 

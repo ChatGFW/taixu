@@ -322,10 +322,10 @@ class BotOrchestrator(
         }
     }
 
-    suspend fun sendMessageToBot(botId: String, text: String): PromptSubmission {
+    suspend fun sendMessageToBot(botId: String, text: String, imageUrls: List<String> = emptyList()): PromptSubmission {
         val bot = requireNotNull(botRepository.getBot(botId)) { "Bot $botId 不存在" }
         ensureSession(bot)
-        return sessionControl.submit(bot.sessionId, text)
+        return sessionControl.submit(bot.sessionId, text, imageUrls)
     }
 
     suspend fun dispatchSubtask(

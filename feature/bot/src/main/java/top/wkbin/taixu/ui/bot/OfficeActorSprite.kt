@@ -101,7 +101,7 @@ internal fun OfficeActorSprite(
     val image = PixelOfficeFrames.bitmap(
         recipe, displayPose, displayState, localFrame, waiting, yawn, displayIdle,
     )
-    val mood = PixelOfficeMood.image(actor.state, localFrame, waiting, yawn)
+    val mood = PixelOfficeMood.image(actor.state, localFrame, waiting, yawn, actor.needsSecret)
     val density = LocalDensity.current
     val stateLabel = officeStateLabel(actor.state)
     val selectLabel = stringResource(R.string.fbot_pixel_office_select_actor, actor.name)

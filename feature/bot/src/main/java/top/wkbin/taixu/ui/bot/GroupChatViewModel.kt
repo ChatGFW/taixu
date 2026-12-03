@@ -24,6 +24,7 @@ import top.wkbin.taixu.core.database.AgentApprovalRequestEntity
 import top.wkbin.taixu.core.database.repository.BotGroupSessionRepository
 import top.wkbin.taixu.core.database.repository.BotMemberGroupRepository
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
+import top.wkbin.taixu.core.database.repository.BotSecretRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
 import top.wkbin.taixu.core.database.repository.GroupTodoRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
@@ -77,7 +78,11 @@ class GroupChatViewModel(
     private val scopedMemory: ScopedBotMemoryCoordinator? = null,
     private val todoRepository: GroupTodoRepository? = null,
     private val memoryManager: BotMemoryManager? = null,
+    secretRepository: BotSecretRepository? = null,
 ) : ViewModel() {
+    val pendingSecretBotIds: StateFlow<Set<String>> = (secretRepository?.observePendingRequests() ?: flowOf(emptyList()))
+        .map { list -> list.mapNotNull { it.requestedByBotId ?: it.scopeBotId }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
     private val _uiState = MutableStateFlow(GroupChatUiState())
     val uiState: StateFlow<GroupChatUiState> = _uiState.asStateFlow()
 

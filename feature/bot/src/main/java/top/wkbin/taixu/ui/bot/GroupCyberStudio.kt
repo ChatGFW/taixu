@@ -45,6 +45,7 @@ import top.wkbin.taixu.core.model.bot.BotAssignmentStatus
 import top.wkbin.taixu.core.model.bot.BotAvatarState
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupSenderType
+import top.wkbin.taixu.core.model.bot.GroupTodoItem
 import top.wkbin.taixu.core.model.bot.PixelAvatarRecipe
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeCard
@@ -69,6 +70,8 @@ internal fun GroupCyberStudio(
     onBackToChat: () -> Unit,
     modifier: Modifier = Modifier,
     waitingSessions: List<OfficeWait> = emptyList(),
+    todos: List<GroupTodoItem> = emptyList(),
+    secretWaitingBotIds: Set<String> = emptySet(),
     scene: OfficeSceneSpec = OfficeSceneSpec.Default,
     footer: @Composable () -> Unit = {},
 ) {
@@ -100,13 +103,15 @@ internal fun GroupCyberStudio(
         }
     }
     val standup = remember(assignments, members, now) { officeStandup(assignments, members, now) }
-    val actors = remember(members, states, waitingSessions, now, standup, scene) {
+    val actors = remember(members, states, waitingSessions, secretWaitingBotIds, now, standup, scene) {
         PixelOfficeLayout.applyWaiting(
             PixelOfficeLayout.place(members, states, now, standup.ids.toSet(), scene),
             members.associate { it.id to it.sessionId },
             waitingSessions,
             now,
-        )
+        ).map { actor ->
+            if (actor.botId in secretWaitingBotIds) actor.copy(needsSecret = true) else actor
+        }
     }
     val recipes = remember(members) {
         members.associate { bot ->
@@ -114,7 +119,7 @@ internal fun GroupCyberStudio(
         }
     }
     val speakers = buildList {
-        actors.filter { it.waitSeconds != null }.forEach { add(it.botId) }
+        actors.filter { it.needsSecret || it.waitSeconds != null }.forEach { add(it.botId) }
         PixelOfficeLayout.speakerIds(actors, selectedId).forEach { if (it !in this) add(it) }
     }.take(2)
     val idleChatterId = if (speakers.size < 2) {
@@ -127,12 +132,14 @@ internal fun GroupCyberStudio(
     val speechIds = if (standup.speakerId != null) listOfNotNull(standup.speakerId)
     else (speakers + listOfNotNull(idleChatterId)).distinct().take(2)
     val waitingLine = stringResource(R.string.fbot_pixel_office_waiting)
+    val secretWaitingLine = stringResource(R.string.fbot_office_secret_waiting)
     val standupHostLine = stringResource(R.string.fbot_office_standup_host)
     val idleTick = now / 9_000L
     val spoken = members.associate { bot ->
         val state = states[bot.id] ?: BotAvatarState.IDLE
         val waiting = actors.any { it.botId == bot.id && it.waitSeconds != null }
         bot.id to when {
+            bot.id in secretWaitingBotIds -> secretWaitingLine
             waiting -> waitingLine
             state == BotAvatarState.BLOCKED -> assignmentByBot[bot.id]?.error?.takeIf { it.isNotBlank() }
                 ?: assignmentByBot[bot.id]?.summary?.takeIf { it.isNotBlank() }
@@ -155,28 +162,14 @@ internal fun GroupCyberStudio(
                 now - (task.finishedAt ?: task.startedAt) in 0..8_000L
         }.map { it.botId }.toSet()
     }
-    val boardTasks = remember(assignments, now) {
-        assignments.map { task ->
-            val end = task.finishedAt ?: if (task.status.isActive) now else task.startedAt
-            OfficeBoardTask(
-                id = task.id,
-                botId = task.botId,
-                title = task.title,
-                owner = task.botName,
-                column = officeBoardColumn(task.status),
-                elapsedSeconds = ((end - task.startedAt).coerceAtLeast(0L)) / 1000L,
-                failed = task.status == BotAssignmentStatus.FAILED,
-                dependsOn = task.dependsOn.mapNotNull { id ->
-                    assignments.firstOrNull { it.id == id }?.title
-                }.take(2),
-            )
-        }
+    val boardTasks = remember(assignments, todos, members, now) {
+        buildOfficeBoardTasks(assignments, todos, members, now)
     }
     val reportLinks = remember(assignments, members, now) {
         officeCollaborationLinks(assignments, members, now)
     }
-    val walkHandoffs = remember(assignments, members, now) {
-        officeWalkHandoffs(assignments, members, now)
+    val walkHandoffs = remember(assignments, messages, members, now) {
+        (officeWalkHandoffs(assignments, members, now) + extractNoteHandoffs(messages, members, now)).take(3)
     }
 
     Box(modifier.fillMaxSize().testTag("group-cyber-studio")) {

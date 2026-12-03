@@ -99,6 +99,14 @@ fun botManagementPlugin(
                     unmounted.forEach { pack -> appendLine("- $pack") }
                 }.trimEnd()
             },
+            PluginContext("bot-collaboration-guide") { request ->
+                buildBotCollaborationContext(
+                    sessionId = request.sessionId,
+                    botRepository = botRepository,
+                    todoRepository = todoRepository,
+                    orchestrator = orchestrator,
+                )
+            },
         ),
         tools = listOf(
             PluginTool(

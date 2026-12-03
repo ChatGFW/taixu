@@ -38,6 +38,7 @@ internal fun botManagementDescriptor() = PluginDescriptor(
         PluginExtension("request-secret", PluginExtensionPoint.TOOL),
         PluginExtension("list-secrets", PluginExtensionPoint.TOOL),
         PluginExtension("capability-catalog", PluginExtensionPoint.CONTEXT),
+        PluginExtension("bot-collaboration-guide", PluginExtensionPoint.CONTEXT),
     ),
 )
 

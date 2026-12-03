@@ -78,6 +78,7 @@ val featureBotModule = module {
             scopedMemory = getOrNull(),
             todoRepository = getOrNull(),
             memoryManager = getOrNull(),
+            secretRepository = getOrNull(),
         )
     }
     viewModel<BotDirectChatViewModel> {
@@ -87,6 +88,7 @@ val featureBotModule = module {
             sessionControl = get(),
             approvals = get(),
             scopedMemory = getOrNull(),
+            attachmentPreparer = getOrNull(),
         )
     }
 }

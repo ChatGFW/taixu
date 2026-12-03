@@ -68,4 +68,6 @@
     <string name="fbot_dm_empty_chief_2">查看当前团队成员名册与各群任务状态</string>
     <string name="fbot_dm_empty_member_1">介绍一下你的核心职责、可用能力包与工作约定</string>
     <string name="fbot_dm_input_hint">直接向 %1$s 发送指令…</string>
+    <string name="fbot_dm_enter_created_group">进入新群聊「%1$s」</string>
+    <string name="fbot_office_secret_waiting">等待填写安全凭据…</string>
 </resources>

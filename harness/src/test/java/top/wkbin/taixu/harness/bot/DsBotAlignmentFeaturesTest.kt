@@ -246,6 +246,12 @@ class DsBotAlignmentFeaturesTest {
         )
         assertTrue(markedDone.first)
         assertTrue(todos.listForGroup("grp1").single().done)
+
+        // Chief DM receives collaboration SOP context
+        val chiefGuide = plugin.contexts.single { it.id == "bot-collaboration-guide" }
+            .provide(top.wkbin.taixu.harness.plugins.PluginContextRequest("dm-chief", "/workspace"))
+        assertTrue(chiefGuide.contains("统帅"))
+        assertTrue(chiefGuide.contains("request-secret"))
     }
 
     @Test

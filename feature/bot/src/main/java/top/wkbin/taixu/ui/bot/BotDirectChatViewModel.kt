@@ -1,5 +1,6 @@
 package top.wkbin.taixu.ui.bot
 
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,7 @@ import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.core.model.ChunkedText
 import top.wkbin.taixu.core.model.SessionRunState
 import top.wkbin.taixu.core.model.bot.Bot
+import top.wkbin.taixu.core.model.bot.GroupAttachment
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupSenderType
 import top.wkbin.taixu.core.model.bot.GroupToolStep
@@ -34,8 +36,15 @@ import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.memory.ScopedBotMemoryCoordinator
+import top.wkbin.taixu.harness.groupchat.BotAttachmentPreparer
 import top.wkbin.taixu.harness.session.PromptSubmission
 import top.wkbin.taixu.harness.session.SessionControl
+
+@Immutable
+data class CreatedGroupJump(
+    val groupId: String,
+    val groupName: String,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class BotDirectChatViewModel(
@@ -44,6 +53,7 @@ class BotDirectChatViewModel(
     private val sessionControl: SessionControl,
     private val approvals: AgentApprovalRepository,
     private val scopedMemory: ScopedBotMemoryCoordinator? = null,
+    private val attachmentPreparer: BotAttachmentPreparer? = null,
 ) : ViewModel() {
     private val boundBotId = MutableStateFlow<String?>(null)
 
@@ -85,6 +95,14 @@ class BotDirectChatViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val createdGroupsByTurn: StateFlow<Map<String, List<CreatedGroupJump>>> = bot.flatMapLatest { current ->
+        if (current == null) {
+            flowOf(emptyMap())
+        } else {
+            sessionControl.messagesForSession(current.sessionId).map(::extractCreatedGroupsByTurn)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     init {
         viewModelScope.launch {
             scopedMemory?.updates?.collect { event ->
@@ -110,19 +128,34 @@ class BotDirectChatViewModel(
         }
     }
 
-    fun send(text: String) {
+    fun send(text: String, attachments: List<GroupAttachment> = emptyList()) {
         val current = bot.value ?: return
         val trimmed = text.trim()
-        if (trimmed.isEmpty() || _sending.value) return
+        if ((trimmed.isEmpty() && attachments.isEmpty()) || _sending.value) return
         viewModelScope.launch {
             _sending.value = true
-            runCatching { orchestrator.sendMessageToBot(current.id, trimmed) }
-                .onSuccess { res ->
-                    if (res is PromptSubmission.Rejected) {
-                        _notices.tryEmit("发送被拒绝：${res.reason}")
+            runCatching {
+                orchestrator.ensureSession(current)
+                val prepared = if (attachments.isNotEmpty()) {
+                    requireNotNull(attachmentPreparer) { "附件服务不可用" }.prepare(attachments)
+                } else null
+                val fullPrompt = buildString {
+                    if (trimmed.isNotEmpty()) append(trimmed)
+                    if (!prepared?.description.isNullOrBlank()) {
+                        if (isNotEmpty()) append("\n\n")
+                        appendLine("【用户随消息上传的附件（已挂载至沙箱）】")
+                        append(prepared.description)
                     }
                 }
-                .onFailure { _notices.tryEmit("发送失败：${it.message}") }
+                if (prepared != null) {
+                    attachmentPreparer?.bindToSession(current.sessionId, fullPrompt)
+                }
+                orchestrator.sendMessageToBot(current.id, fullPrompt, prepared?.imageUrls.orEmpty())
+            }.onSuccess { res ->
+                if (res is PromptSubmission.Rejected) {
+                    _notices.tryEmit("发送被拒绝：${res.reason}")
+                }
+            }.onFailure { _notices.tryEmit("发送失败：${it.message}") }
             _sending.value = false
         }
     }
@@ -185,8 +218,7 @@ internal fun projectBotDirectMessages(
         var nextUser = index
         while (nextUser < raw.size && raw[nextUser] !is UserMessage) nextUser++
         val slice = raw.subList(turnStart, nextUser)
-        val isLastTurn = nextUser == raw.size
-        val streaming = sessionActive && isLastTurn
+        val streaming = sessionActive && nextUser == raw.size
 
         val assistants = slice.filterIsInstance<AssistantText>()
         val calls = slice.filterIsInstance<ToolCall>()
@@ -226,6 +258,43 @@ internal fun projectBotDirectMessages(
     }
     return out
 }
+
+internal fun extractCreatedGroupsByTurn(raw: List<HarnessMessage>): Map<String, List<CreatedGroupJump>> {
+    if (raw.isEmpty()) return emptyMap()
+    val out = LinkedHashMap<String, List<CreatedGroupJump>>()
+    var index = 0
+    while (index < raw.size) {
+        if (raw[index] is UserMessage) {
+            index++
+            continue
+        }
+        val turnStart = index
+        var nextUser = index
+        while (nextUser < raw.size && raw[nextUser] !is UserMessage) nextUser++
+        val slice = raw.subList(turnStart, nextUser)
+        val firstAnchor = slice.firstOrNull()
+        if (firstAnchor != null) {
+            val jumps = slice.filterIsInstance<ToolResult>()
+                .filter { it.success }
+                .flatMap { res ->
+                    CREATED_GROUP_REGEX.findAll(res.output).map { match ->
+                        CreatedGroupJump(
+                            groupName = match.groupValues[1],
+                            groupId = match.groupValues[2],
+                        )
+                    }.toList()
+                }
+                .distinctBy { it.groupId }
+            if (jumps.isNotEmpty()) {
+                out["turn:${firstAnchor.id}"] = jumps
+            }
+        }
+        index = nextUser
+    }
+    return out
+}
+
+private val CREATED_GROUP_REGEX = Regex("""已创建群聊「([^」]+)」[（(]group_id=([A-Za-z0-9._-]+)[）)]""")
 
 private fun summarizeToolStep(argSummary: String, output: String?): String? {
     val outPreview = output?.trim()?.takeIf { it.isNotEmpty() }?.take(400)

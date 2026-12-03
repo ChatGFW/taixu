@@ -17,9 +17,16 @@ internal object PixelOfficeMood {
     private const val BLUE = 0xFF4FC3F7.toInt()
     private const val WHITE = 0xFFFFF8EE.toInt()
 
-    fun cells(state: BotAvatarState, frame: Int, waiting: Boolean, yawn: Boolean): IntArray {
+    fun cells(
+        state: BotAvatarState,
+        frame: Int,
+        waiting: Boolean,
+        yawn: Boolean,
+        needsSecret: Boolean = false,
+    ): IntArray {
         val p = Pen()
         when {
+            needsSecret -> goldenKey(p, frame)
             waiting -> hourglass(p, frame)
             state == BotAvatarState.THINKING -> when (frame) {
                 0 -> bulb(p)
@@ -36,11 +43,17 @@ internal object PixelOfficeMood {
 
     private val images = HashMap<String, ImageBitmap?>()
 
-    fun image(state: BotAvatarState, frame: Int, waiting: Boolean, yawn: Boolean): ImageBitmap? {
+    fun image(
+        state: BotAvatarState,
+        frame: Int,
+        waiting: Boolean,
+        yawn: Boolean,
+        needsSecret: Boolean = false,
+    ): ImageBitmap? {
         val index = frame.coerceIn(0, 2)
-        val key = "$state|$index|$waiting|$yawn"
+        val key = "$state|$index|$waiting|$yawn|$needsSecret"
         if (images.containsKey(key)) return images[key]
-        val painted = cells(state, index, waiting, yawn)
+        val painted = cells(state, index, waiting, yawn, needsSecret)
         val bitmap = if (painted.any { it != 0 }) painted.toPixelImage(BITMAP_EDGE, BITMAP_EDGE) else null
         images[key] = bitmap
         return bitmap
@@ -163,6 +176,24 @@ internal object PixelOfficeMood {
         p.r(33, 28 - rise, 7, 1, BLUE)
         p.r(15, 32 - rise, 8, 2, INK)
         p.r(16, 33 - rise, 6, 1, BLUE)
+    }
+
+    private fun goldenKey(p: Pen, frame: Int) {
+        val bob = if (frame == 1) -2 else 0
+        p.r(12, 8 + bob, 16, 16, INK)
+        p.r(14, 10 + bob, 12, 12, YELLOW)
+        p.r(17, 13 + bob, 6, 6, INK)
+        p.r(15, 11 + bob, 4, 2, GLOW)
+        p.r(18, 24 + bob, 6, 18, INK)
+        p.r(20, 24 + bob, 3, 16, YELLOW)
+        p.r(24, 30 + bob, 7, 5, INK)
+        p.r(24, 31 + bob, 5, 3, YELLOW)
+        p.r(24, 37 + bob, 9, 5, INK)
+        p.r(24, 38 + bob, 7, 3, YELLOW)
+        if (frame != 1) {
+            p.r(33, 10 + bob, 3, 3, WHITE)
+            p.r(34, 8 + bob, 1, 7, WHITE)
+        }
     }
 
     private class Pen {

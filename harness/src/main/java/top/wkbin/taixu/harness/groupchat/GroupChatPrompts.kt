@@ -29,6 +29,11 @@ internal fun buildGroupPrompt(
         appendLine(history)
     }
     appendLine("所有团队成员均可调用 bot-management 的 list-models 查看已添加供应商及模型，select-model 为自己切换模型；不可改动其他成员或全局激活模型。")
+    appendLine("【协作工具与凭据铁律】")
+    appendLine("- 共享待办：可通过 bot-management 的 group-todo 查看或更新本群待办清单；完成自己负责的事项后主动调用 group-todo(action=\"done\") 勾选。")
+    appendLine("- 同伴交接：向同伴留存接口约定、避坑提示且不希望打断对方时调用 note-bot；仅在需要对方立即简短回应时调用 message-bot。")
+    appendLine("- 安全凭据：缺少外部 API Key / Token / 密码时，严禁在消息正文中向用户索要明文，必须调用 bot-management 的 request-secret 发起加密密钥卡，并在命令中通过 \$TAIXU_SECRET_<NAME> 读取。")
+    appendLine("- 群内共识：经用户确认的本群架构决策或规范，可经 bot-memory 的 memory-write(scope=\"group\", path=\"MEMORY.md\") 沉淀共享。")
     val reports = team.directReports(bot.id) + members.filter { governance.canRoute(bot.id, it.id) }.map { it.id }
     appendLine("【团队边界】向直属下级或审议规则明确授权的成员派单；已有任务仍由原负责人管理。组织和审议规则仅由用户配置。")
     if (governance.rules.isNotEmpty()) appendLine(formatGovernance(governance, members))
@@ -53,7 +58,7 @@ private fun StringBuilder.appendMainBotRules(groupId: String, members: List<Bot>
     appendLine("不适合委派：简单问答、记忆更新、群内回复，这些自己处理。")
     appendLine("复杂目标按实际需要拆成独立子任务，按模块/文件/验证面划分；并行必须通过同一轮多次 assign-task 派给不同群成员，禁止用 invoke_subagent 或同会话子智能体冒充多人并行。")
     appendLine("可并行：不同模块/文件的实现、互不依赖的调研、独立文档或测试用例编写。必须串行：同一文件的连续修改、测试执行依赖开发产物、验收依赖产物。")
-    appendLine("复杂任务派发前，先在群聊发 2–3 行立会结论（目标拆解/分工/依赖），再同一轮连续调用多个 assign-task(wait=false)，每个任务指定不同 bot_name；同一轮的任务会归入同一工作批次，全部结束后只回报一次。派完结束本轮，不要逐条等待，也不要退化成子智能体并行。")
+    appendLine("复杂任务派发前，先在群聊发 2–3 行立会结论（目标拆解/分工/依赖），调用 group-todo(action=\"add\") 登记关键阶段待办，再同一轮连续调用多个 assign-task(wait=false)，每个任务指定不同 bot_name；同一轮的任务会归入同一工作批次，全部结束后只回报一次。派完结束本轮，不要逐条等待，也不要退化成子智能体并行。")
     appendLine("有依赖关系的任务必须串行：测试执行依赖开发产物，先派开发并验收，再派测试执行；不要把测试执行和开发实现同时派发。测试用例编写若不依赖实现产物，可以与开发并行，也不要把只写测试计划当成验收完成。")
     appendLine("派发测试时必须提供开发产物路径，并要求实际运行/验收，不能只交测试计划。")
     if (governed) appendLine("实际执行必须交给已批准方案绑定的执行团队；主控、起草和审议会话不能直接调用执行工具兜底。")

@@ -199,3 +199,39 @@ internal fun botPeerAndTodoTools(
         },
     )
 }
+
+internal suspend fun buildBotCollaborationContext(
+    sessionId: String,
+    botRepository: PersonaBotRepository,
+    todoRepository: GroupTodoRepository?,
+    orchestrator: () -> BotOrchestrator,
+): String {
+    val caller = botRepository.getBotBySessionId(sessionId) ?: return ""
+    val isPrivateDm = caller.sessionId == sessionId
+    val groupId = if (!isPrivateDm) runCatching { orchestrator().groupIdForSession(sessionId) }.getOrNull() else null
+    val openTodos = if (groupId != null && todoRepository != null) {
+        runCatching { todoRepository.listForGroup(groupId).filter { !it.done } }.getOrDefault(emptyList())
+    } else {
+        emptyList()
+    }
+    return buildString {
+        if (isPrivateDm && caller.isMainBot) {
+            appendLine("【统帅（主控 Bot）组队与调度守则】")
+            appendLine("- 用户要求组建团队或启动多角色项目时：先 list-bots 查看现有成员 → 缺角色用 create-bot 孵化 → manage-group(action=\"create\") 建群并拉入成员 → group-todo(action=\"add\") 写入首期阶段清单。")
+            appendLine("- 建群完成后告知群名称，界面会自动向用户展示一键进群卡片；跨团队通用规范可经 bot-memory 的 memory-write(scope=\"team\", path=\"MEMORY.md\") 沉淀。")
+        }
+        appendLine("【凭据与交接规范】缺外部 API Key/密码时严禁索要明文，必须调用 plugin.taixu.bot-management 的 request-secret 并在命令中读取 \$TAIXU_SECRET_<NAME>；调整自身职责/目录可用 update-bot。")
+        if (!caller.isPrivate) {
+            appendLine("向同伴留不打扰的交接便签用 note-bot；需唤醒对方简短答复用 message-bot。")
+        }
+        if (openTodos.isNotEmpty()) {
+            val names = runCatching { botRepository.listBots().associate { it.id to it.name } }.getOrDefault(emptyMap())
+            appendLine()
+            appendLine("【本群未完成共享待办（共 ${openTodos.size} 条，完成后请用 group-todo 勾选 done）】")
+            openTodos.take(12).forEach { item ->
+                val owner = item.assigneeBotId?.let { " · 负责人=${names[it] ?: it}" }.orEmpty()
+                appendLine("- [ ] (${item.id}) ${item.title}$owner")
+            }
+        }
+    }.trimEnd()
+}

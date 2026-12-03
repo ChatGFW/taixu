@@ -33,6 +33,7 @@ internal data class OfficeWalkHandoff(
     val fromBotId: String,
     val toBotId: String,
     val completedAt: Long,
+    val stickyNote: Boolean = false,
 )
 
 internal fun officeWalkHandoffs(
@@ -178,21 +179,34 @@ private fun DrawScope.drawCourier(
         filterQuality = FilterQuality.None,
     )
     when {
-        age <= WALK_OUT_MS -> drawFolder(feet.x + 5f * scale, feet.y - 10f * scale, scale)
+        age <= WALK_OUT_MS -> drawPayload(handoff.stickyNote, feet.x + 5f * scale, feet.y - 10f * scale, scale)
         age <= TRANSFER_MS -> {
             val p = smooth((age - WALK_OUT_MS) / (TRANSFER_MS - WALK_OUT_MS).toFloat())
-            val folder = lerpPoint(
+            val itemPos = lerpPoint(
                 targetX + 5f * scale, targetY - 10f * scale,
                 targetX, targetY - 14f * scale,
                 p,
             )
-            drawFolder(folder.x, folder.y, scale)
+            drawPayload(handoff.stickyNote, itemPos.x, itemPos.y, scale)
         }
         age <= TRANSFER_MS + 700L -> {
             val alpha = (1f - (age - TRANSFER_MS) / 700f).coerceIn(0f, 1f)
-            drawSparkle(targetX, targetY - 15f * scale, scale, Color(0xFF8FD18A).copy(alpha = alpha))
+            val sparkleColor = if (handoff.stickyNote) Color(0xFFFFD54F) else Color(0xFF8FD18A)
+            drawSparkle(targetX, targetY - 15f * scale, scale, sparkleColor.copy(alpha = alpha))
         }
     }
+}
+
+private fun DrawScope.drawPayload(stickyNote: Boolean, x: Float, y: Float, scale: Float) {
+    if (stickyNote) drawStickyNote(x, y, scale) else drawFolder(x, y, scale)
+}
+
+private fun DrawScope.drawStickyNote(x: Float, y: Float, scale: Float) {
+    val edge = 2.8f * scale
+    drawRect(Color(0xFF3A2A1E), Offset(x - edge / 2f, y - edge / 2f), Size(edge, edge))
+    drawRect(Color(0xFFFFEB7A), Offset(x - edge / 2f + 1f, y - edge / 2f + 1f), Size(edge - 2f, edge - 2f))
+    val pin = max(1f, 0.8f * scale)
+    drawRect(Color(0xFFE53935), Offset(x - pin / 2f, y - edge / 2f), Size(pin, pin))
 }
 
 private fun lerpPoint(x0: Float, y0: Float, x1: Float, y1: Float, t: Float): Offset =

@@ -78,6 +78,7 @@ fun GroupChatScreen(
     val activeAssignments by viewModel.activeAssignments.collectAsStateWithLifecycle()
     val workAssignments by viewModel.groupAssignments.collectAsStateWithLifecycle()
     val pendingApprovals by viewModel.pendingApprovals.collectAsStateWithLifecycle()
+    val pendingSecretBotIds by viewModel.pendingSecretBotIds.collectAsStateWithLifecycle()
     val todos by viewModel.todos.collectAsStateWithLifecycle()
     val groupMemory by viewModel.groupMemoryText.collectAsStateWithLifecycle()
     val teamMemory by viewModel.teamMemoryText.collectAsStateWithLifecycle()
@@ -192,6 +193,8 @@ fun GroupChatScreen(
                         onContinueAssignment = viewModel::continueAssignment,
                         onBackToChat = { viewMode = GroupChatViewMode.CHAT },
                         waitingSessions = pendingApprovals.map { OfficeWait(it.sessionId, it.createdAt, it.expiresAt) },
+                        todos = todos,
+                        secretWaitingBotIds = pendingSecretBotIds,
                         modifier = Modifier.fillMaxSize(),
                         footer = {
                             GroupPendingActions(viewModel)

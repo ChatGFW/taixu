@@ -82,4 +82,25 @@ class BotDirectChatProjectionTest {
         assertFalse(projected[1].isStreaming)
         assertTrue(projected[3].isStreaming)
     }
+
+    @Test
+    fun `extracts newly created group jump cards from manage-group tool output`() {
+        val raw = listOf(
+            UserMessage(id = "u1", createdAt = 10L, text = "帮我建一个前后端群"),
+            ToolCall(id = "tc1", createdAt = 20L, tool = HarnessTool.READ, rawToolName = "manage-group"),
+            ToolResult(
+                id = "tr1",
+                createdAt = 30L,
+                toolCallId = "tc1",
+                success = true,
+                output = "✅ 已创建群聊「前后端冲刺群」（group_id=grp-7788），成员：统帅、程序员",
+            ),
+            AssistantText(id = "a1", createdAt = 40L, text = "群聊已创建完成。"),
+        )
+        val jumps = extractCreatedGroupsByTurn(raw)
+        val turnJumps = jumps["turn:tc1"].orEmpty()
+        assertEquals(1, turnJumps.size)
+        assertEquals("grp-7788", turnJumps.single().groupId)
+        assertEquals("前后端冲刺群", turnJumps.single().groupName)
+    }
 }
