@@ -30,6 +30,7 @@ import top.wkbin.taixu.harness.checkpoint.workspaceGuardrailsPlugin
 import top.wkbin.taixu.harness.plugins.HarnessPlugin
 import top.wkbin.taixu.harness.plugins.workspaceCleanupPlugin
 import top.wkbin.taixu.harness.bot.BotCapabilityScope
+import top.wkbin.taixu.harness.bot.BotSecretEnvironmentResolver
 import top.wkbin.taixu.harness.bot.RepositoryBotCapabilityScope
 import top.wkbin.taixu.harness.directory.CapabilityToolGateway
 import top.wkbin.taixu.harness.environment.LocalExecutionEnvironmentFactory
@@ -139,6 +140,7 @@ internal val toolBackendModule = module {
             phoneSkillCoordinator = get(),
         )
     }
+    single { BotSecretEnvironmentResolver(botRepository = get(), secretRepository = get()) }
     single {
         LinuxCommandToolBackend(
             linuxRuntime = get(),
@@ -147,6 +149,7 @@ internal val toolBackendModule = module {
             workflowSignals = get(),
             environments = get(),
             fileRegistrar = get(),
+            botSecrets = get(),
         )
     }
     single {
@@ -269,6 +272,7 @@ internal val toolBackendModule = module {
             toolCheckpoints = get(),
             workspaceToolBackend = get(), governanceGuard = get(),
             environments = get(),
+            botSecrets = get(),
         )
     }
 

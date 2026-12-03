@@ -78,6 +78,9 @@ fun GroupChatScreen(
     val activeAssignments by viewModel.activeAssignments.collectAsStateWithLifecycle()
     val workAssignments by viewModel.groupAssignments.collectAsStateWithLifecycle()
     val pendingApprovals by viewModel.pendingApprovals.collectAsStateWithLifecycle()
+    val todos by viewModel.todos.collectAsStateWithLifecycle()
+    val groupMemory by viewModel.groupMemoryText.collectAsStateWithLifecycle()
+    val teamMemory by viewModel.teamMemoryText.collectAsStateWithLifecycle()
     val exportFile by viewModel.exportFile.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
@@ -99,6 +102,7 @@ fun GroupChatScreen(
         viewMode = GroupChatViewMode.CHAT
     }
     var showInfo by rememberSaveable { mutableStateOf(false) }
+    var boardTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
@@ -157,6 +161,8 @@ fun GroupChatScreen(
                     statusText = statusText, busy = busy, workSummary = workSummary,
                     exporting = state.exporting, onBack = onBack, onSwitchMode = { viewMode = it },
                     onExportDiagnostics = viewModel::exportDiagnostics, onShowInfo = { showInfo = true },
+                    openTodoCount = todos.count { !it.done },
+                    onShowBoard = { viewModel.refreshBoardMemory(); boardTab = 0 },
                 )
             }
         },
@@ -298,62 +304,48 @@ fun GroupChatScreen(
             }
             }
             if (!studio) {
-            GroupPendingActions(viewModel)
+            GroupPendingActions(viewModel, onOpenMemoryBoard = { viewModel.refreshBoardMemory(); boardTab = 1 })
             GroupChatComposer(
-                members = members,
-                value = input,
-                attachments = pendingAttachments,
-                sending = state.sending,
-                busy = busy,
-                stopping = state.stopping,
+                members = members, value = input, attachments = pendingAttachments,
+                sending = state.sending, busy = busy, stopping = state.stopping,
                 onValueChange = { input = it },
-                onMention = { name ->
-                    input = insertGroupMention(input, name)
-                },
+                onMention = { name -> input = insertGroupMention(input, name) },
                 onAttach = { attachmentPicker.launch(arrayOf("*/*")) },
-                onRemoveAttachment = { attachment ->
-                    pendingAttachments = pendingAttachments - attachment
-                },
+                onRemoveAttachment = { attachment -> pendingAttachments = pendingAttachments - attachment },
                 onSend = {
-                    following = true
-                    anchorId = null
+                    following = true; anchorId = null
                     viewModel.send(input.text, pendingAttachments)
-                    input = TextFieldValue()
-                    pendingAttachments = emptyList()
+                    input = TextFieldValue(); pendingAttachments = emptyList()
                 },
                 onStop = viewModel::stop,
             )
             }
         }
     }
+    boardTab?.let { initialTab ->
+        GroupBoardSheet(
+            todos = todos, members = members, groupMemory = groupMemory, teamMemory = teamMemory,
+            initialTab = initialTab, onDismiss = { boardTab = null },
+            onAddTodo = viewModel::addTodo, onToggleTodo = viewModel::toggleTodo,
+            onRemoveTodo = viewModel::removeTodo, onClearCompleted = viewModel::clearCompletedTodos,
+        )
+    }
     if (showInfo) {
         state.group?.let { group ->
             GroupInfoDialog(
-                group = group,
-                members = members,
-                deleting = state.deleting,
+                group = group, members = members, deleting = state.deleting,
                 onDismiss = { showInfo = false },
                 onSave = { name, description, background, replyMode, unifiedApprovalMode ->
-                    viewModel.updateGroup(name, description, background, replyMode, unifiedApprovalMode)
-                    showInfo = false
+                    viewModel.updateGroup(name, description, background, replyMode, unifiedApprovalMode); showInfo = false
                 },
                 onTransferAdmin = { viewModel.transferAdmin(it) },
-                onDelete = {
-                    showInfo = false
-                    viewModel.deleteGroup(onBack)
-                },
-                onManageMembers = {
-                    showInfo = false
-                    showMembers = true
-                },
+                onDelete = { showInfo = false; viewModel.deleteGroup(onBack) },
+                onManageMembers = { showInfo = false; showMembers = true },
                 onManageGovernance = { showInfo = false; showGovernance = true },
                 onImportTeam = { showInfo = false; showTeamTemplates = true },
                 onManageTeam = { showInfo = false; showTeam = true },
                 onManageBudget = { showInfo = false; showBudget = true },
-                onClearMessages = {
-                    showInfo = false
-                    confirmClear = true
-                },
+                onClearMessages = { showInfo = false; confirmClear = true },
             )
         }
     }
@@ -363,14 +355,8 @@ fun GroupChatScreen(
     if (showBudget) GroupBudgetDialog(state.group?.taskBudgetTokens ?: 0, taskBudgets, { showBudget = false }, viewModel::saveBudget)
     if (showMembers) {
         GroupMembersDialog(
-            allBots = allBots,
-            initialMembers = members,
-            adminBotId = state.group?.adminBotId.orEmpty(),
-            onDismiss = { showMembers = false },
-            onConfirm = {
-                viewModel.saveMembers(it)
-                showMembers = false
-            },
+            allBots = allBots, initialMembers = members, adminBotId = state.group?.adminBotId.orEmpty(),
+            onDismiss = { showMembers = false }, onConfirm = { viewModel.saveMembers(it); showMembers = false },
         )
     }
     if (confirmClear) {
@@ -378,17 +364,8 @@ fun GroupChatScreen(
             onDismissRequest = { confirmClear = false },
             title = { Text(stringResource(R.string.fbot_clear_title)) },
             text = { Text(stringResource(R.string.fbot_clear_confirm)) },
-            confirmButton = {
-                RuntimeTextButton(onClick = {
-                    confirmClear = false
-                    viewModel.clearMessages()
-                }) { Text(stringResource(R.string.fbot_clear_messages)) }
-            },
-            dismissButton = {
-                RuntimeTextButton(onClick = { confirmClear = false }) {
-                    Text(stringResource(R.string.fbot_cancel))
-                }
-            },
+            confirmButton = { RuntimeTextButton(onClick = { confirmClear = false; viewModel.clearMessages() }) { Text(stringResource(R.string.fbot_clear_messages)) } },
+            dismissButton = { RuntimeTextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.fbot_cancel)) } },
         )
     }
 }

@@ -8,6 +8,7 @@ data class BotCapabilityPolicy(
     val servers: List<String>?,
     val tools: Map<String, List<String>>,
     val expiresAt: Long? = null,
+    val catalogServers: List<String> = emptyList(),
 ) {
     fun isExpired(now: Long): Boolean = expiresAt?.let { now >= it } == true
 
@@ -27,6 +28,14 @@ data class BotCapabilityPolicy(
                 else -> first.intersect(second.toSet()).toList()
             }
         }
-        return BotCapabilityPolicy(commonServers, commonTools, listOfNotNull(expiresAt, other.expiresAt).minOrNull())
+        val commonCatalog = (catalogServers.toSet() + other.catalogServers.toSet())
+            .filter { commonServers == null || it in commonServers }
+            .sorted()
+        return BotCapabilityPolicy(
+            servers = commonServers,
+            tools = commonTools,
+            expiresAt = listOfNotNull(expiresAt, other.expiresAt).minOrNull(),
+            catalogServers = commonCatalog,
+        )
     }
 }

@@ -15,10 +15,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.database.AiModelRepository
 import top.wkbin.taixu.core.database.McpServerRepository
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
+import top.wkbin.taixu.core.database.repository.BotSecretRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.core.model.bot.Bot
@@ -27,13 +27,17 @@ import top.wkbin.taixu.core.model.bot.BotMemoryDocument
 import top.wkbin.taixu.core.model.bot.BotMemoryFile
 import top.wkbin.taixu.core.model.bot.BotSchedule
 import top.wkbin.taixu.core.model.bot.BotScheduleDelivery
+import top.wkbin.taixu.core.model.bot.BotSecretMeta
 import top.wkbin.taixu.core.model.bot.ExternalAgentRuntimeToken
 import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.core.model.bot.MemoryCommit
+import top.wkbin.taixu.core.model.bot.MemoryScopeKind
+import top.wkbin.taixu.core.model.bot.MemoryUpdateEvent
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.ExternalAgentRuntimeService
 import top.wkbin.taixu.harness.bot.archive.BotPackageService
 import top.wkbin.taixu.harness.bot.memory.BotMemoryManager
+import top.wkbin.taixu.harness.bot.memory.ScopedBotMemoryCoordinator
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleWakeup
 import top.wkbin.taixu.harness.bot.schedule.CronSchedule
 import top.wkbin.taixu.runtime.webchat.ExternalAgentRuntimeServer
@@ -43,11 +47,16 @@ data class BotDetailUiState(
     val bot: Bot? = null,
     val memoryFiles: List<BotMemoryFile> = emptyList(),
     val commits: List<MemoryCommit> = emptyList(),
+    val memoryScope: MemoryScopeKind = MemoryScopeKind.BOT,
+    val selectedMemoryGroupId: String? = null,
+    val memberGroups: List<GroupChat> = emptyList(),
     val schedules: List<BotSchedule> = emptyList(),
     val deliveries: List<BotScheduleDelivery> = emptyList(),
     val groups: List<GroupChat> = emptyList(),
     val runtimeTokens: List<ExternalAgentRuntimeToken> = emptyList(),
     val issuedRuntimeToken: String? = null,
+    val secrets: List<BotSecretMeta> = emptyList(),
+    val latestMemoryUpdate: MemoryUpdateEvent? = null,
     val loading: Boolean = true,
     val busy: Boolean = false,
 )
@@ -65,16 +74,14 @@ class BotDetailViewModel(
     private val mcpServerRepository: McpServerRepository? = null,
     private val externalRuntime: ExternalAgentRuntimeService? = null,
     private val externalRuntimeServer: ExternalAgentRuntimeServer? = null,
+    private val secretRepository: BotSecretRepository? = null,
+    private val scopedMemory: ScopedBotMemoryCoordinator? = null,
 ) : ViewModel() {
     val modelProfiles = models.observeAll().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    /** 团队共享 MCP 服务清单（能力库白名单的可选项）。 */
     val mcpServers = (mcpServerRepository?.servers ?: kotlinx.coroutines.flow.flowOf())
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
     val externalRuntimeServerStatus: StateFlow<ExternalAgentRuntimeServerStatus> =
-        externalRuntimeServer?.status
-            ?: MutableStateFlow(ExternalAgentRuntimeServerStatus()).asStateFlow()
+        externalRuntimeServer?.status ?: MutableStateFlow(ExternalAgentRuntimeServerStatus()).asStateFlow()
 
     private val _uiState = MutableStateFlow(BotDetailUiState())
     val uiState: StateFlow<BotDetailUiState> = _uiState.asStateFlow()
@@ -86,71 +93,77 @@ class BotDetailViewModel(
     val deleted = _deleted.asSharedFlow()
 
     private var boundBotId: String? = null
-    /** bind() 起的一组收集协程；切到另一个 bot 时必须先取消，否则旧 bot 的数据会继续写进同一个 state。 */
     private var bindJobs: List<Job> = emptyList()
     private val memoryDrafts = mutableMapOf<Pair<String, String>, BotMemoryEditorState>()
 
-    internal fun memoryDraft(botId: String, path: String) = memoryDrafts.getOrPut(botId to path) { BotMemoryEditorState() }
-    internal fun closeMemoryDraft(botId: String, path: String) { memoryDrafts.remove(botId to path) }
+    internal fun activeMemoryRepoId(botId: String = boundBotId.orEmpty()): String =
+        resolveMemoryRepoId(botId, _uiState.value.memoryScope, _uiState.value.selectedMemoryGroupId) ?: botId
+
+    internal fun memoryDraft(repoId: String, path: String) = memoryDrafts.getOrPut(repoId to path) { BotMemoryEditorState() }
+    internal fun closeMemoryDraft(repoId: String, path: String) { memoryDrafts.remove(repoId to path) }
 
     fun bind(botId: String) {
         if (boundBotId == botId) return
         boundBotId = botId
+        _uiState.update { it.copy(memoryScope = MemoryScopeKind.BOT, selectedMemoryGroupId = null) }
         bindJobs.forEach { it.cancel() }
         bindJobs = listOf(
+            viewModelScope.launch { botRepository.observeBot(botId).collect { bot -> _uiState.update { it.copy(bot = bot) } } },
+            viewModelScope.launch { scheduleRepository.observeForBot(botId).collect { list -> _uiState.update { it.copy(schedules = list) } } },
+            viewModelScope.launch { scheduleRepository.observeDeliveries(botId).collect { list -> _uiState.update { it.copy(deliveries = list) } } },
+            viewModelScope.launch { groupRepository.observeGroups().collect { list -> _uiState.update { it.copy(groups = list) } } },
+            viewModelScope.launch { groupRepository.observeGroupsForBot(botId).collect { list -> _uiState.update { it.copy(memberGroups = list) } } },
             viewModelScope.launch {
-                botRepository.observeBot(botId).collect { bot -> _uiState.update { it.copy(bot = bot) } }
-            },
-            viewModelScope.launch {
-                scheduleRepository.observeForBot(botId).collect { list -> _uiState.update { it.copy(schedules = list) } }
-            },
-            viewModelScope.launch {
-                scheduleRepository.observeDeliveries(botId).collect { list -> _uiState.update { it.copy(deliveries = list) } }
-            },
-            viewModelScope.launch {
-                groupRepository.observeGroups().collect { list -> _uiState.update { it.copy(groups = list) } }
-            },
-            viewModelScope.launch {
-                val files = runCatching { memoryManager.listFiles(botId) }.getOrDefault(emptyList())
-                val commits = runCatching { memoryManager.getCommitHistory(botId) }.getOrDefault(emptyList())
-                val tokens = runCatching { externalRuntime?.listTokens(botId).orEmpty() }.getOrDefault(emptyList())
-                _uiState.update {
-                    it.copy(memoryFiles = files, commits = commits, runtimeTokens = tokens, loading = false)
+                secretRepository?.observeAll()?.collect { all ->
+                    val current = _uiState.value.bot
+                    val filtered = if (current == null) emptyList() else all.filter {
+                        it.requestedByBotId == botId || it.scopeBotId == botId || (it.scopeBotId == null && !current.isPrivate)
+                    }
+                    _uiState.update { it.copy(secrets = filtered) }
                 }
+            },
+            viewModelScope.launch {
+                scopedMemory?.updates?.collect { event ->
+                    val memberIds = _uiState.value.memberGroups.map { it.id }
+                    val matches = (event.scopeKind == MemoryScopeKind.BOT && event.targetId == botId) ||
+                        event.scopeKind == MemoryScopeKind.TEAM ||
+                        (event.scopeKind == MemoryScopeKind.GROUP && event.targetId in memberIds)
+                    if (matches) {
+                        _uiState.update { it.copy(latestMemoryUpdate = event) }
+                        refreshMemory(botId)
+                    }
+                }
+            },
+            viewModelScope.launch {
+                val (files, commits) = loadScopedMemorySnapshot(memoryManager, botId, MemoryScopeKind.BOT, null, emptyList())
+                val tokens = runCatching { externalRuntime?.listTokens(botId).orEmpty() }.getOrDefault(emptyList())
+                _uiState.update { it.copy(memoryFiles = files, commits = commits, runtimeTokens = tokens, loading = false) }
             },
         )
     }
 
+    fun selectMemoryScope(scope: MemoryScopeKind, groupId: String? = null) {
+        val botId = boundBotId ?: return
+        val resolvedGroup = if (scope == MemoryScopeKind.GROUP) groupId ?: _uiState.value.memberGroups.firstOrNull()?.id else null
+        _uiState.update { it.copy(memoryScope = scope, selectedMemoryGroupId = resolvedGroup) }
+        viewModelScope.launch(Dispatchers.IO) { refreshMemory(botId) }
+    }
+
     fun issueRuntimeToken(label: String, expiresAt: Long? = null) {
         val bot = _uiState.value.bot ?: return
-        val service = externalRuntime ?: run {
-            emit("外部运行时服务不可用")
-            return
-        }
+        val service = externalRuntime ?: run { emit("外部运行时服务不可用"); return }
         launchBusy {
-            val issued = service.issueToken(bot.id, label, expiresAt)
+            val outcome = executeIssueRuntimeToken(bot.id, label, expiresAt, service, externalRuntimeServer)
             refreshRuntimeTokens(bot.id)
-            _uiState.update { it.copy(issuedRuntimeToken = issued.rawToken) }
-            val server = externalRuntimeServer
-            val expiryNote = expiresAt?.let { "（截止 ${formatCapabilityDeadline(it)}）" }.orEmpty()
-            val serverNote = when {
-                server == null -> "（局域网服务不可用）"
-                server.status.value.isRunning -> "；局域网服务已在运行"
-                withContext(Dispatchers.IO) { server.start() } -> "；已自动启动局域网服务"
-                else -> "；局域网服务启动失败，请手动开启"
-            }
-            "已签发运行时令牌$expiryNote，请立即复制$serverNote"
+            _uiState.update { it.copy(issuedRuntimeToken = outcome.rawToken) }
+            outcome.notice
         }
     }
 
     fun revokeRuntimeToken(tokenId: String) {
         val bot = _uiState.value.bot ?: return
         val service = externalRuntime ?: return
-        launchBusy {
-            service.revokeToken(tokenId)
-            refreshRuntimeTokens(bot.id)
-            "已撤销令牌"
-        }
+        launchBusy { service.revokeToken(tokenId); refreshRuntimeTokens(bot.id); "已撤销令牌" }
     }
 
     fun revokeExpiredRuntimeTokens() {
@@ -175,23 +188,70 @@ class BotDetailViewModel(
     }
 
     fun toggleExternalRuntimeServer(enabled: Boolean) {
-        val server = externalRuntimeServer ?: run {
-            emit("局域网运行时服务不可用")
-            return
-        }
+        val server = externalRuntimeServer ?: run { emit("局域网运行时服务不可用"); return }
         viewModelScope.launch(Dispatchers.IO) {
             val ok = if (enabled) server.start() else true.also { server.stop() }
             if (enabled && !ok) emit("运行时服务启动失败")
         }
     }
 
-    fun clearIssuedRuntimeToken() {
-        _uiState.update { it.copy(issuedRuntimeToken = null) }
-    }
+    fun clearIssuedRuntimeToken() { _uiState.update { it.copy(issuedRuntimeToken = null) } }
 
     private suspend fun refreshRuntimeTokens(botId: String) {
         val tokens = runCatching { externalRuntime?.listTokens(botId).orEmpty() }.getOrDefault(emptyList())
         _uiState.update { it.copy(runtimeTokens = tokens) }
+    }
+
+    fun dismissMemoryUpdate() { _uiState.update { it.copy(latestMemoryUpdate = null) } }
+
+    fun saveSecret(name: String, purpose: String, rawValue: String, onlyThisBot: Boolean) {
+        val bot = _uiState.value.bot ?: return
+        val repo = secretRepository ?: return
+        launchBusy {
+            repo.saveSecretValue(name, rawValue, purpose, if (onlyThisBot || bot.isPrivate) bot.id else null)
+            "已保存凭据 $name"
+        }
+    }
+
+    fun deleteSecret(name: String) {
+        val repo = secretRepository ?: return
+        launchBusy { repo.deleteSecret(name); "已删除凭据 $name" }
+    }
+
+    fun saveIdentity(
+        name: String,
+        role: String,
+        persona: String,
+        modelId: String,
+        modelVariant: String?,
+        isMainBot: Boolean,
+        avatarSeed: String,
+        allowModelSelection: Boolean,
+    ) {
+        val bot = _uiState.value.bot ?: return
+        save(
+            name, role, persona, modelId, modelVariant, isMainBot, avatarSeed, allowModelSelection,
+            bot.capabilityServerNames, bot.capabilityToolNames, bot.capabilityExpiresAt,
+            bot.capabilityCatalogNames, bot.isPrivate, bot.workspacePath.orEmpty(), bot.approvalMode,
+        )
+    }
+
+    fun saveSecurity(
+        capabilityServerNames: List<String>?,
+        capabilityToolNames: Map<String, List<String>>,
+        capabilityExpiresAt: Long?,
+        capabilityCatalogNames: List<String>,
+        isPrivate: Boolean,
+        workspacePath: String,
+        approvalMode: String?,
+    ) {
+        val bot = _uiState.value.bot ?: return
+        save(
+            bot.name, bot.role, bot.systemPrompt, bot.modelId.orEmpty(), bot.modelVariant,
+            if (isPrivate) false else bot.isMainBot, bot.avatarSeed, bot.allowModelSelection,
+            capabilityServerNames, capabilityToolNames, capabilityExpiresAt, capabilityCatalogNames,
+            isPrivate, workspacePath, approvalMode,
+        )
     }
 
     fun save(
@@ -206,6 +266,10 @@ class BotDetailViewModel(
         capabilityServerNames: List<String>? = null,
         capabilityToolNames: Map<String, List<String>> = emptyMap(),
         capabilityExpiresAt: Long? = null,
+        capabilityCatalogNames: List<String> = emptyList(),
+        isPrivate: Boolean = false,
+        workspacePath: String = "",
+        approvalMode: String? = null,
     ) {
         val bot = _uiState.value.bot ?: return
         if (name.isBlank() || role.isBlank() || persona.isBlank()) {
@@ -223,8 +287,19 @@ class BotDetailViewModel(
                 allowModelSelection = allowModelSelection,
                 isMainBot = isMainBot,
                 avatarSeed = avatarSeed,
-                capabilityPolicy = BotCapabilityPolicy(capabilityServerNames, capabilityToolNames, capabilityExpiresAt),
+                capabilityPolicy = BotCapabilityPolicy(
+                    servers = capabilityServerNames,
+                    tools = capabilityToolNames,
+                    expiresAt = capabilityExpiresAt,
+                    catalogServers = capabilityCatalogNames,
+                ),
+                isPrivate = isPrivate,
+                workspacePath = workspacePath,
+                approvalMode = approvalMode,
             )
+            if (isPrivate && _uiState.value.memoryScope != MemoryScopeKind.BOT) {
+                _uiState.update { it.copy(memoryScope = MemoryScopeKind.BOT, selectedMemoryGroupId = null) }
+            }
             refreshMemory(bot.id)
             "已保存"
         }
@@ -241,19 +316,11 @@ class BotDetailViewModel(
         }
     }
 
-    /** 主控角色移交（仅用户可操作；主控 Bot 删除保护要求先走这里）。 */
-    fun setMainBot() {
-        val bot = _uiState.value.bot ?: return
-        launchBusy {
-            orchestrator.setMainBot(bot.id)
-            "已移交主控：${bot.name}"
-        }
-    }
-
     fun rollback(hash: String) {
         val bot = _uiState.value.bot ?: return
+        val repoId = activeMemoryRepoId(bot.id)
         launchBusy {
-            val result = orchestrator.rollbackMemory(bot.id, hash)
+            val result = orchestrator.rollbackMemory(repoId, hash)
             refreshMemory(bot.id)
             "已恢复到 ${hash.take(8)}，恢复前快照 ${result.backupHash.take(8)} 已保留"
         }
@@ -264,42 +331,24 @@ class BotDetailViewModel(
         launchBusy { exportBotPackage(context, packageService, bot, includeHistory) }
     }
 
-    suspend fun readMemoryDocument(botId: String, path: String) = memoryManager.readDocument(botId, path)
+    suspend fun readMemoryDocument(repoId: String, path: String) = memoryManager.readDocument(repoId, path)
+    suspend fun memoryDiff(repoId: String, hash: String) = memoryManager.getCommitDiff(repoId, hash)
 
-    suspend fun memoryDiff(botId: String, hash: String) = memoryManager.getCommitDiff(botId, hash)
-
-    suspend fun saveMemoryDocument(botId: String, document: BotMemoryDocument, content: String) {
-        check(boundBotId == botId && _uiState.value.bot?.id == botId) { "Bot 已切换，未保存" }
-        orchestrator.saveMemoryDocument(botId, document.path, content, document.revision)
+    suspend fun saveMemoryDocument(repoId: String, document: BotMemoryDocument, content: String) {
+        val botId = boundBotId ?: error("Bot 已切换，未保存")
+        orchestrator.saveMemoryDocument(repoId, document.path, content, document.revision)
         refreshMemory(botId)
     }
 
     fun addSchedule(cron: String, instruction: String, groupId: String?) {
         val bot = _uiState.value.bot ?: return
-        if (instruction.isBlank()) {
-            emit("请填写到点执行的指令")
-            return
-        }
+        if (instruction.isBlank()) { emit("请填写到点执行的指令"); return }
         val next = runCatching { CronSchedule.parse(cron).nextAfter(System.currentTimeMillis()) }
-            .getOrElse {
-                emit("Cron 表达式无效：${it.message}")
-                return
-            } ?: run {
-            emit("Cron 表达式在未来两年内没有触发时间")
-            return
-        }
+            .getOrElse { emit("Cron 表达式无效：${it.message}"); return }
+            ?: run { emit("Cron 表达式在未来两年内没有触发时间"); return }
         launchBusy {
             scheduleRepository.saveSchedule(
-                BotSchedule(
-                    id = UUID.randomUUID().toString(),
-                    botId = bot.id,
-                    groupId = groupId,
-                    cron = cron.trim(),
-                    instruction = instruction.trim(),
-                    enabled = true,
-                    nextRunAt = next,
-                    createdAt = System.currentTimeMillis(),
-                ),
+                BotSchedule(UUID.randomUUID().toString(), bot.id, groupId, cron.trim(), instruction.trim(), true, next, null, System.currentTimeMillis()),
             )
             wakeup?.request()
             "已添加定时任务"
@@ -308,11 +357,7 @@ class BotDetailViewModel(
 
     fun setScheduleEnabled(schedule: BotSchedule, enabled: Boolean) {
         launchBusy {
-            val next = if (enabled) {
-                CronSchedule.parse(schedule.cron).nextAfter(System.currentTimeMillis()) ?: Long.MAX_VALUE
-            } else {
-                schedule.nextRunAt
-            }
+            val next = if (enabled) CronSchedule.parse(schedule.cron).nextAfter(System.currentTimeMillis()) ?: Long.MAX_VALUE else schedule.nextRunAt
             scheduleRepository.saveSchedule(schedule.copy(enabled = enabled, nextRunAt = next))
             wakeup?.request()
             if (enabled) "已启用定时任务" else "已停用定时任务"
@@ -320,30 +365,24 @@ class BotDetailViewModel(
     }
 
     fun deleteSchedule(id: String) {
-        launchBusy {
-            scheduleRepository.deleteSchedule(id)
-            wakeup?.request()
-            "已删除定时任务"
-        }
+        launchBusy { scheduleRepository.deleteSchedule(id); wakeup?.request(); "已删除定时任务" }
     }
 
     private suspend fun refreshMemory(botId: String) {
-        val files = runCatching { memoryManager.listFiles(botId) }.getOrDefault(emptyList())
-        val commits = runCatching { memoryManager.getCommitHistory(botId) }.getOrDefault(emptyList())
+        val snapshot = _uiState.value
+        val (files, commits) = loadScopedMemorySnapshot(
+            memoryManager, botId, snapshot.memoryScope, snapshot.selectedMemoryGroupId, snapshot.memberGroups,
+        )
         _uiState.update { it.copy(memoryFiles = files, commits = commits) }
     }
 
     private fun launchBusy(block: suspend () -> String) {
         viewModelScope.launch {
             _uiState.update { it.copy(busy = true) }
-            runCatching { block() }
-                .onSuccess { emit(it) }
-                .onFailure { emit("操作失败：${it.message}") }
+            runCatching { block() }.onSuccess { emit(it) }.onFailure { emit("操作失败：${it.message}") }
             _uiState.update { it.copy(busy = false) }
         }
     }
 
-    private fun emit(message: String) {
-        _notices.tryEmit(message)
-    }
+    private fun emit(message: String) { _notices.tryEmit(message) }
 }

@@ -25,6 +25,7 @@ import top.wkbin.taixu.core.database.repository.BotGroupSessionRepository
 import top.wkbin.taixu.core.database.repository.BotMemberGroupRepository
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
+import top.wkbin.taixu.core.database.repository.GroupTodoRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.core.database.repository.TaskBudgetRepository
 import top.wkbin.taixu.core.model.bot.Bot
@@ -35,13 +36,18 @@ import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.core.model.bot.GroupGovernance
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupReplyMode
+import top.wkbin.taixu.core.model.bot.GroupTodoItem
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.harness.bot.ActiveBotAssignment
 import top.wkbin.taixu.harness.bot.BotAssignmentRuntime
 import top.wkbin.taixu.harness.bot.BotAssignmentTracker
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.diagnostics.BotDiagnosticsExporter
+import top.wkbin.taixu.harness.bot.memory.BotMemoryManager
 import top.wkbin.taixu.harness.groupchat.GroupChatDispatcher
+import top.wkbin.taixu.core.model.bot.MemoryScopeKind
+import top.wkbin.taixu.core.model.bot.MemoryUpdateEvent
+import top.wkbin.taixu.harness.bot.memory.ScopedBotMemoryCoordinator
 import top.wkbin.taixu.harness.session.SessionControl
 
 data class GroupChatUiState(
@@ -68,9 +74,21 @@ class GroupChatViewModel(
     private val sessionControl: SessionControl,
     private val budgets: TaskBudgetRepository? = null,
     private val memberGroups: BotMemberGroupRepository? = null,
+    private val scopedMemory: ScopedBotMemoryCoordinator? = null,
+    private val todoRepository: GroupTodoRepository? = null,
+    private val memoryManager: BotMemoryManager? = null,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(GroupChatUiState())
     val uiState: StateFlow<GroupChatUiState> = _uiState.asStateFlow()
+
+    private val _latestMemoryUpdate = MutableStateFlow<MemoryUpdateEvent?>(null)
+    val latestMemoryUpdate: StateFlow<MemoryUpdateEvent?> = _latestMemoryUpdate.asStateFlow()
+    fun dismissMemoryUpdate() { _latestMemoryUpdate.value = null }
+
+    private val _groupMemoryText = MutableStateFlow("")
+    val groupMemoryText: StateFlow<String> = _groupMemoryText.asStateFlow()
+    private val _teamMemoryText = MutableStateFlow("")
+    val teamMemoryText: StateFlow<String> = _teamMemoryText.asStateFlow()
 
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val notices = _notices.asSharedFlow()
@@ -86,6 +104,15 @@ class GroupChatViewModel(
         viewModelScope.launch {
             groupId.filterNotNull().flatMapLatest { id -> groupRepository.observeGroups().map { rows -> rows.firstOrNull { it.id == id } } }
                 .collect { group -> _uiState.update { it.copy(group = group) } }
+        }
+        viewModelScope.launch {
+            scopedMemory?.updates?.collect { event ->
+                val currentGroup = groupId.value
+                if ((event.scopeKind == MemoryScopeKind.GROUP && event.targetId == currentGroup) || event.scopeKind == MemoryScopeKind.TEAM) {
+                    _latestMemoryUpdate.value = event
+                    currentGroup?.let { refreshSharedMemory(it) }
+                }
+            }
         }
     }
     val taskBudgets = groupId.filterNotNull().flatMapLatest { budgets?.observe(it) ?: flowOf(emptyList()) }
@@ -132,6 +159,7 @@ class GroupChatViewModel(
     }
 
     val allBots: StateFlow<List<Bot>> = botRepository.observeBots()
+        .map { list -> list.filter { !it.isPrivate } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val activeAssignments: StateFlow<List<ActiveBotAssignment>> = groupId.filterNotNull()
@@ -142,11 +170,50 @@ class GroupChatViewModel(
         .flatMapLatest { assignments.observeForGroup(it) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val todos: StateFlow<List<GroupTodoItem>> = groupId.filterNotNull()
+        .flatMapLatest { todoRepository?.observeForGroup(it) ?: flowOf(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun addTodo(title: String) {
+        val gid = groupId.value ?: return
+        val repo = todoRepository ?: return
+        viewModelScope.launch { runCatching { repo.addTodo(gid, title) }.onFailure { _notices.tryEmit("添加待办失败：${it.message}") } }
+    }
+
+    fun toggleTodo(todoId: String, done: Boolean) {
+        val gid = groupId.value ?: return
+        val repo = todoRepository ?: return
+        viewModelScope.launch { repo.setDone(gid, todoId, done) }
+    }
+
+    fun removeTodo(todoId: String) {
+        val gid = groupId.value ?: return
+        val repo = todoRepository ?: return
+        viewModelScope.launch { repo.removeTodo(gid, todoId) }
+    }
+
+    fun clearCompletedTodos() {
+        val gid = groupId.value ?: return
+        val repo = todoRepository ?: return
+        viewModelScope.launch { repo.clearCompleted(gid) }
+    }
+
+    fun refreshBoardMemory() {
+        groupId.value?.let { gid -> viewModelScope.launch { refreshSharedMemory(gid) } }
+    }
+
+    private suspend fun refreshSharedMemory(gid: String) {
+        val mem = memoryManager ?: return
+        _groupMemoryText.value = runCatching { mem.readMemory("group-$gid", ScopedBotMemoryCoordinator.GROUP_MAIN_FILE) }.getOrDefault("")
+        _teamMemoryText.value = runCatching { mem.readMemory(ScopedBotMemoryCoordinator.TEAM_REPO_ID, ScopedBotMemoryCoordinator.TEAM_MAIN_FILE) }.getOrDefault("")
+    }
+
     fun bind(groupId: String) {
         if (this.groupId.value == groupId) return
         this.groupId.value = groupId
         viewModelScope.launch {
             _uiState.update { it.copy(group = groupRepository.getGroup(groupId)) }
+            refreshSharedMemory(groupId)
         }
     }
 
@@ -285,15 +352,8 @@ class GroupChatViewModel(
             )
             failures.firstOrNull()?.let { _notices.tryEmit(context.getString(R.string.fbot_stop_failed, it.message)) }
             if (background.isNotEmpty()) {
-                runCatching {
-                    dispatcher.postSystemNotification(
-                        groupId,
-                        context.getString(
-                            R.string.fbot_assignment_stopped,
-                            background.joinToString("、") { it.botName },
-                        ),
-                    )
-                }
+                val names = background.joinToString("、") { it.botName }
+                runCatching { dispatcher.postSystemNotification(groupId, context.getString(R.string.fbot_assignment_stopped, names)) }
             }
             _uiState.update { it.copy(stopping = false) }
         }
@@ -303,15 +363,8 @@ class GroupChatViewModel(
         viewModelScope.launch {
             runCatching { assignments.cancel(taskId) }
                 .onSuccess { _notices.tryEmit(context.getString(R.string.fbot_work_cancelled)) }
-                .onFailure {
-                    _notices.tryEmit(context.getString(R.string.fbot_work_cancel_failed, it.message.orEmpty()))
-                }
+                .onFailure { _notices.tryEmit(context.getString(R.string.fbot_work_cancel_failed, it.message.orEmpty())) }
         }
-    }
-
-    private companion object {
-        const val USER_ID = "user_me"
-        const val USER_NAME = "我"
     }
 
     fun saveMembers(selectedIds: Set<String>) {
@@ -320,15 +373,10 @@ class GroupChatViewModel(
             runCatching {
                 val currentMembers = groupRepository.getMembers(groupId)
                 val current = currentMembers.map { it.id }.toSet()
-                (selectedIds - current).forEachIndexed { index, id ->
-                    groupRepository.addMember(groupId, id, currentMembers.size + index)
-                }
+                (selectedIds - current).forEachIndexed { index, id -> groupRepository.addMember(groupId, id, currentMembers.size + index) }
                 (current - selectedIds).forEach { id -> groupRepository.removeMember(groupId, id) }
-            }.onSuccess {
-                _notices.tryEmit("群成员已更新")
-            }.onFailure {
-                _notices.tryEmit("更新成员失败：${it.message}")
-            }
+            }.onSuccess { _notices.tryEmit("群成员已更新") }
+                .onFailure { _notices.tryEmit("更新成员失败：${it.message}") }
         }
     }
 }

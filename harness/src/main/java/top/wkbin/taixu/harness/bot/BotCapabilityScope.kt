@@ -21,4 +21,14 @@ fun interface BotCapabilityScope {
     suspend fun allowsTool(sessionId: String, serverId: String, tool: String): Boolean =
         (allowedMcpServers(sessionId)?.contains(serverId.lowercase()) != false) &&
             (allowedMcpTools(sessionId, serverId)?.contains(tool) != false)
+
+    /** 设为清单（Catalog）档位的 MCP 服务 ID（小写）；未通过 use-pack 挂载前不自动作为动态工具注入。 */
+    suspend fun catalogMcpServers(sessionId: String): Set<String> = emptySet()
+
+    /** 当前会话已通过 use-pack 动态挂载的清单服务（小写）。 */
+    fun mountedCatalogPacks(sessionId: String): Set<String> = emptySet()
+
+    fun mountCatalogPack(sessionId: String, serverId: String) {}
+
+    fun unmountCatalogPack(sessionId: String, serverId: String) {}
 }

@@ -37,8 +37,16 @@ class McpToolMountResolver(
         val knownNames = servers.flatMap { listOf(it.id, it.name) }
         val latestMentions = MentionExtractor.parse(latest.text, knownNames)
         val mentioned = userMessages.flatMap { MentionExtractor.parse(it.text, knownNames) }.toSet()
-        val candidates = if (mentioned.isEmpty()) emptyList() else scoped
-            .filter { it.isEnabled && (it.id.lowercase() in mentioned || it.name.lowercase() in mentioned) }
+        val catalog = capabilityScope?.catalogMcpServers(sessionId).orEmpty()
+        val packMounted = capabilityScope?.mountedCatalogPacks(sessionId).orEmpty()
+        val candidates = scoped.filter { server ->
+            val key = server.id.lowercase()
+            val nameKey = server.name.lowercase()
+            if (!server.isEnabled) return@filter false
+            if (key in packMounted || nameKey in packMounted) return@filter true
+            if (key in catalog || nameKey in catalog) return@filter false
+            mentioned.isNotEmpty() && (key in mentioned || nameKey in mentioned)
+        }
         val toolsByServer = candidates.associate { server ->
             server.id to mcpManager.cachedToolsOf(server.id)
         }

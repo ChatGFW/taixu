@@ -24,10 +24,12 @@ import top.wkbin.taixu.core.database.BotInboxDao
 import top.wkbin.taixu.core.database.BotMemberGroupDao
 import top.wkbin.taixu.core.database.BotScheduleDao
 import top.wkbin.taixu.core.database.BotScheduleDeliveryDao
+import top.wkbin.taixu.core.database.BotSecretDao
 import top.wkbin.taixu.core.database.BtwQueryDao
 import top.wkbin.taixu.core.database.BuildScriptDao
 import top.wkbin.taixu.core.database.ExternalAgentRuntimeTokenDao
 import top.wkbin.taixu.core.database.GroupChatDao
+import top.wkbin.taixu.core.database.GroupTodoDao
 import top.wkbin.taixu.core.database.HarnessRuntimeDao
 import top.wkbin.taixu.core.database.HarnessSessionDao
 import top.wkbin.taixu.core.database.InstallLogDao
@@ -70,6 +72,7 @@ import top.wkbin.taixu.di.AppModule.provideBotInboxDao
 import top.wkbin.taixu.di.AppModule.provideBotMemberGroupDao
 import top.wkbin.taixu.di.AppModule.provideBotScheduleDao
 import top.wkbin.taixu.di.AppModule.provideBotScheduleDeliveryDao
+import top.wkbin.taixu.di.AppModule.provideBotSecretDao
 import top.wkbin.taixu.di.AppModule.provideBtwQueryDao
 import top.wkbin.taixu.di.AppModule.provideBuildScriptDao
 import top.wkbin.taixu.di.AppModule.provideCheckpointStore
@@ -78,6 +81,7 @@ import top.wkbin.taixu.di.AppModule.provideDependencyManager
 import top.wkbin.taixu.di.AppModule.provideExternalAgentRuntimeTokenDao
 import top.wkbin.taixu.di.AppModule.provideFileDownloader
 import top.wkbin.taixu.di.AppModule.provideGroupChatDao
+import top.wkbin.taixu.di.AppModule.provideGroupTodoDao
 import top.wkbin.taixu.di.AppModule.provideHarnessRuntimeDao
 import top.wkbin.taixu.di.AppModule.provideHarnessSessionDao
 import top.wkbin.taixu.di.AppModule.provideInstallLogDao
@@ -184,6 +188,8 @@ val appModule = module {
     single<BotScheduleDao> { provideBotScheduleDao(database = get()) }
     single<BotScheduleDeliveryDao> { provideBotScheduleDeliveryDao(database = get()) }
     single<BotInboxDao> { provideBotInboxDao(database = get()) }
+    single<GroupTodoDao> { provideGroupTodoDao(database = get()) }
+    single<BotSecretDao> { provideBotSecretDao(database = get()) }
 
     single<BotAssignmentDao> { provideBotAssignmentDao(database = get()) }
 

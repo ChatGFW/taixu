@@ -60,6 +60,9 @@ interface AgentApprovalDao {
     @Query("SELECT * FROM agent_approval_requests WHERE sessionId = :sessionId AND status = 'pending' ORDER BY createdAt ASC")
     fun observePendingForSession(sessionId: String): Flow<List<AgentApprovalRequestEntity>>
 
+    @Query("SELECT * FROM agent_approval_requests WHERE status = 'pending' ORDER BY createdAt ASC")
+    fun observeAllPending(): Flow<List<AgentApprovalRequestEntity>>
+
     @Query("SELECT * FROM agent_approval_requests WHERE sessionId = :sessionId AND status = 'pending' ORDER BY createdAt ASC")
     suspend fun listPendingForSession(sessionId: String): List<AgentApprovalRequestEntity>
 
@@ -112,6 +115,13 @@ class AgentApprovalRepository(
     fun pendingForSession(sessionId: String): Flow<List<AgentApprovalRequestEntity>> =
         dao.observePendingForSession(sessionId).map { requests ->
             // 到期的请求先从展示层过滤掉；终态写入由 sweepExpired / resolveApproval 完成。
+            val now = System.currentTimeMillis()
+            requests.filter { it.expiresAt > now }
+        }
+
+    /** 全局未过期 pending 请求流（供群英统一「待你处理」收件箱消费）。 */
+    val allPending: Flow<List<AgentApprovalRequestEntity>> =
+        dao.observeAllPending().map { requests ->
             val now = System.currentTimeMillis()
             requests.filter { it.expiresAt > now }
         }

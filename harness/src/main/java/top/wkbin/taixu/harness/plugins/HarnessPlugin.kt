@@ -27,7 +27,13 @@ data class HarnessPlugin(
 
 data class PluginToolRequest(val arguments: JsonObject, val sessionId: String, val workspace: String, val operationId: String?)
 data class PluginToolOutput(val success: Boolean, val text: String)
-data class PluginTool(val id: String, val description: String, val schema: JsonObject, val execute: suspend (PluginToolRequest) -> PluginToolOutput)
+data class PluginTool(
+    val id: String,
+    val description: String,
+    val schema: JsonObject,
+    val visibleToSession: (suspend (String) -> Boolean)? = null,
+    val execute: suspend (PluginToolRequest) -> PluginToolOutput,
+)
 data class PluginContextRequest(val sessionId: String, val workspace: String)
 data class PluginContext(val id: String, val provide: suspend (PluginContextRequest) -> String)
 /** Receives the selected request's model credentials through LlmApiAdapter; no credential repository. */

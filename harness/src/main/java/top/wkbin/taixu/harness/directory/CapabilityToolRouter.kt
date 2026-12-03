@@ -137,7 +137,7 @@ class CapabilityToolRouter(
     private suspend fun inspect(args: JsonObject, sessionId: String): Pair<Boolean, String> {
         val serverId = args.stringArg("server")?.trim().orEmpty()
         if (serverId.isBlank()) return false to "inspect 需要 server 参数（先用 list 查看可用的能力域 id）"
-        if (serverId.startsWith("plugin.")) return plugins?.inspect(serverId) ?: (false to "插件目录未初始化")
+        if (serverId.startsWith("plugin.")) return plugins?.inspect(serverId, sessionId) ?: (false to "插件目录未初始化")
         if (serverId.lowercase() == HostCapabilityDirectory.SERVER_ID) {
             return true to HostCapabilityDirectory.inspectListing()
         }

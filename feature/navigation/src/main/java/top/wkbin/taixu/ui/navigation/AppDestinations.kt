@@ -57,6 +57,7 @@ sealed interface AppDestination : NavKey
 @Serializable data object BrowserDestination : AppDestination
 @Serializable data class GitRepositoryDestination(val projectName: String, val openChanges: Boolean = false) : AppDestination
 @Serializable data object BotsDestination : AppDestination
+@Serializable data class BotDirectChatDestination(val botId: String) : AppDestination
 @Serializable data class BotDetailDestination(val botId: String) : AppDestination
 @Serializable data class GroupChatDestination(val groupId: String) : AppDestination
 @Serializable data class WorkflowDestination(

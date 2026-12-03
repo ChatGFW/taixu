@@ -1,28 +1,27 @@
 package top.wkbin.taixu.ui.bot
 
-import top.wkbin.taixu.ui.miuix.RuntimeSpacing
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import top.wkbin.taixu.ui.miuix.Scaffold
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,16 +38,23 @@ import top.wkbin.taixu.ui.components.RuntimeSegmentedControl
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.width
+import top.wkbin.taixu.ui.miuix.RuntimeSpacing
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.miuix.Scaffold
+import top.wkbin.taixu.ui.miuix.Surface
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
 fun BotsScreen(
     onBack: () -> Unit,
     onOpenBot: (String) -> Unit,
     onOpenGroup: (String) -> Unit,
+    onOpenBotChat: ((String) -> Unit)? = null,
+    onOpenSession: ((String) -> Unit)? = null,
     viewModel: BotListViewModel = koinViewModel(),
 ) {
     val bots by viewModel.bots.collectAsStateWithLifecycle()
@@ -56,9 +62,12 @@ fun BotsScreen(
     val groups by viewModel.groups.collectAsStateWithLifecycle()
     val memberGroups by viewModel.memberGroups.collectAsStateWithLifecycle()
     val marketItems by viewModel.marketItems.collectAsStateWithLifecycle()
+    val inboxState by viewModel.inboxState.collectAsStateWithLifecycle()
+    val sessionStates by viewModel.sessionStates.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    var showInbox by rememberSaveable { mutableStateOf(false) }
     var showCreateBot by rememberSaveable { mutableStateOf(false) }
     var selectedTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTeamTemplates by rememberSaveable { mutableStateOf(false) }
@@ -90,6 +99,28 @@ fun BotsScreen(
                 statusText = stringResource(R.string.fbot_subtitle),
                 actions = {
                     RuntimeIconButton(
+                        onClick = { showInbox = true },
+                        contentDescription = stringResource(R.string.fbot_inbox_title),
+                    ) {
+                        Box {
+                            RuntimeIcon(RuntimeIconName.Checklist, Modifier.size(20.dp))
+                            if (inboxState.totalCount > 0) {
+                                Surface(
+                                    color = RuntimeTheme.colorScheme.error,
+                                    shape = CircleShape,
+                                    modifier = Modifier.align(Alignment.TopEnd),
+                                ) {
+                                    Text(
+                                        text = if (inboxState.totalCount > 99) "99+" else "${inboxState.totalCount}",
+                                        style = RuntimeTheme.typography.labelSmall,
+                                        color = RuntimeTheme.colorScheme.onError,
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    RuntimeIconButton(
                         onClick = {
                             importLauncher.launch(
                                 arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
@@ -114,17 +145,13 @@ fun BotsScreen(
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .then(runtimeScrollViewport(padding))
-                .padding(bottom = padding.calculateBottomPadding()),
-        ) {
+        val scrollPadding = runtimeScrollContentPadding(
+            padding,
+            runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+        )
+        val screenHeader: @Composable () -> Unit = {
             Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = padding.calculateTopPadding())
-                    .padding(runtimeContentPadding(top = RuntimeSpacing.pageTop)),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RuntimeSegmentedControl(
@@ -149,31 +176,50 @@ fun BotsScreen(
                     }
                 }
             }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    TAB_BOTS -> BotList(
-                        bots = bots,
-                        modelProfiles = modelProfiles,
-                        memberGroups = memberGroups,
-                        selectedGroupId = selectedMemberGroupId,
-                        onSelectGroup = { selectedMemberGroupId = it },
-                        onManageGroups = { showManageGroups = true },
-                        onOpenBot = onOpenBot,
-                    )
-                    TAB_GROUPS -> GroupList(
-                        groups = groups,
-                        adminName = { id -> bots.firstOrNull { it.id == id }?.name.orEmpty() },
-                        onOpenGroup = onOpenGroup,
-                        onDeleteGroup = { pendingDeleteGroup = it },
-                    )
-                    else -> MarketList(
-                        items = marketItems,
-                        installedNames = bots.map { it.name }.toSet(),
-                        installingId = uiState.installingId,
-                        onInstall = viewModel::installMarketBot,
-                        onImportTeam = { selectedTemplateId = it; showTeamTemplates = true },
-                    )
-                }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .then(runtimeScrollViewport(padding)),
+        ) {
+            when (tab) {
+                TAB_BOTS -> BotList(
+                    bots = bots,
+                    modelProfiles = modelProfiles,
+                    memberGroups = memberGroups,
+                    sessionStates = sessionStates,
+                    inboxState = inboxState,
+                    selectedGroupId = selectedMemberGroupId,
+                    onSelectGroup = { selectedMemberGroupId = it },
+                    onManageGroups = { showManageGroups = true },
+                    onOpenBot = onOpenBot,
+                    onChatBot = { bot ->
+                        when {
+                            onOpenBotChat != null -> onOpenBotChat(bot.id)
+                            onOpenSession != null -> onOpenSession(bot.sessionId)
+                            else -> onOpenBot(bot.id)
+                        }
+                    },
+                    contentPadding = scrollPadding,
+                    header = screenHeader,
+                )
+                TAB_GROUPS -> GroupList(
+                    groups = groups,
+                    adminName = { id -> bots.firstOrNull { it.id == id }?.name.orEmpty() },
+                    onOpenGroup = onOpenGroup,
+                    onDeleteGroup = { pendingDeleteGroup = it },
+                    contentPadding = scrollPadding,
+                    header = screenHeader,
+                )
+                else -> MarketList(
+                    items = marketItems,
+                    installedNames = bots.map { it.name }.toSet(),
+                    installingId = uiState.installingId,
+                    onInstall = viewModel::installMarketBot,
+                    onImportTeam = { selectedTemplateId = it; showTeamTemplates = true },
+                    contentPadding = scrollPadding,
+                    header = screenHeader,
+                )
             }
         }
     }
@@ -195,9 +241,21 @@ fun BotsScreen(
         tab = TAB_BOTS
         showManageGroups = true
     }
+    if (showInbox) {
+        BotUnifiedInboxDialog(
+            state = inboxState,
+            onDismiss = { showInbox = false },
+            onResolveApproval = viewModel::resolveInboxApproval,
+            onAnswerQuestion = viewModel::answerInboxQuestion,
+            onFulfillSecret = viewModel::fulfillSecretRequest,
+            onDismissSecret = viewModel::dismissSecretRequest,
+            onOpenBot = onOpenBot,
+            onOpenGroup = onOpenGroup,
+        )
+    }
     if (showCreateGroup) {
         CreateGroupDialog(
-            bots = bots,
+            bots = bots.filter { !it.isPrivate },
             memberGroups = memberGroups,
             busy = uiState.busy,
             onDismiss = { showCreateGroup = false },

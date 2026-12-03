@@ -89,9 +89,18 @@ internal fun GroupApprovalDialog(
 }
 
 @Composable
-internal fun GroupPendingActions(viewModel: GroupChatViewModel) {
+internal fun GroupPendingActions(
+    viewModel: GroupChatViewModel,
+    onOpenMemoryBoard: (() -> Unit)? = null,
+) {
     val approvals by viewModel.pendingApprovals.collectAsStateWithLifecycle()
+    val memoryUpdate by viewModel.latestMemoryUpdate.collectAsStateWithLifecycle()
     var show by remember { mutableStateOf(false) }
+    MemoryUpdatedCapsule(
+        event = memoryUpdate,
+        onDismiss = viewModel::dismissMemoryUpdate,
+        onClick = onOpenMemoryBoard?.let { open -> { viewModel.dismissMemoryUpdate(); open() } },
+    )
     approvals.firstOrNull()?.let { request ->
         RuntimeTextButton(onClick = { show = true }) {
             Text(stringResource(R.string.fbot_pending_action, approvals.size))

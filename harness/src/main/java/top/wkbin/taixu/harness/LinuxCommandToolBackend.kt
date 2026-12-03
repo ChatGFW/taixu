@@ -14,6 +14,7 @@ import top.wkbin.taixu.runtime.shell.CommandOutputCapture
 import top.wkbin.taixu.runtime.environment.BoundLinuxCommands
 import top.wkbin.taixu.runtime.environment.ExecutionCommands
 import top.wkbin.taixu.runtime.environment.ExecutionEnvironment
+import top.wkbin.taixu.harness.bot.BotSecretEnvironmentResolver
 import top.wkbin.taixu.harness.environment.SessionExecutionEnvironments
 data class LinuxCommandRequest(
     val tool: HarnessTool,       // BASE 或 PROCESS
@@ -37,6 +38,7 @@ class LinuxCommandToolBackend(
     private val workflowSignals: WorkflowSignalBus? = null,
     private val environments: SessionExecutionEnvironments? = null,
     private val fileRegistrar: WorkspaceFileRegistrar? = null,
+    private val botSecrets: BotSecretEnvironmentResolver? = null,
 ) : ToolBackend<LinuxCommandRequest, Pair<Boolean, String>> {
 
     override suspend fun execute(request: LinuxCommandRequest): Pair<Boolean, String> {
@@ -77,9 +79,11 @@ class LinuxCommandToolBackend(
             min = MIN_BASE_TIMEOUT_SECONDS,
             max = MAX_BASE_TIMEOUT_SECONDS,
         )
+        val botEnv = botSecrets?.environmentForSession(sessionId).orEmpty()
+        val mergedEnv = if (botEnv.isEmpty()) preparedCommand.environment else botEnv + preparedCommand.environment
         val result = try {
             CommandOutputCapture().use { capture ->
-                val executed = commands.execute(ShellCommand(preparedCommand.commandLine, cwd, preparedCommand.environment,
+                val executed = commands.execute(ShellCommand(preparedCommand.commandLine, cwd, mergedEnv,
                     timeoutSeconds * 1000L, outputCapture = capture, memoryHeavy = CommandResourcePolicy.isHeavy(command),
                     sessionId = sessionId.ifBlank { null }))
                 capture.expand(executed)
@@ -146,12 +150,14 @@ class LinuxCommandToolBackend(
                 val cwd = directory(args["cwd"]?.jsonPrimitive?.content)
                 val existing = commands.listBackground().firstOrNull { it.id == externalId && it.session.isAlive }
                 require(existing == null) { "后台进程 $externalId 已在运行；请先查询状态或停止它" }
+                val botEnv = botSecrets?.environmentForSession(sessionId).orEmpty()
                 val managed = try {
                     commands.startBackground(
                         id = externalId,
                         command = ShellCommand(
                             commandLine = command,
                             workingDirectory = cwd,
+                            environment = botEnv,
                             timeoutMs = Long.MAX_VALUE,
                             sessionId = sessionId.ifBlank { null },
                         ),

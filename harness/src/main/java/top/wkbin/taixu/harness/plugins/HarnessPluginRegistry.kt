@@ -62,6 +62,15 @@ class HarnessPluginRegistry(plugins: List<HarnessPlugin>, private val external: 
         val plugin = owner(server) ?: return false to "插件能力域不存在"
         return true to plugin.tools.joinToString("\n\n") { "${it.id}: ${it.description}\n${it.schema}" }.take(24_000)
     }
+    suspend fun inspect(server: String, sessionId: String): Pair<Boolean, String> {
+        if (sessionId.isBlank()) return inspect(server)
+        val plugin = owner(server) ?: return false to "插件能力域不存在"
+        val visible = plugin.tools.filter { tool ->
+            val check = tool.visibleToSession ?: return@filter true
+            runCatching { check(sessionId) }.getOrDefault(true)
+        }
+        return true to visible.joinToString("\n\n") { "${it.id}: ${it.description}\n${it.schema}" }.take(24_000)
+    }
     suspend fun call(server: String, toolId: String, request: PluginToolRequest): Pair<Boolean, String> {
         val tool = owner(server)?.tools?.singleOrNull { it.id == toolId } ?: return false to "插件工具不存在"
         if (!PluginSchemas.valid(tool.schema, request.arguments)) return false to "插件参数校验失败，请按 inspect 中的 Schema 修正参数"

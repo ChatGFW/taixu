@@ -211,12 +211,17 @@ data class ToolCall(
     override val id: String,
     override val createdAt: Long,
     val tool: HarnessTool,
-    val args: JsonObject,
+    val args: JsonObject = JsonObject(emptyMap()),
     /** 触发本次调用的 assistant 轮次的推理内容，多轮时需原样传回 API。 */
     val reasoning: String? = null,
     /** 原始工具名称（用于 MCP 动态工具或子智能体识别） */
     val rawToolName: String? = null,
-) : HarnessMessage
+) : HarnessMessage {
+    fun argPreview(maxEntries: Int = 3): String =
+        args.entries.take(maxEntries).joinToString(", ") { (k, v) ->
+            "$k=${v.toString().trim('"').take(80)}"
+        }
+}
 
 @Serializable
 @SerialName("tool_result")

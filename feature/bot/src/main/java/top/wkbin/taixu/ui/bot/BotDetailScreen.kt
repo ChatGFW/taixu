@@ -1,9 +1,5 @@
 package top.wkbin.taixu.ui.bot
 
-import top.wkbin.taixu.ui.miuix.RuntimeSpacing
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,37 +8,40 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Scaffold
-import top.yukonga.miuix.kmp.basic.SnackbarHost
-import top.yukonga.miuix.kmp.basic.SnackbarHostState
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
-import top.wkbin.taixu.core.model.bot.Bot
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
-import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.RuntimeSegmentedControl
+import top.wkbin.taixu.ui.components.RuntimeSwitch
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.RuntimeTopBar
-import top.wkbin.taixu.ui.components.RuntimeSwitch
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
 import top.wkbin.taixu.ui.components.runtimeScrollViewport
+import top.wkbin.taixu.ui.miuix.RuntimeSpacing
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.miuix.Scaffold
+import top.yukonga.miuix.kmp.basic.SnackbarHost
+import top.yukonga.miuix.kmp.basic.SnackbarHostState
+import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
 fun BotDetailScreen(
@@ -118,40 +117,60 @@ fun BotDetailScreen(
             }
             return@Scaffold
         }
-        Column(
+        val scrollPadding = runtimeScrollContentPadding(
+            padding,
+            runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+        )
+        val tabHeader: @Composable () -> Unit = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RuntimeSegmentedControl(
+                    options = listOf(
+                        stringResource(R.string.fbot_tab_persona),
+                        stringResource(R.string.fbot_tab_security),
+                        stringResource(R.string.fbot_tab_memory),
+                        stringResource(R.string.fbot_tab_schedule),
+                    ),
+                    selectedIndex = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                MemoryUpdatedCapsule(
+                    event = state.latestMemoryUpdate,
+                    onDismiss = viewModel::dismissMemoryUpdate,
+                    onClick = { tab = TAB_MEMORY; viewModel.dismissMemoryUpdate() },
+                )
+            }
+        }
+        Box(
             Modifier
                 .fillMaxSize()
-                .then(runtimeScrollViewport(padding))
-                .padding(bottom = padding.calculateBottomPadding()),
+                .then(runtimeScrollViewport(padding)),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = padding.calculateTopPadding())
-                    .padding(runtimeContentPadding(top = RuntimeSpacing.pageTop)),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                listOf(
-                    R.string.fbot_tab_persona to RuntimeIconName.Bot,
-                    R.string.fbot_tab_memory to RuntimeIconName.History,
-                    R.string.fbot_tab_schedule to RuntimeIconName.Alarm,
-                ).forEachIndexed { index, (label, icon) ->
-                    RuntimeFilterChip(
-                        selected = tab == index,
-                        onClick = { tab = index },
-                        label = { Text(stringResource(label)) },
-                        leadingIcon = { RuntimeIcon(icon, Modifier.size(16.dp)) },
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
             when (tab) {
                 TAB_PERSONA -> BotPersonaPanel(
                     bot = bot,
                     busy = state.busy,
                     profiles = profiles,
+                    onSaveIdentity = viewModel::saveIdentity,
+                    contentPadding = scrollPadding,
+                    header = tabHeader,
+                )
+                TAB_SECURITY -> BotSecurityAndCapabilitiesTab(
+                    bot = bot,
+                    busy = state.busy,
                     mcpServers = mcpServers,
-                    onSave = viewModel::save,
+                    onSaveSecurity = viewModel::saveSecurity,
+                    secretsPanel = {
+                        BotSecretsPanel(
+                            secrets = state.secrets,
+                            enabled = !state.busy,
+                            onSaveSecret = viewModel::saveSecret,
+                            onDeleteSecret = viewModel::deleteSecret,
+                        )
+                    },
                     externalRuntime = {
                         BotExternalRuntimePanel(
                             bot = bot,
@@ -167,14 +186,23 @@ fun BotDetailScreen(
                             onClearIssued = viewModel::clearIssuedRuntimeToken,
                         )
                     },
+                    contentPadding = scrollPadding,
+                    header = tabHeader,
                 )
                 TAB_MEMORY -> BotMemoryPanel(
                     files = state.memoryFiles,
                     commits = state.commits,
                     busy = state.busy,
+                    isPrivateBot = bot.isPrivate,
+                    memoryScope = state.memoryScope,
+                    memberGroups = state.memberGroups,
+                    selectedGroupId = state.selectedMemoryGroupId,
+                    onSelectScope = viewModel::selectMemoryScope,
                     onRollback = viewModel::rollback,
                     onOpenFile = { memoryPath = it },
                     onOpenDiff = { memoryHash = it },
+                    contentPadding = scrollPadding,
+                    header = tabHeader,
                 )
                 else -> BotSchedulePanel(
                     schedules = state.schedules,
@@ -184,21 +212,29 @@ fun BotDetailScreen(
                     onAdd = viewModel::addSchedule,
                     onToggle = viewModel::setScheduleEnabled,
                     onDelete = viewModel::deleteSchedule,
+                    contentPadding = scrollPadding,
+                    header = tabHeader,
                 )
             }
         }
     }
 
+    val activeRepoId = viewModel.activeMemoryRepoId(botId)
     memoryPath?.let { path ->
-        key(botId, path) {
-            BotMemoryEditorDialog(path, { viewModel.closeMemoryDraft(botId, path); memoryPath = null },
-                state = viewModel.memoryDraft(botId, path),
-                load = { viewModel.readMemoryDocument(botId, path) },
-                save = { document, content -> viewModel.saveMemoryDocument(botId, document, content) })
+        key(activeRepoId, path) {
+            BotMemoryEditorDialog(
+                path,
+                { viewModel.closeMemoryDraft(activeRepoId, path); memoryPath = null },
+                state = viewModel.memoryDraft(activeRepoId, path),
+                load = { viewModel.readMemoryDocument(activeRepoId, path) },
+                save = { document, content -> viewModel.saveMemoryDocument(activeRepoId, document, content) },
+            )
         }
     }
     memoryHash?.let { hash ->
-        key(botId, hash) { BotMemoryDiffDialog(hash, { memoryHash = null }) { viewModel.memoryDiff(botId, hash) } }
+        key(activeRepoId, hash) {
+            BotMemoryDiffDialog(hash, { memoryHash = null }) { viewModel.memoryDiff(activeRepoId, hash) }
+        }
     }
     if (exportConfirm && bot != null) {
         RuntimeAlertDialog(
@@ -253,4 +289,6 @@ fun BotDetailScreen(
 }
 
 private const val TAB_PERSONA = 0
-private const val TAB_MEMORY = 1
+private const val TAB_SECURITY = 1
+private const val TAB_MEMORY = 2
+private const val TAB_SCHEDULE = 3

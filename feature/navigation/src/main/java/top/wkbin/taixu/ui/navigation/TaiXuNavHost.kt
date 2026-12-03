@@ -76,8 +76,7 @@ import top.wkbin.taixu.ui.workspace.WorkshopScriptEditorScreen
 import top.wkbin.taixu.ui.workspace.WorkshopScriptType
 import top.wkbin.taixu.ui.workspace.WorkshopSettingsScreen
 import top.wkbin.taixu.ui.workspace.WorkshopSigningScreen
-import top.wkbin.taixu.ui.bot.BotDetailScreen
-import top.wkbin.taixu.ui.bot.GroupChatScreen
+import top.wkbin.taixu.ui.bot.*
 import top.wkbin.taixu.ui.settings.RemotePluginLibraryScreen
 import top.wkbin.taixu.ui.settings.WebPluginsScreen
 /** 太墟核心导航分发系统：采用 Navigation 3，为每个 Tab 独立维护持久回退栈与状态生命周期 */
@@ -223,7 +222,7 @@ fun TaiXuNavHost(
                     )
                 }
             }
-            entry<BotsDestination> { GuardedEntry(BotsDestination) { BotsScreen(onBack = { if (activeStack.size > 1) popBack() else navigateMain(MainDestination.Agent) }, onOpenBot = { activeStack.push(BotsDestination, BotDetailDestination(it)) }, onOpenGroup = { activeStack.push(BotsDestination, GroupChatDestination(it)) }) } }
+            entry<BotsDestination> { GuardedEntry(BotsDestination) { BotsScreen(onBack = { if (activeStack.size > 1) popBack() else navigateMain(MainDestination.Agent) }, onOpenBot = { activeStack.push(BotsDestination, BotDetailDestination(it)) }, onOpenGroup = { activeStack.push(BotsDestination, GroupChatDestination(it)) }, onOpenBotChat = { activeStack.push(BotsDestination, BotDirectChatDestination(it)) }, onOpenSession = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }) } }
             entry<WorkspaceDestination> {
                 GuardedEntry(WorkspaceDestination) {
                     WorkspaceScreen(
@@ -601,15 +600,10 @@ fun TaiXuNavHost(
             entry<TerminalDestination> { destination ->
                 GuardedEntry(destination) { TerminalPluginPage(pluginPages, project = destination.project, onBack = ::popBack) }
             }
-            entry<BrowserDestination> {
-                GuardedEntry(BrowserDestination) { BrowserPluginPage(pluginPages, onBack = ::popBack) }
-            }
-            entry<GitRepositoryDestination> { destination ->
-                GuardedEntry(destination) {
-                    GitScreen(projectName = destination.projectName, onBack = ::popBack, openChanges = destination.openChanges)
-                }
-            }
-            entry<BotDetailDestination> { destination -> GuardedEntry(destination) { BotDetailScreen(botId = destination.botId, onBack = ::popBack, onOpenSession = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }) } }
+            entry<BrowserDestination> { GuardedEntry(BrowserDestination) { BrowserPluginPage(pluginPages, onBack = ::popBack) } }
+            entry<GitRepositoryDestination> { destination -> GuardedEntry(destination) { GitScreen(projectName = destination.projectName, onBack = ::popBack, openChanges = destination.openChanges) } }
+            entry<BotDirectChatDestination> { destination -> GuardedEntry(destination) { BotDirectChatScreen(botId = destination.botId, onBack = ::popBack, onOpenSettings = { activeStack.pushRaw(BotDetailDestination(it)) }, onOpenWorkbench = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }) } }
+            entry<BotDetailDestination> { destination -> GuardedEntry(destination) { BotDetailScreen(botId = destination.botId, onBack = ::popBack, onOpenSession = { _ -> activeStack.pushRaw(BotDirectChatDestination(destination.botId)) }) } }
             entry<GroupChatDestination> { destination -> GuardedEntry(destination) { GroupChatScreen(groupId = destination.groupId, onBack = ::popBack, onOpenBot = { activeStack.pushRaw(BotDetailDestination(it)) }) } }
     }
 

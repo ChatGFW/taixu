@@ -67,4 +67,30 @@ class GroupChatTopBarTest {
         compose.onNodeWithTag("topbar-back-to-chat-btn").assertIsDisplayed().performClick()
         assertEquals(GroupChatViewMode.CHAT, switchedMode)
     }
+
+    @Test
+    fun `top bar in chat mode opens collaboration board sheet`() {
+        var openedBoard = false
+        compose.setContent {
+            TaiXuTheme {
+                GroupChatTopBar(
+                    viewMode = GroupChatViewMode.CHAT,
+                    groupName = "太墟项目群",
+                    statusText = "2 位成员",
+                    busy = false,
+                    workSummary = GroupWorkSummary(0, 0, 0),
+                    exporting = false,
+                    onBack = {},
+                    onSwitchMode = {},
+                    onExportDiagnostics = {},
+                    onShowInfo = {},
+                    openTodoCount = 2,
+                    onShowBoard = { openedBoard = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("topbar-group-board-btn").assertIsDisplayed().performClick()
+        assertTrue(openedBoard)
+    }
 }

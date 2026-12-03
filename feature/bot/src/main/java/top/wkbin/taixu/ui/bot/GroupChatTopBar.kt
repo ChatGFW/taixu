@@ -28,6 +28,8 @@ internal fun GroupChatTopBar(
     onSwitchMode: (GroupChatViewMode) -> Unit,
     onExportDiagnostics: () -> Unit,
     onShowInfo: () -> Unit,
+    openTodoCount: Int = 0,
+    onShowBoard: () -> Unit = {},
 ) {
     if (viewMode == GroupChatViewMode.STUDIO) {
         RuntimeTopBar(
@@ -72,6 +74,21 @@ internal fun GroupChatTopBar(
             onBack = onBack,
             statusText = statusText,
             actions = {
+                RuntimeIconButton(
+                    onClick = onShowBoard,
+                    modifier = Modifier.testTag("topbar-group-board-btn"),
+                    contentDescription = stringResource(R.string.fbot_board_title),
+                ) {
+                    Box {
+                        RuntimeIcon(RuntimeIconName.Checklist, Modifier.size(20.dp))
+                        if (openTodoCount > 0) {
+                            Box(
+                                Modifier.align(Alignment.TopEnd).size(6.dp)
+                                    .background(RuntimeTheme.colorScheme.primary, CircleShape),
+                            )
+                        }
+                    }
+                }
                 RuntimeIconButton(onClick = { onSwitchMode(GroupChatViewMode.STUDIO) },
                     modifier = Modifier.testTag("topbar-cyber-studio-btn"),
                     contentDescription = stringResource(R.string.fbot_cyber_studio)) {

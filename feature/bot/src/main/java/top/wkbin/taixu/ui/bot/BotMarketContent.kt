@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +50,8 @@ internal fun MarketList(
     installingId: String?,
     onInstall: (MarketBotItem) -> Unit,
     onImportTeam: (String) -> Unit,
+    contentPadding: PaddingValues = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+    header: (@Composable () -> Unit)? = null,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var department by rememberSaveable { mutableStateOf("") }
@@ -68,10 +71,11 @@ internal fun MarketList(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(340.dp),
         modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
-        contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+        contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (header != null) fullWidthItem(key = "screen-header") { header() }
         fullWidthItem(key = "market-controls") {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),

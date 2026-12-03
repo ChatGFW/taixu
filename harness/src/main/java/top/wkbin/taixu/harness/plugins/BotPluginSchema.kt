@@ -28,6 +28,16 @@ internal fun botManagementDescriptor() = PluginDescriptor(
         PluginExtension("inspect-governance", PluginExtensionPoint.TOOL),
         PluginExtension("submit-proposal", PluginExtensionPoint.TOOL),
         PluginExtension("review-proposal", PluginExtensionPoint.TOOL),
+        PluginExtension("update-bot", PluginExtensionPoint.TOOL),
+        PluginExtension("manage-group", PluginExtensionPoint.TOOL),
+        PluginExtension("message-bot", PluginExtensionPoint.TOOL),
+        PluginExtension("note-bot", PluginExtensionPoint.TOOL),
+        PluginExtension("group-todo", PluginExtensionPoint.TOOL),
+        PluginExtension("use-pack", PluginExtensionPoint.TOOL),
+        PluginExtension("drop-pack", PluginExtensionPoint.TOOL),
+        PluginExtension("request-secret", PluginExtensionPoint.TOOL),
+        PluginExtension("list-secrets", PluginExtensionPoint.TOOL),
+        PluginExtension("capability-catalog", PluginExtensionPoint.CONTEXT),
     ),
 )
 

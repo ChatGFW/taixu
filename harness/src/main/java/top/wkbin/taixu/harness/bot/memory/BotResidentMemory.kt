@@ -1,6 +1,8 @@
 package top.wkbin.taixu.harness.bot.memory
 
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.flow.first
+import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 
 /**
  * Bot 常驻记忆：会话内冻结的「人格 / 核心偏好 / 工作备忘」三档，外加一行按需索引导引。
@@ -15,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
  */
 class BotResidentMemory(
     private val memory: BotMemoryManager,
+    private val scopedCoordinator: ScopedBotMemoryCoordinator? = null,
+    private val botRepository: PersonaBotRepository? = null,
 ) {
     private data class Snapshot(val text: String, val capturedAt: Long)
 
@@ -28,7 +32,7 @@ class BotResidentMemory(
         if (snapshots.size >= MAX_ENTRIES) {
             snapshots.entries.minByOrNull { it.value.capturedAt }?.let { snapshots.remove(it.key) }
         }
-        val text = build(botId)
+        val text = build(botId, sessionId)
         snapshots[key] = Snapshot(text, System.currentTimeMillis())
         return text
     }
@@ -43,11 +47,27 @@ class BotResidentMemory(
         snapshots.keys.removeAll { it.endsWith("@$sessionId") }
     }
 
-    private suspend fun build(botId: String): String {
+    private suspend fun build(botId: String, sessionId: String): String {
+        val bot = botRepository?.getBot(botId)
+        val groupId = if (bot != null && !bot.isPrivate) {
+            runCatching { botRepository?.observeGroupSessionRefs()?.first()?.get(sessionId)?.groupId }.getOrNull()
+        } else null
+        val teamContent = if (bot != null && !bot.isPrivate) {
+            scopedCoordinator?.readTeamAlwaysMemory().orEmpty()
+        } else ""
+        val groupContent = if (groupId != null) {
+            scopedCoordinator?.readGroupAlwaysMemory(groupId).orEmpty()
+        } else ""
         val text = buildString {
             appendSection(botId, "【常驻人格 · persona.md】", BotMemoryManager.PERSONA, PERSONA_CHARS)
             appendSection(botId, "【常驻核心记忆 · preferences.md】", BotMemoryManager.PREFERENCES, CORE_CHARS)
             appendSection(botId, "【最近工作备忘 · dialogue_notes.md】", BotMemoryManager.DIALOGUE_NOTES, NOTES_CHARS)
+            if (teamContent.isNotEmpty()) {
+                appendRawSection("【团队共享常驻记忆 · team/MEMORY.md】", teamContent, TEAM_CHARS)
+            }
+            if (groupContent.isNotEmpty()) {
+                appendRawSection("【本群共享记忆 · group/MEMORY.md】", groupContent, GROUP_CHARS)
+            }
             if (isNotEmpty()) {
                 appendLine()
                 appendLine(ON_DEMAND_POINTER)
@@ -55,6 +75,15 @@ class BotResidentMemory(
         }
         if (text.length <= MAX_TOTAL_CHARS) return text
         return text.take(MAX_TOTAL_CHARS - TOTAL_TRUNCATION.length) + TOTAL_TRUNCATION
+    }
+
+    private fun StringBuilder.appendRawSection(header: String, content: String, limit: Int) {
+        appendLine(header)
+        appendLine(content.take(limit))
+        if (content.length > limit) {
+            appendLine(TRUNCATED_NOTE.format(limit, limit))
+        }
+        appendLine()
     }
 
     private suspend fun StringBuilder.appendSection(
@@ -77,7 +106,9 @@ class BotResidentMemory(
         const val PERSONA_CHARS = 1_600
         const val CORE_CHARS = 1_200
         const val NOTES_CHARS = 1_200
-        const val MAX_TOTAL_CHARS = 4_400
+        const val TEAM_CHARS = 800
+        const val GROUP_CHARS = 1_200
+        const val MAX_TOTAL_CHARS = 5_600
         private const val MAX_ENTRIES = 128
 
         private const val TRUNCATED_NOTE = "（超出 %d 字符上限，本条只注入前 %d 字符；文件未改动，请在合适时机精简。）"

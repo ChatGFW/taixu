@@ -23,15 +23,19 @@ import top.wkbin.taixu.core.database.repository.BotMemberGroupRepository
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
+import top.wkbin.taixu.core.model.SessionRunState
 import top.wkbin.taixu.core.model.bot.Bot
 import top.wkbin.taixu.core.model.bot.BotMemberGroup
+import top.wkbin.taixu.core.model.bot.BotSecretMeta
 import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.core.model.bot.MarketBotItem
+import top.wkbin.taixu.harness.bot.BotChiefProvisioner
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.archive.BotPackageService
 import top.wkbin.taixu.harness.bot.market.BotMarketRepository
 import top.wkbin.taixu.harness.bot.market.GroupTeamImporter
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleWakeup
+import top.wkbin.taixu.harness.session.SessionControl
 
 data class BotListUiState(
     val busy: Boolean = false,
@@ -50,7 +54,12 @@ class BotListViewModel(
     private val models: AiModelRepository,
     private val wakeup: BotScheduleWakeup? = null,
     private val teamImporter: GroupTeamImporter? = null,
+    private val chiefProvisioner: BotChiefProvisioner? = null,
+    private val unifiedInbox: BotUnifiedInboxController? = null,
+    sessionControl: SessionControl? = null,
 ) : ViewModel() {
+    val sessionStates: StateFlow<Map<String, SessionRunState>> =
+        sessionControl?.sessionRunStates ?: MutableStateFlow<Map<String, SessionRunState>>(emptyMap()).asStateFlow()
     val modelProfiles: StateFlow<List<AiModelEntity>?> = models.observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -63,6 +72,9 @@ class BotListViewModel(
     val memberGroups: StateFlow<List<BotMemberGroup>> = memberGroupRepository.observeGroups()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val inboxState: StateFlow<BotUnifiedInboxState> = (unifiedInbox?.state ?: kotlinx.coroutines.flow.flowOf(BotUnifiedInboxState()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BotUnifiedInboxState())
+
     private val _uiState = MutableStateFlow(BotListUiState())
     val uiState: StateFlow<BotListUiState> = _uiState.asStateFlow()
 
@@ -73,7 +85,30 @@ class BotListViewModel(
     val notices = _notices.asSharedFlow()
 
     init {
+        viewModelScope.launch { chiefProvisioner?.ensureSeededIfFirstVisit() }
         refreshMarket()
+    }
+
+    fun resolveInboxApproval(requestId: String, approved: Boolean) {
+        unifiedInbox?.resolveApproval(requestId, approved)
+    }
+
+    fun answerInboxQuestion(requestId: String, answersJson: String) {
+        unifiedInbox?.answerQuestion(requestId, answersJson)
+    }
+
+    fun fulfillSecretRequest(meta: BotSecretMeta, rawValue: String, onlyThisBot: Boolean) {
+        launchBusy {
+            requireNotNull(unifiedInbox) { "待处理服务未就绪" }.fulfillSecretRequest(meta, rawValue, onlyThisBot)
+            "已加密保存密钥 ${meta.name}"
+        }
+    }
+
+    fun dismissSecretRequest(name: String) {
+        launchBusy {
+            requireNotNull(unifiedInbox) { "待处理服务未就绪" }.dismissSecretRequest(name)
+            "已忽略密钥请求 $name"
+        }
     }
 
     fun refreshMarket() {

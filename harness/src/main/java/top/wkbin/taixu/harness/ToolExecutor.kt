@@ -78,6 +78,7 @@ class ToolExecutor(
     workspaceToolBackend: WorkspaceToolBackend? = null,
     private val governanceGuard: GroupGovernanceGuard? = null,
     private val environments: SessionExecutionEnvironments? = null,
+    private val botSecrets: top.wkbin.taixu.harness.bot.BotSecretEnvironmentResolver? = null,
 ) {
     private val mutationSnapshots = WorkspaceMutationSnapshots(checkpointStore, eventBus)
     private val workspaceTools = workspaceToolBackend ?: WorkspaceToolBackend(
@@ -98,12 +99,12 @@ class ToolExecutor(
         capabilityToolGateway = capabilityToolGateway,
         searchWebToolBackend = searchWebToolBackend,
         searchRedactor = { session, workspace -> executionOutputRedactor(
-            secretRedactor, environments, linuxEnvironmentManager, settingsDataStore, session, workspace) },
+            secretRedactor, environments, linuxEnvironmentManager, settingsDataStore, session, workspace, botSecrets) },
     )
 
     private val executionBoundary = ToolExecutionBoundary(toolCheckpoints) { request, output ->
         val redacted = redactExecutionOutput(output, secretRedactor,
-            environments, linuxEnvironmentManager, settingsDataStore, request.sessionId, request.workspace)
+            environments, linuxEnvironmentManager, settingsDataStore, request.sessionId, request.workspace, botSecrets)
         truncateToolOutput(
             output = redacted,
             toolName = if (request.call.tool == HarnessTool.HISTORY_READ) "history_read" else request.call.rawToolName ?: HarnessApiMapper.apiName(request.call.tool),
@@ -113,7 +114,7 @@ class ToolExecutor(
             redactNormalized = { normalized ->
                 redactExecutionOutput(
                     normalized, secretRedactor, environments, linuxEnvironmentManager, settingsDataStore,
-                    request.sessionId, request.workspace,
+                    request.sessionId, request.workspace, botSecrets,
                 )
             },
         )
@@ -293,10 +294,10 @@ class ToolExecutor(
         }
         // 先对全量输出脱敏，再截断/落盘：落盘引流文件必须与结果正文同一脱敏口径
         val redactedOutput = redactExecutionOutput(finalOutput, secretRedactor,
-            environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace)
+            environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace, botSecrets)
         ToolFileArtifacts.sanitize(toolMetadata, toolCall.tool) { path ->
             redactExecutionOutput(path, secretRedactor,
-                environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace)
+                environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace, botSecrets)
         }
         val imagePayload = toolMetadata.remove("image_payload")
         return ToolResult(
@@ -312,7 +313,7 @@ class ToolExecutor(
                 metadata = toolMetadata,
                 redactNormalized = { normalized ->
                     redactExecutionOutput(
-                        normalized, secretRedactor, environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace,
+                        normalized, secretRedactor, environments, linuxEnvironmentManager, settingsDataStore, sessionId, workspace, botSecrets,
                     )
                 },
             ),

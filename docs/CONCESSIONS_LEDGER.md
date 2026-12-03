@@ -17,12 +17,6 @@
 - **评估更新（2026-10-24，DSH 借鉴批次收口）**：中途评估过 FTS5 + unicode61（CJK 逐字 token + phrase 查询）方案，**结论 ROI 为负、维持让步**——① unicode61 下英文按词切分，子串匹配（"gradle" 命中 "subgradlex"）语义丢失，与 contains 不等价；② 需要运行时 FTS5 可用性探测 + 回退、外部内容表 + 触发器同步、blob 化条目不可索引等维护面；③ 检索仅发生在模型主动调用 history_search 的低频路径。触发条件改为：Android 15+ 普及使 trigram 真正可用，**且**检索成为实测瓶颈。
 - **登记**：2026-10-24（DS Bot 借鉴批次；其 docs/plans/2026-10-09-context-and-memory.md 的 chat-index 设计为参照）。
 
-### C2 · 群统一审批模式只在群维度会话上生效
-- **妥协**：`GroupChat.unifiedApprovalMode` 覆盖成员的**群维度会话**（建会话与自愈时对齐）；成员私聊会话仍固定完全访问，Bot 的独立任务会话不跟随群模式。
-- **为什么让**：审批 UI 面向群聊会话聚合（GroupApprovalDialog / OfficeWait），私聊与独立任务的审批入口尚未覆盖，贸然收敛会造成"等审批但无处审批"的死等。
-- **偿还路径**：私聊会话接入审批面板后，把 `ensureSessionRow` 的私聊默认值改为跟随 Bot 级配置。
-- **登记**：2026-10-24。
-
 ### C3 · list-bots 状态行不做未读消息统计
 - **妥协**：状态行只含 会话运行态 + 活跃任务，不含"按发件人合并的未读数"（DS Bot 有）。
 - **为什么让**：未读需要 seen-seq 按 (bot, sender) 双键聚合，现有 `GroupSeenEntity` 只存 (group, bot) 单键，扩键需迁移且消费场景少。

@@ -76,8 +76,10 @@ import top.wkbin.taixu.core.database.task.AgentTaskDao
         WorkspaceCleanupLogEntity::class,
         ModelGroupEntity::class,
         ModelGroupMemberEntity::class,
+        GroupTodoEntity::class,
+        BotSecretEntity::class,
     ],
-    version = 94,
+    version = 95,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -119,5 +121,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun externalAgentRuntimeTokenDao(): ExternalAgentRuntimeTokenDao
     abstract fun workspaceFileRegistryDao(): WorkspaceFileRegistryDao
     abstract fun modelGroupDao(): ModelGroupDao
+    abstract fun groupTodoDao(): GroupTodoDao
+    abstract fun botSecretDao(): BotSecretDao
 }
 

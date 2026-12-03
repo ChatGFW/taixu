@@ -49,15 +49,19 @@ import top.wkbin.taixu.core.database.repository.BotGroupSessionRepository
 import top.wkbin.taixu.core.database.repository.BotInboxRepository
 import top.wkbin.taixu.core.database.repository.BotMemberGroupRepository
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
+import top.wkbin.taixu.core.database.repository.BotSecretRepository
 import top.wkbin.taixu.core.database.repository.BtwQueryRepository
 import top.wkbin.taixu.core.database.repository.ExternalAgentRuntimeTokenRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
+import top.wkbin.taixu.core.database.repository.GroupTodoRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.core.database.repository.RoomBotMemberGroupRepository
 import top.wkbin.taixu.core.database.repository.RoomBotInboxRepository
 import top.wkbin.taixu.core.database.repository.RoomBotScheduleRepository
+import top.wkbin.taixu.core.database.repository.RoomBotSecretRepository
 import top.wkbin.taixu.core.database.repository.RoomExternalAgentRuntimeTokenRepository
 import top.wkbin.taixu.core.database.repository.RoomGroupChatRepository
+import top.wkbin.taixu.core.database.repository.RoomGroupTodoRepository
 import top.wkbin.taixu.core.database.repository.RoomPersonaBotRepository
 import top.wkbin.taixu.core.database.repository.RoomTaskBudgetRepository
 import top.wkbin.taixu.core.database.repository.RoomWorkspaceFileRegistryRepository
@@ -160,6 +164,12 @@ val coreDatabaseModule = module {
     single<RoomBotInboxRepository> { RoomBotInboxRepository(dao = get()) }
 
     factory<BotInboxRepository> { get<RoomBotInboxRepository>() }
+
+    single<RoomGroupTodoRepository> { RoomGroupTodoRepository(dao = get()) }
+    factory<GroupTodoRepository> { get<RoomGroupTodoRepository>() }
+
+    single<RoomBotSecretRepository> { RoomBotSecretRepository(dao = get(), secretManager = get()) }
+    factory<BotSecretRepository> { get<RoomBotSecretRepository>() }
 
     single<TaskBudgetRepository> { RoomTaskBudgetRepository(get<BotAssignmentDao>()) }
     single<RoomBotAssignmentRepository> { RoomBotAssignmentRepository(dao = get(), json = get()) }

@@ -57,6 +57,9 @@ class BotOrchestrator(
         avatarSeed: String? = null,
         modelVariant: String? = null,
         allowModelSelection: Boolean = false,
+        isPrivate: Boolean = false,
+        workspacePath: String? = null,
+        approvalMode: String? = null,
     ): Bot {
         val cleanName = name.trim().take(40)
         val cleanRole = role.trim().take(40)
@@ -66,8 +69,10 @@ class BotOrchestrator(
         val selection = modelManager.validate(modelId, modelVariant)
 
         val existing = botRepository.listBots()
-        val main = isMainBot || existing.none { it.isMainBot }
+        val main = if (isPrivate) false else (isMainBot || existing.none { it.isMainBot })
+        BotPrivacyPolicy.validateConstraints(isPrivate, isMainBot, groupId != null)
         val botId = UUID.randomUUID().toString()
+        val resolvedWorkspace = BotPrivacyPolicy.normalizeWorkspace(workspacePath, botId, isPrivate)
         val sessionId = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val bot = Bot(
@@ -85,6 +90,9 @@ class BotOrchestrator(
             colorHex = colorHex,
             createdAt = now,
             updatedAt = now,
+            isPrivate = isPrivate,
+            workspacePath = resolvedWorkspace,
+            approvalMode = approvalMode?.takeIf { it.isNotBlank() },
         )
 
         try {
@@ -118,16 +126,28 @@ class BotOrchestrator(
         allowModelSelection: Boolean? = null,
         capabilityServerNames: List<String>? = null,
         capabilityPolicy: BotCapabilityPolicy? = null,
+        isPrivate: Boolean? = null,
+        workspacePath: String? = currentWorkspaceSentinel,
+        approvalMode: String? = currentWorkspaceSentinel,
     ): Bot = modelManager.withBotLock(botId) {
         val current = requireNotNull(botRepository.getBot(botId)) { "Bot 不存在" }
         val selection = modelManager.validate(modelId, modelVariant)
         val cleanName = name.trim().take(40).ifBlank { current.name }
         val cleanRole = role.trim().take(40).ifBlank { current.role }
+        val nextPrivate = isPrivate ?: current.isPrivate
         val keepMain = if (!isMainBot && current.isMainBot) {
             !botRepository.listBots().any { it.id != botId && it.isMainBot }
         } else {
             isMainBot
         }
+        val inGroups = if (nextPrivate) groupRepository.observeGroupsForBot(botId).first().isNotEmpty() else false
+        BotPrivacyPolicy.validateConstraints(nextPrivate, keepMain, inGroups)
+        val nextWorkspace = if (workspacePath === currentWorkspaceSentinel) {
+            if (nextPrivate && current.workspacePath.isNullOrBlank()) BotPrivacyPolicy.defaultPrivateWorkspace(botId) else current.workspacePath
+        } else {
+            BotPrivacyPolicy.normalizeWorkspace(workspacePath, botId, nextPrivate)
+        }
+        val nextApproval = if (approvalMode === currentWorkspaceSentinel) current.approvalMode else approvalMode?.takeIf { it.isNotBlank() }
         val updated = current.copy(
             name = cleanName,
             role = cleanRole,
@@ -140,9 +160,19 @@ class BotOrchestrator(
             capabilityServerNames = if (capabilityPolicy != null) capabilityPolicy.servers else capabilityServerNames ?: current.capabilityServerNames,
             capabilityToolNames = capabilityPolicy?.tools ?: current.capabilityToolNames,
             capabilityExpiresAt = if (capabilityPolicy != null) capabilityPolicy.expiresAt else current.capabilityExpiresAt,
+            capabilityCatalogNames = capabilityPolicy?.catalogServers ?: current.capabilityCatalogNames,
+            isPrivate = nextPrivate,
+            workspacePath = nextWorkspace,
+            approvalMode = nextApproval,
             updatedAt = System.currentTimeMillis(),
         )
         botRepository.saveBot(updated)
+        if (current.workspacePath != null && updated.workspacePath == null) {
+            sessionRepository.findById(updated.sessionId)?.takeIf { it.workspace == current.workspacePath }?.let {
+                sessionRepository.upsert(it.copy(workspace = "", updatedAt = updated.updatedAt))
+            }
+        }
+        ensureSessionRow(updated, updated.sessionId, sessionTitle(updated), updated.approvalMode ?: ApprovalMode.FULL_ACCESS.id)
         sessionRepository.rename(updated.sessionId, sessionTitle(updated), updated.updatedAt)
         modelManager.syncSessions(updated)
         if (updated.systemPrompt != current.systemPrompt) {
@@ -192,6 +222,7 @@ class BotOrchestrator(
      */
     suspend fun setMainBot(botId: String): Bot = modelManager.withBotLock(botId) {
         val target = requireNotNull(botRepository.getBot(botId)) { "Bot 不存在" }
+        require(!target.isPrivate) { "隐私 Bot 不能设为主控，请先关闭隐私隔离" }
         val now = System.currentTimeMillis()
         botRepository.listBots().filter { it.isMainBot && it.id != botId }.forEach { current ->
             botRepository.saveBot(current.copy(isMainBot = false, updatedAt = now))
@@ -205,7 +236,7 @@ class BotOrchestrator(
     /** 独占会话可能被用户在会话列表里删除；发言前自愈，避免 SESSION_NOT_FOUND。 */
     suspend fun ensureSession(bot: Bot) = modelManager.withBotLock(bot.id) {
         val current = requireNotNull(botRepository.getBot(bot.id)) { "Bot 不存在" }
-        ensureSessionRow(current, current.sessionId, sessionTitle(current))
+        ensureSessionRow(current, current.sessionId, sessionTitle(current), current.approvalMode ?: ApprovalMode.FULL_ACCESS.id)
     }
 
     /**
@@ -271,14 +302,20 @@ class BotOrchestrator(
         val now = System.currentTimeMillis()
         // Bot 私聊会话保持完全访问（自动执行没有审批 UI）；群维度会话按群统一审批模式对齐，
         // 有统一模式的群把旧会话收敛到该模式，没有的沿用完全访问。
-        if (existing.approvalMode != approvalMode) {
+        val targetWorkspace = if (sessionId == bot.sessionId) {
+            bot.workspacePath ?: existing.workspace
+        } else {
+            existing.workspace
+        }
+        if (existing.approvalMode != approvalMode || existing.workspace != targetWorkspace) {
             sessionRepository.upsert(
                 existing.copy(
                     approvalMode = approvalMode,
+                    workspace = targetWorkspace,
                     updatedAt = now,
                 ),
             )
-            logger.i("[BotOrchestrator] Bot 会话审批模式已对齐: ${bot.name} ($approvalMode)")
+            logger.i("[BotOrchestrator] Bot 会话配置已对齐: ${bot.name} ($approvalMode)")
         }
         if (existing.modelId != bot.modelId || existing.modelVariant != bot.modelVariant) {
             sessionRepository.setModelSelection(sessionId, bot.modelId, bot.modelVariant, now)
@@ -339,7 +376,7 @@ class BotOrchestrator(
         now: Long,
         sessionId: String = bot.sessionId,
         title: String = sessionTitle(bot),
-        approvalMode: String = ApprovalMode.FULL_ACCESS.id,
+        approvalMode: String = bot.approvalMode ?: ApprovalMode.FULL_ACCESS.id,
     ) = HarnessSessionEntity(
         id = sessionId,
         title = title,
@@ -347,9 +384,13 @@ class BotOrchestrator(
         updatedAt = now,
         modelId = bot.modelId,
         modelVariant = bot.modelVariant,
-        workspace = "",
+        workspace = if (sessionId == bot.sessionId) bot.workspacePath.orEmpty() else "",
         projectType = "",
         approvalMode = approvalMode,
         executionTargetJson = "unbound",
     )
+
+    private companion object {
+        val currentWorkspaceSentinel = String(charArrayOf('\u0000'))
+    }
 }

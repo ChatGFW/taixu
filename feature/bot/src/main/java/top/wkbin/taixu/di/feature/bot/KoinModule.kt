@@ -10,11 +10,23 @@ import top.wkbin.taixu.harness.bot.ExternalAgentRuntimeService
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleWakeup
 import top.wkbin.taixu.runtime.webchat.ExternalAgentRuntimeServer
 import top.wkbin.taixu.ui.bot.BotDetailViewModel
+import top.wkbin.taixu.ui.bot.BotDirectChatViewModel
 import top.wkbin.taixu.ui.bot.BotListViewModel
+import top.wkbin.taixu.ui.bot.BotUnifiedInboxController
 import top.wkbin.taixu.ui.bot.GroupChatViewModel
 
 /** Dependency registrations owned by the feature:bot module. */
 val featureBotModule = module {
+    single {
+        BotUnifiedInboxController(
+            botRepository = get<PersonaBotRepository>(),
+            approvals = get(),
+            secrets = get(),
+            assignments = get(),
+            sessionControl = get(),
+            inboxProjection = get(),
+        )
+    }
     viewModel<BotListViewModel> {
         BotListViewModel(
             context = get(),
@@ -27,6 +39,9 @@ val featureBotModule = module {
             packageService = get(),
             models = get(),
             wakeup = getOrNull<BotScheduleWakeup>(),
+            chiefProvisioner = getOrNull(),
+            unifiedInbox = getOrNull(),
+            sessionControl = getOrNull(),
         )
     }
     viewModel<BotDetailViewModel> {
@@ -43,6 +58,8 @@ val featureBotModule = module {
             mcpServerRepository = getOrNull(),
             externalRuntime = getOrNull<ExternalAgentRuntimeService>(),
             externalRuntimeServer = getOrNull<ExternalAgentRuntimeServer>(),
+            secretRepository = getOrNull(),
+            scopedMemory = getOrNull(),
         )
     }
     viewModel<GroupChatViewModel> {
@@ -58,6 +75,18 @@ val featureBotModule = module {
             assignments = get(), assignmentRuntime = get(),
             orchestrator = get(),
             scheduleRepository = get<BotScheduleRepository>(), budgets = get(), memberGroups = get(),
+            scopedMemory = getOrNull(),
+            todoRepository = getOrNull(),
+            memoryManager = getOrNull(),
+        )
+    }
+    viewModel<BotDirectChatViewModel> {
+        BotDirectChatViewModel(
+            botRepository = get<PersonaBotRepository>(),
+            orchestrator = get(),
+            sessionControl = get(),
+            approvals = get(),
+            scopedMemory = getOrNull(),
         )
     }
 }

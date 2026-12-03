@@ -33,8 +33,16 @@ data class Bot(
     val capabilityToolNames: Map<String, List<String>> = emptyMap(),
     /** MCP 授权的绝对截止时间；null 表示不限时。 */
     val capabilityExpiresAt: Long? = null,
+    /** 清单按需加载（Catalog）的 MCP 服务 ID 列表；需要时由 use-pack 按会话挂载。 */
+    val capabilityCatalogNames: List<String> = emptyList(),
     /** LOCAL 由手机内 Harness 领取群收件；EXTERNAL 仅外部运行时可领取。 */
     val runtimeMode: BotRuntimeMode = BotRuntimeMode.LOCAL,
+    /** 隐私 Bot：独立目录隔离，其他成员不可读其记忆与对话，禁止加入群聊或设为主控。 */
+    val isPrivate: Boolean = false,
+    /** Bot 专属工作区目录（相对工作区根或沙箱路径）；隐私 Bot 强制绑定独立子目录。 */
+    val workspacePath: String? = null,
+    /** Bot 个人会话审批预设（null 沿用默认完全访问）。 */
+    val approvalMode: String? = null,
 )
 
 /** 群聊普通消息（无 @）由谁回应。 */
@@ -301,6 +309,8 @@ object BotInboxSource {
     const val GROUP_MESSAGE = "group_message"
     const val ASSIGNMENT = "assignment"
     const val DIRECT_MESSAGE = "direct_message"
+    const val SECRET_REQUEST = "secret_request"
+    const val APPROVAL = "approval"
     const val SYSTEM = "system"
 }
 

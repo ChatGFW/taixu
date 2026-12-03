@@ -18,6 +18,7 @@ class GroupGovernanceGuard(private val groups: GroupChatRepository, private val 
     catch (_: Exception) { "无法核验团队审议状态，本次工具未执行；请先核对群聊与方案记录" }
 
     private suspend fun verify(sessionId: String, call: ToolCall): String? {
+        BotPrivacyPolicy.checkToolAccess(sessionId, call, bots)?.let { return it }
         val task = tasks.assignmentForSession(sessionId)
         val groupId = task?.groupId ?: bots.observeGroupSessionRefs().first()[sessionId]?.groupId ?: return null
         val group = groups.getGroup(groupId)
@@ -51,6 +52,6 @@ class GroupGovernanceGuard(private val groups: GroupChatRepository, private val 
             HarnessTool.LOAD_SKILL, HarnessTool.COMPRESS)
         private val TEAM_TOOLS = setOf("list-bots", "list-assignments", "inspect-assignment", "assign-task",
             "continue-assignment", "cancel-assignment", "report-assignment", "list-models", "select-model",
-            "inspect-governance", "submit-proposal", "review-proposal")
+            "inspect-governance", "submit-proposal", "review-proposal", "group-todo", "note-bot", "message-bot")
     }
 }

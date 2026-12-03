@@ -1,5 +1,6 @@
 package top.wkbin.taixu.harness.bot
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import top.wkbin.taixu.core.database.McpServerRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
@@ -16,7 +17,26 @@ class RepositoryBotCapabilityScope(
     private val assignments: BotAssignmentRepository,
     private val now: () -> Long = System::currentTimeMillis,
 ) : BotCapabilityScope {
+    private val mountedBySession = ConcurrentHashMap<String, MutableSet<String>>()
+
     override suspend fun allowedMcpServers(sessionId: String): Set<String>? = policyForSession(sessionId).servers?.toSet()
+
+    override suspend fun catalogMcpServers(sessionId: String): Set<String> =
+        policyForSession(sessionId).catalogServers.map { it.lowercase() }.toSet()
+
+    override fun mountedCatalogPacks(sessionId: String): Set<String> =
+        mountedBySession[sessionId]?.let { synchronized(it) { it.toSet() } }.orEmpty()
+
+    override fun mountCatalogPack(sessionId: String, serverId: String) {
+        if (sessionId.isBlank() || serverId.isBlank()) return
+        val set = mountedBySession.computeIfAbsent(sessionId) { mutableSetOf() }
+        synchronized(set) { set += serverId.trim().lowercase() }
+    }
+
+    override fun unmountCatalogPack(sessionId: String, serverId: String) {
+        val set = mountedBySession[sessionId] ?: return
+        synchronized(set) { set -= serverId.trim().lowercase() }
+    }
 
     override suspend fun allowedMcpTools(sessionId: String, serverId: String): Set<String>? {
         val policy = policyForSession(sessionId)
@@ -75,15 +95,13 @@ class RepositoryBotCapabilityScope(
 
     private suspend fun policyFor(bot: Bot): BotCapabilityPolicy {
         val entries = bot.capabilityServerNames
-        val canonical = if (entries == null) null else {
-            val configured = servers.servers.first()
-            entries.map { entry ->
-                configured.firstOrNull {
-                    it.id.equals(entry, ignoreCase = true) || it.name.equals(entry, ignoreCase = true)
-                }?.id?.lowercase() ?: entry.lowercase()
-            }.distinct()
-        }
-        return BotCapabilityPolicy(canonical, bot.capabilityToolNames, bot.capabilityExpiresAt)
+        val configured = if (entries != null || bot.capabilityCatalogNames.isNotEmpty()) servers.servers.first() else emptyList()
+        fun canonicalize(raw: String): String = configured.firstOrNull {
+            it.id.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
+        }?.id?.lowercase() ?: raw.lowercase()
+        val canonical = entries?.map(::canonicalize)?.distinct()
+        val catalog = bot.capabilityCatalogNames.map(::canonicalize).distinct()
+        return BotCapabilityPolicy(canonical, bot.capabilityToolNames, bot.capabilityExpiresAt, catalog)
     }
 
     private companion object {

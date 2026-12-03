@@ -57,13 +57,16 @@ internal fun BotSchedulePanel(
     onAdd: (cron: String, instruction: String, groupId: String?) -> Unit,
     onToggle: (BotSchedule, Boolean) -> Unit,
     onDelete: (String) -> Unit,
+    contentPadding: PaddingValues = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+    header: (@Composable () -> Unit)? = null,
 ) {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     LazyColumn(
         modifier = Modifier.fillMaxSize().runtimeListScrollEffects(),
-        contentPadding = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (header != null) item(key = "screen-header") { header() }
         item {
             SectionHeader(
                 title = stringResource(R.string.fbot_tab_schedule),

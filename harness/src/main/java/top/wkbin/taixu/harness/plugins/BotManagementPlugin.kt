@@ -34,6 +34,12 @@ fun botManagementPlugin(
     modelManager: BotModelManager? = null,
     /** 各会话运行态快照（list-bots 状态行用）；缺省空表时状态行退化为任务维度。 */
     sessionStates: () -> Map<String, SessionRunState> = { emptyMap() },
+    todoRepository: top.wkbin.taixu.core.database.repository.GroupTodoRepository? = null,
+    memoryManager: top.wkbin.taixu.harness.bot.memory.BotMemoryManager? = null,
+    capabilityScope: top.wkbin.taixu.harness.bot.BotCapabilityScope? = null,
+    mcpManager: top.wkbin.taixu.harness.mcp.McpManager? = null,
+    secretRepository: top.wkbin.taixu.core.database.repository.BotSecretRepository? = null,
+    inbox: top.wkbin.taixu.harness.bot.inbox.BotInboxProjection? = null,
 ): HarnessPlugin {
     val descriptor = botManagementDescriptor()
     val createSchema = pluginObjectSchema(
@@ -80,11 +86,29 @@ fun botManagementPlugin(
     )
     return HarnessPlugin(
         descriptor = descriptor,
+        contexts = listOf(
+            PluginContext("capability-catalog") { request ->
+                val scope = capabilityScope ?: return@PluginContext ""
+                val catalog = scope.catalogMcpServers(request.sessionId)
+                if (catalog.isEmpty()) return@PluginContext ""
+                val mounted = scope.mountedCatalogPacks(request.sessionId)
+                val unmounted = catalog.filter { it !in mounted }.sorted()
+                if (unmounted.isEmpty()) return@PluginContext ""
+                buildString {
+                    appendLine("【按需能力包清单（需要时经 plugin.taixu.bot-management 的 use-pack 挂载，用完可 drop-pack 卸载）】")
+                    unmounted.forEach { pack -> appendLine("- $pack") }
+                }.trimEnd()
+            },
+        ),
         tools = listOf(
             PluginTool(
                 id = "create-bot",
                 description = "创建一名具有独立人格、独占会话与 Git 记忆的 Bot。仅主控 Bot 可用。",
                 schema = createSchema,
+                visibleToSession = { sid ->
+                    val b = botRepository.getBotBySessionId(sid)
+                    b == null || b.isMainBot
+                },
             ) { request ->
                 val caller = requireMainBot(request.sessionId, botRepository)
                     ?: return@PluginTool PluginToolOutput(false, MAIN_BOT_ONLY)
@@ -217,8 +241,8 @@ fun botManagementPlugin(
                 if (group == null && !request.arguments["group_id"]?.jsonPrimitive?.content.isNullOrBlank()) return@PluginTool PluginToolOutput(false, "找不到来源群聊")
                 val reports = group?.let { groupRepository.getTeam(it.id).directReports(caller.id) + groupRepository.getMembers(it.id).filter { bot -> groupRepository.getGovernance(it.id).canRoute(caller.id, bot.id) }.map { bot -> bot.id } }.orEmpty()
                 if (group == null && !caller.isMainBot || group != null && caller.id != group.adminBotId && reports.isEmpty()) return@PluginTool PluginToolOutput(false, DIRECT_REPORT_ONLY)
-                val bots = if (group != null) groupRepository.getMembers(group.id).filter { it.id in reports }
-                    else botRepository.listBots()
+                val bots = (if (group != null) groupRepository.getMembers(group.id).filter { it.id in reports }
+                    else botRepository.listBots()).let { top.wkbin.taixu.harness.bot.BotPrivacyPolicy.filterVisiblePeers(caller, it) }
                 if (bots.isEmpty()) {
                     PluginToolOutput(true, "（暂无 Bot）")
                 } else {
@@ -247,7 +271,12 @@ fun botManagementPlugin(
             botRepository = botRepository,
             groupRepository = groupRepository,
             assignments = assignments, runtime = runtime,
-        ) + independentAssignmentTools(botRepository, groupRepository, runtime) + botModelTools(botRepository, modelManager) + groupReviewTools(botRepository, groupRepository, runtime),
+        ) + independentAssignmentTools(botRepository, groupRepository, runtime) +
+            botModelTools(botRepository, modelManager) +
+            groupReviewTools(botRepository, groupRepository, runtime) +
+            botProfileAndGroupTools(botRepository, groupRepository, orchestrator) +
+            botPeerAndTodoTools(botRepository, groupRepository, orchestrator, todoRepository, memoryManager) +
+            botCapabilityAndSecretTools(botRepository, capabilityScope, mcpManager, secretRepository, inbox),
     )
 }
 

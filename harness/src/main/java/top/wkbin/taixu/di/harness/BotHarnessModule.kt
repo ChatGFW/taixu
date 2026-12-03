@@ -5,11 +5,13 @@ import org.koin.dsl.module
 import top.wkbin.taixu.core.database.repository.BotScheduleRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
+import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.harness.approval.RunInitiator
 import top.wkbin.taixu.harness.approval.RunInitiatorContext
 import top.wkbin.taixu.harness.bot.BotAssignmentExecutor
 import top.wkbin.taixu.harness.bot.BotAssignmentRuntime
 import top.wkbin.taixu.harness.bot.BotAssignmentTracker
+import top.wkbin.taixu.harness.bot.BotChiefProvisioner
 import top.wkbin.taixu.harness.bot.BotModelManager
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.ExternalAgentRuntimeService
@@ -22,7 +24,11 @@ import top.wkbin.taixu.harness.bot.market.BotMarketRepository
 import top.wkbin.taixu.harness.bot.market.GroupTeamImporter
 import top.wkbin.taixu.harness.bot.inbox.BotInboxProjection
 import top.wkbin.taixu.harness.bot.memory.BotMemoryManager
+import top.wkbin.taixu.harness.bot.memory.BotMemoryModelResolver
+import top.wkbin.taixu.harness.bot.memory.BotMemoryReviewService
+import top.wkbin.taixu.harness.bot.memory.BotMemoryTurnObserver
 import top.wkbin.taixu.harness.bot.memory.BotResidentMemory
+import top.wkbin.taixu.harness.bot.memory.ScopedBotMemoryCoordinator
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleRunner
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleWakeup
 import top.wkbin.taixu.harness.bot.schedule.BotScheduledSubmission
@@ -45,7 +51,33 @@ val botHarnessModule = module {
     single { GroupContextScope(groups = get(), assignments = get(), nativeTasks = get()) }
     single { GroupReplyFreshness(groups = get(), messages = get(), contextScope = get()) }
     single { BotMemoryManager(pathManager = get(), logger = get()) }
-    single { BotResidentMemory(get()) }
+    single { ScopedBotMemoryCoordinator(memoryManager = get(), botRepository = get(), groupRepository = get()) }
+    single { BotResidentMemory(memory = get(), scopedCoordinator = get(), botRepository = get()) }
+    single<BotMemoryModelResolver> {
+        BotMemoryModelResolver { modelId, variant ->
+            runCatching { get<ProviderClient>().resolveConfigured(modelId, variant) }.getOrNull()
+        }
+    }
+    single {
+        BotMemoryReviewService(
+            memoryManager = get(),
+            scopedCoordinator = get(),
+            caller = get(),
+            modelResolver = get(),
+            logger = get(),
+            json = get(),
+        )
+    }
+    single {
+        BotMemoryTurnObserver(
+            eventBus = get(),
+            botRepository = get(),
+            groupRepository = get(),
+            sessionControl = get(),
+            reviewService = get(),
+            logger = get(),
+        )
+    }
     single { BotAttachmentPreparer(context = get(), paths = get()) }
     single { TaskBudgetGuard(get()) }
     single { BotAssignmentTracker(repository = get()) }
@@ -141,8 +173,9 @@ val botHarnessModule = module {
             nativeTasks = get(),
         )
     }
+    single { BotChiefProvisioner(botRepository = get(), orchestrator = get(), pathManager = get(), logger = get()) }
     single { BotMarketRepository(orchestrator = get(), subagentRepository = get()) }
-    single<HarnessPlugin>(named("taixu.bot-memory")) { botMemoryPlugin(get<PersonaBotRepository>(), get(), get()) }
+    single<HarnessPlugin>(named("taixu.bot-memory")) { botMemoryPlugin(get<PersonaBotRepository>(), get(), get(), get()) }
     single<HarnessPlugin>(named("taixu.bot-management")) {
         botManagementPlugin(
             botRepository = get<PersonaBotRepository>(),
@@ -154,6 +187,12 @@ val botHarnessModule = module {
             runtime = { get() },
             modelManager = get(),
             sessionStates = { get<SessionControl>().sessionRunStates.value },
+            todoRepository = get(),
+            memoryManager = get(),
+            capabilityScope = get(),
+            mcpManager = get(),
+            secretRepository = get(),
+            inbox = get(),
         )
     }
     single<HarnessPlugin>(named("taixu.bot-schedule")) {

@@ -26,14 +26,33 @@ internal fun decodeCapabilityExpiry(raw: String?): Long? = raw?.let {
     runCatching { decodeStoredCapabilities(it).expiresAt }.getOrNull()
 }
 
-internal fun encodeCapabilityServers(names: List<String>?, tools: Map<String, List<String>> = emptyMap(), expiresAt: Long? = null): String? {
-    if (tools.isNotEmpty() || expiresAt != null) return botCapabilityJson.encodeToString(StoredBotCapabilities(version = 1, servers = names, tools = tools, expiresAt = expiresAt))
+internal fun decodeCapabilityCatalog(raw: String?): List<String> = raw?.let {
+    runCatching { decodeStoredCapabilities(it).catalog }.getOrDefault(emptyList())
+}.orEmpty()
+
+internal fun encodeCapabilityServers(
+    names: List<String>?,
+    tools: Map<String, List<String>> = emptyMap(),
+    expiresAt: Long? = null,
+    catalog: List<String> = emptyList(),
+): String? {
+    val cleanCatalog = catalog.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
+    if (cleanCatalog.isNotEmpty()) {
+        return botCapabilityJson.encodeToString(
+            StoredBotCapabilities(version = 2, servers = names, tools = tools, expiresAt = expiresAt, catalog = cleanCatalog),
+        )
+    }
+    if (tools.isNotEmpty() || expiresAt != null) {
+        return botCapabilityJson.encodeToString(
+            StoredBotCapabilities(version = 1, servers = names, tools = tools, expiresAt = expiresAt),
+        )
+    }
     return names?.let { botCapabilityJson.encodeToString(ListSerializer(String.serializer()), it) }
 }
 
 private fun decodeStoredCapabilities(raw: String): StoredBotCapabilities =
     botCapabilityJson.decodeFromString<StoredBotCapabilities>(raw).also {
-        require(it.version == 1 && (it.expiresAt == null || it.expiresAt > 0))
+        require((it.version == 1 || it.version == 2) && (it.expiresAt == null || it.expiresAt > 0))
     }
 
 @Serializable
@@ -42,6 +61,7 @@ private data class StoredBotCapabilities(
     val servers: List<String>?,
     val tools: Map<String, List<String>>,
     val expiresAt: Long? = null,
+    val catalog: List<String> = emptyList(),
 )
 
 private val botCapabilityJson = Json { ignoreUnknownKeys = true }
