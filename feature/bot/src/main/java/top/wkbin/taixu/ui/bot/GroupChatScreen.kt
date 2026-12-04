@@ -64,6 +64,7 @@ fun GroupChatScreen(
     groupId: String,
     onBack: () -> Unit,
     onOpenBot: (String) -> Unit = {},
+    initialMode: GroupChatViewMode = GroupChatViewMode.CHAT,
     viewModel: GroupChatViewModel = koinViewModel(),
 ) {
     val messages by viewModel.messages.collectAsStateWithLifecycle()
@@ -98,13 +99,16 @@ fun GroupChatScreen(
     var showTeamTemplates by rememberSaveable { mutableStateOf(false) }
     var showTeam by rememberSaveable { mutableStateOf(false) }
     var showBudget by rememberSaveable { mutableStateOf(false) }
-    var viewMode by rememberSaveable(groupId) { mutableStateOf(GroupChatViewMode.CHAT) }
+    var viewMode by rememberSaveable(groupId) { mutableStateOf(initialMode) }
     BackHandler(enabled = viewMode == GroupChatViewMode.STUDIO) {
         viewMode = GroupChatViewMode.CHAT
     }
     var showInfo by rememberSaveable { mutableStateOf(false) }
     var boardTab by rememberSaveable { mutableStateOf<Int?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var showConnectors by rememberSaveable { mutableStateOf(false) }
+    var takeoverUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val (takeoverState, takeoverBus) = rememberBrowserTakeoverState()
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
@@ -168,7 +172,7 @@ fun GroupChatScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = if (studio) Color(PixelOfficeRoom.FLOOR) else RuntimeTheme.colorScheme.surface,
+        containerColor = if (studio) Color(0xFFEAF2FC) else RuntimeTheme.colorScheme.surface,
     ) { padding ->
         Column(
             Modifier
@@ -183,7 +187,7 @@ fun GroupChatScreen(
         ) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (studio) {
-                    GroupCyberStudio(
+                    CyberWebStudio(
                         members = members,
                         messages = messages,
                         assignments = workAssignments,
@@ -192,9 +196,21 @@ fun GroupChatScreen(
                         onCancelAssignment = viewModel::cancelAssignment,
                         onContinueAssignment = viewModel::continueAssignment,
                         onBackToChat = { viewMode = GroupChatViewMode.CHAT },
+                        onDispatchTask = { targetBotId, prompt ->
+                            val target = targetBotId?.let { id -> members.firstOrNull { it.id == id } }
+                            val msg = if (target != null) "@${target.name} $prompt" else prompt
+                            following = true
+                            anchorId = null
+                            viewModel.send(msg, emptyList())
+                        },
+                        onAddTodo = viewModel::addTodo,
+                        onToggleTodo = viewModel::toggleTodo,
                         waitingSessions = pendingApprovals.map { OfficeWait(it.sessionId, it.createdAt, it.expiresAt) },
                         todos = todos,
                         secretWaitingBotIds = pendingSecretBotIds,
+                        browserTakeoverActive = takeoverState.helpRequested || takeoverState.humanInControl,
+                        onOpenConnectors = { showConnectors = true },
+                        onOpenBrowserTakeover = { takeoverUrl = takeoverState.activeUrl },
                         modifier = Modifier.fillMaxSize(),
                         footer = {
                             GroupPendingActions(viewModel)
@@ -240,6 +256,18 @@ fun GroupChatScreen(
                         ),
                         verticalArrangement = Arrangement.Top,
                     ) {
+                        if (members.size > 1) {
+                            item(key = "coworking-desk-bar") {
+                                GroupCoworkingDeskBar(
+                                    members = members,
+                                    messages = messages,
+                                    assignments = workAssignments,
+                                    onSelectBot = { bot -> input = insertGroupMention(input, bot.name) },
+                                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                                    initialExpanded = false,
+                                )
+                            }
+                        }
                         items(chatEntries, key = { it.message.id }) { entry ->
                             Column(
                                 modifier = Modifier.padding(
@@ -263,50 +291,25 @@ fun GroupChatScreen(
                             }
                         }
                     }
-                    if (!following && listState.canScrollForward) {
-                        Box(
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 10.dp),
-                        ) {
-                            Surface(
-                                color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                                shape = CircleShape,
-                                shadowElevation = 2.dp,
-                            ) {
-                                RuntimeIconButton(
-                                    onClick = {
-                                        following = true
-                                        anchorId = null
-                                        scope.launch { listState.animateToBottom() }
-                                    },
-                                    contentDescription = if (unseen > 0) {
-                                        stringResource(R.string.fbot_unseen_count, unseen)
-                                    } else {
-                                        stringResource(R.string.fbot_jump_latest)
-                                    },
-                                ) {
-                                    RuntimeIcon(RuntimeIconName.ChevronDown, Modifier.size(18.dp))
-                                }
-                            }
-                            if (unseen > 0) {
-                                Surface(
-                                    color = RuntimeTheme.colorScheme.primary,
-                                    shape = CircleShape,
-                                    modifier = Modifier.align(Alignment.TopEnd),
-                                ) {
-                                    Text(
-                                        text = if (unseen > 99) "99+" else "$unseen",
-                                        style = RuntimeTheme.typography.labelSmall,
-                                        color = RuntimeTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    ChatJumpLatestFab(
+                        visible = !following && listState.canScrollForward,
+                        unseen = unseen,
+                        onClick = {
+                            following = true
+                            anchorId = null
+                            scope.launch { listState.animateToBottom() }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 10.dp),
+                    )
                 }
             }
             }
             if (!studio) {
+            BrowserTakeoverBanner(
+                state = takeoverState,
+                onOpenTakeover = { takeoverUrl = takeoverState.activeUrl },
+                onReleaseQuick = { takeoverBus.releaseControlToBot() },
+            )
             GroupPendingActions(viewModel, onOpenMemoryBoard = { viewModel.refreshBoardMemory(); boardTab = 1 })
             GroupChatComposer(
                 members = members, value = input, attachments = pendingAttachments,
@@ -321,10 +324,22 @@ fun GroupChatScreen(
                     input = TextFieldValue(); pendingAttachments = emptyList()
                 },
                 onStop = viewModel::stop,
+                onOpenConnectors = { showConnectors = true },
             )
             }
         }
     }
+    BotConnectorsOverlayHost(
+        showHub = showConnectors,
+        takeoverUrl = takeoverUrl,
+        targetBotId = admin?.id,
+        onDismissHub = { showConnectors = false },
+        onOpenTakeoverUrl = { takeoverUrl = it },
+        onDismissTakeover = { takeoverUrl = null },
+        onHandbackResume = if (takeoverState.helpRequested || busy) {
+            { url -> viewModel.send("我已在内置浏览器完成人工操作（$url），请继续推进任务。", emptyList()) }
+        } else null,
+    )
     boardTab?.let { initialTab ->
         GroupBoardSheet(
             todos = todos, members = members, groupMemory = groupMemory, teamMemory = teamMemory,

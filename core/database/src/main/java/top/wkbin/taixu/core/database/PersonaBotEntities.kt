@@ -142,6 +142,7 @@ interface PersonaBotDao {
     suspend fun findById(id: String): BotEntity?
 
     @Query("SELECT * FROM persona_bots WHERE sessionId = :sessionId OR id IN " +
+        "(SELECT botId FROM bot_direct_sessions WHERE sessionId = :sessionId) OR id IN " +
         "(SELECT botId FROM bot_group_sessions WHERE sessionId = :sessionId) OR id IN " +
         "(SELECT botId FROM bot_assignments WHERE independent = 1 AND sessionId = :sessionId) LIMIT 1")
     suspend fun findBySessionId(sessionId: String): BotEntity?
@@ -149,9 +150,10 @@ interface PersonaBotDao {
     @Query("SELECT * FROM persona_bots WHERE isMainBot = 1 LIMIT 1")
     suspend fun findMainBot(): BotEntity?
 
-    /** Bot 名下全部会话：私有会话、群维度会话与独立委派会话。 */
+    /** Bot 名下全部会话：私有会话（含历史多会话）、群维度会话与独立委派会话。 */
     @Query(
         "SELECT sessionId FROM persona_bots " +
+            "UNION SELECT sessionId FROM bot_direct_sessions " +
             "UNION SELECT sessionId FROM bot_group_sessions " +
             "UNION SELECT sessionId FROM bot_assignments WHERE independent = 1 AND sessionId IS NOT NULL",
     )

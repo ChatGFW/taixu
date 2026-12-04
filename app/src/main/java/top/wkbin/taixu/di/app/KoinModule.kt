@@ -19,6 +19,7 @@ import top.wkbin.taixu.core.database.ModelGroupDao
 import top.wkbin.taixu.core.database.AndroidAppDao
 import top.wkbin.taixu.core.database.AppDatabase
 import top.wkbin.taixu.core.database.BotAssignmentDao
+import top.wkbin.taixu.core.database.BotDirectSessionDao
 import top.wkbin.taixu.core.database.BotGroupSessionDao
 import top.wkbin.taixu.core.database.BotInboxDao
 import top.wkbin.taixu.core.database.BotMemberGroupDao
@@ -67,6 +68,7 @@ import top.wkbin.taixu.di.AppModule.provideAiModelDao
 import top.wkbin.taixu.di.AppModule.provideModelGroupDao
 import top.wkbin.taixu.di.AppModule.provideAndroidAppDao
 import top.wkbin.taixu.di.AppModule.provideBotAssignmentDao
+import top.wkbin.taixu.di.AppModule.provideBotDirectSessionDao
 import top.wkbin.taixu.di.AppModule.provideBotGroupSessionDao
 import top.wkbin.taixu.di.AppModule.provideBotInboxDao
 import top.wkbin.taixu.di.AppModule.provideBotMemberGroupDao
@@ -194,6 +196,8 @@ val appModule = module {
     single<BotAssignmentDao> { provideBotAssignmentDao(database = get()) }
 
     single<BotGroupSessionDao> { provideBotGroupSessionDao(database = get()) }
+
+    single<BotDirectSessionDao> { provideBotDirectSessionDao(database = get()) }
 
     single<BtwQueryDao> { provideBtwQueryDao(database = get()) }
 

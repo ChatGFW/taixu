@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +22,7 @@ import top.wkbin.taixu.ui.components.fullWidthItem
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,11 +41,13 @@ import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSearchBar
 import top.wkbin.taixu.ui.components.RuntimeSectionTitle
+import top.wkbin.taixu.ui.components.StatusBadge
 
 import top.wkbin.taixu.harness.bot.market.GroupTeamTemplates
 import top.wkbin.taixu.ui.components.runtimeContentPadding
 import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun MarketList(
     items: List<MarketBotItem>,
@@ -60,6 +65,7 @@ internal fun MarketList(
         else GroupTeamTemplates.all.filter { query.isBlank() || it.name.contains(query.trim(), true) || it.description.contains(query.trim(), true) }
     }
     val departments = remember(items) { items.mapNotNull { it.departmentName }.distinct() }
+    val marketNameById = remember(items) { items.associate { it.id to it.name } }
     val filtered = remember(items, query, department) {
         val term = query.trim()
         items.filter { item ->
@@ -112,11 +118,72 @@ internal fun MarketList(
         items(templates, key = { "team:${it.id}" }) { template ->
             RuntimeCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(template.name, style = RuntimeTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(template.description, style = RuntimeTheme.typography.bodySmall)
-                    Text(stringResource(R.string.fbot_market_team_meta, template.members.size), style = RuntimeTheme.typography.labelMedium, color = RuntimeTheme.colorScheme.primary)
-                    RuntimeFilledTonalButton(onClick = { onImportTeam(template.id) }, enabled = installingId == null) {
-                        Text(stringResource(R.string.fbot_market_import_whole_team))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            template.name,
+                            style = RuntimeTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatusBadge(stringResource(R.string.fbot_market_team_meta, template.members.size))
+                    }
+                    Text(
+                        template.description,
+                        style = RuntimeTheme.typography.bodySmall,
+                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        template.members.take(5).forEach { m ->
+                            val memberLabel = m.name ?: marketNameById[m.marketId] ?: m.key
+                            Text(
+                                text = memberLabel,
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .squircleBackground(
+                                        RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                        cornerRadius = 6.dp,
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                            )
+                        }
+                        if (template.members.size > 5) {
+                            Text(
+                                text = "+${template.members.size - 5}",
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(vertical = 2.dp),
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "一键创建全编制成员与群规",
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        )
+                        BotCompactPill(
+                            text = stringResource(R.string.fbot_market_import_whole_team),
+                            enabled = installingId == null,
+                            primary = true,
+                            onClick = { onImportTeam(template.id) },
+                        )
                     }
                 }
             }
@@ -137,7 +204,19 @@ internal fun MarketList(
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     BotAvatar(seed = item.avatarSeed ?: item.name, colorHex = item.colorHex, size = 48.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(item.name, style = RuntimeTheme.typography.titleMedium, maxLines = 1)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Text(
+                                item.name,
+                                style = RuntimeTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (installed) StatusBadge(stringResource(R.string.fbot_market_installed))
+                        }
                         Text(
                             item.role,
                             style = RuntimeTheme.typography.labelMedium,
@@ -167,7 +246,7 @@ internal fun MarketList(
                     }
                 }
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -175,23 +254,22 @@ internal fun MarketList(
                         stringResource(R.string.fbot_market_install_hint),
                         style = RuntimeTheme.typography.labelSmall,
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 2,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    RuntimeFilledTonalButton(
-                        onClick = { onInstall(item) },
+                    BotCompactPill(
+                        text = stringResource(
+                            when {
+                                installed -> R.string.fbot_market_installed
+                                installingId == item.id -> R.string.fbot_installing
+                                else -> R.string.fbot_install
+                            },
+                        ),
                         enabled = installingId == null && !installed,
-                    ) {
-                        Text(
-                            stringResource(
-                                when {
-                                    installed -> R.string.fbot_market_installed
-                                    installingId == item.id -> R.string.fbot_installing
-                                    else -> R.string.fbot_install
-                                },
-                            ),
-                        )
-                    }
+                        primary = !installed,
+                        onClick = { onInstall(item) },
+                    )
                 }
             }
         }

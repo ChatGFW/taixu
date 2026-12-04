@@ -44,7 +44,7 @@ private data class BotSessionBucket(
     val busy: Boolean,
 )
 
-/** Bot 会话按群聊折叠：默认只看群聊维度，私有/独立会话仅在搜索时出现。 */
+/** Bot 会话按群聊与私聊分桶展示：群聊按群名折叠，私聊归入独立私聊桶默认可见。 */
 @Composable
 internal fun BotSessionsSection(
     botSessions: List<HarnessSessionEntity>,

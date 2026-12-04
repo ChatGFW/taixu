@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
@@ -20,7 +21,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -51,10 +51,11 @@ internal fun PixelOfficeComposer(
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
-    val ink = Color(0xFF3A2A1E)
-    val paper = Color(0xFFF6F0E4)
-    val wood = Color(PixelOfficeRoom.WOOD)
-    val trim = Color(PixelOfficeRoom.TRIM)
+    val ink = Color(0xFF0F172A)
+    val paper = Color(0xF2F8FBFF)
+    val accent = Color(0xFF0284C7)
+    val trim = Color(0x8838BDF8)
+    val onAccent = Color.White
     val mention = activeGroupMention(value)
     val candidates = if (mention == null) emptyList() else members.filter {
         it.name.contains(mention.query, ignoreCase = true) || it.role.contains(mention.query, ignoreCase = true)
@@ -106,26 +107,26 @@ internal fun PixelOfficeComposer(
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PixelNote(
                 onClick = onAttach,
-                container = wood,
+                container = paper,
                 border = trim,
                 contentDescription = attachLabel,
             ) {
-                RuntimeIcon(RuntimeIconName.Attach, Modifier.size(18.dp), tint = paper)
+                RuntimeIcon(RuntimeIconName.Attach, Modifier.size(18.dp), tint = accent)
             }
             Surface(
                 modifier = Modifier.weight(1f),
-                shape = RectangleShape,
+                shape = RoundedCornerShape(16.dp),
                 color = paper,
-                border = BorderStroke(3.dp, trim),
-                shadowElevation = 0.dp,
+                border = BorderStroke(1.2.dp, trim),
+                shadowElevation = 2.dp,
             ) {
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     textStyle = RuntimeTheme.typography.bodyMedium.copy(color = ink),
-                    cursorBrush = SolidColor(ink),
+                    cursorBrush = SolidColor(accent),
                     maxLines = 4,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                     decorationBox = { inner ->
                         Box {
                             if (value.text.isEmpty()) {
@@ -146,22 +147,22 @@ internal fun PixelOfficeComposer(
             PixelNote(
                 onClick = if (showStop) onStop else onSend,
                 enabled = buttonEnabled,
-                container = if (showStop) Color(0xFF8B3A32) else wood,
-                border = trim,
+                container = if (showStop) Color(0xFFDC2626) else accent,
+                border = if (showStop) Color(0xFFEF4444) else accent,
                 contentDescription = if (showStop) stopLabel else sendLabel,
             ) {
                 when {
                     stopping || sending -> RuntimeCircularProgressIndicator(
                         Modifier.size(16.dp),
-                        color = paper,
-                        trackColor = paper.copy(alpha = 0.3f),
+                        color = onAccent,
+                        trackColor = onAccent.copy(alpha = 0.3f),
                         strokeWidth = 2.dp,
                     )
-                    showStop -> RuntimeIcon(RuntimeIconName.Stop, Modifier.size(18.dp), tint = paper)
+                    showStop -> RuntimeIcon(RuntimeIconName.Stop, Modifier.size(18.dp), tint = onAccent)
                     else -> RuntimeIcon(
                         RuntimeIconName.ArrowUp,
                         Modifier.size(18.dp),
-                        tint = if (canSend) paper else paper.copy(alpha = 0.45f),
+                        tint = if (canSend) onAccent else onAccent.copy(alpha = 0.55f),
                     )
                 }
             }
@@ -181,10 +182,10 @@ private fun PixelNote(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        shape = RectangleShape,
+        shape = RoundedCornerShape(14.dp),
         color = container,
-        border = BorderStroke(3.dp, border),
-        shadowElevation = 0.dp,
+        border = BorderStroke(1.2.dp, border),
+        shadowElevation = 2.dp,
         modifier = if (contentDescription == null) {
             Modifier
         } else {

@@ -45,6 +45,9 @@ class BotOrchestrator(
     private val inboxRepository: BotInboxRepository? = null,
 ) {
     private val groupSessionLocks = ConcurrentHashMap<String, Mutex>()
+    private val directSessions = BotDirectSessionSupport(
+        botRepository, sessionRepository, sessionControl, residentMemory, logger, modelManager,
+    )
 
     suspend fun createBot(
         name: String,
@@ -100,6 +103,7 @@ class BotOrchestrator(
             memoryManager.initRepo(botId, cleanName)
             memoryManager.writeMemory(botId, BotMemoryManager.PERSONA, bot.systemPrompt, "feat: 写入初始 Persona")
             botRepository.saveBot(bot)
+            botRepository.recordDirectSession(botId, sessionId, now)
             if (groupId != null) {
                 val order = groupRepository.getMembers(groupId).size
                 groupRepository.addMember(groupId, botId, order)
@@ -202,8 +206,10 @@ class BotOrchestrator(
             assignmentRepository.cancelAssignment(task.id)
             task.sessionId?.let { sessionControl.deleteSession(it) }
         }
-        runCatching { sessionControl.deleteSession(bot.sessionId) }
-            .onFailure { logger.w("[BotOrchestrator] 删除 Bot 会话失败: ${it.message}", it) }
+        (botRepository.listDirectSessionIds(botId) + bot.sessionId).distinct().forEach { sessionId ->
+            runCatching { sessionControl.deleteSession(sessionId) }
+                .onFailure { logger.w("[BotOrchestrator] 删除 Bot 会话失败: ${it.message}", it) }
+        }
         runCatching { groupSessionRepository.listSessionIdsForBot(botId) }.getOrDefault(emptyList())
             .forEach { sessionId ->
                 runCatching { sessionControl.deleteSession(sessionId) }
@@ -237,7 +243,12 @@ class BotOrchestrator(
     suspend fun ensureSession(bot: Bot) = modelManager.withBotLock(bot.id) {
         val current = requireNotNull(botRepository.getBot(bot.id)) { "Bot 不存在" }
         ensureSessionRow(current, current.sessionId, sessionTitle(current), current.approvalMode ?: ApprovalMode.FULL_ACCESS.id)
+        botRepository.recordDirectSession(current.id, current.sessionId, current.updatedAt)
     }
+
+    suspend fun createDirectSession(botId: String, title: String? = null): String = directSessions.create(botId, title)
+    suspend fun switchDirectSession(botId: String, sessionId: String) = directSessions.switch(botId, sessionId)
+    suspend fun deleteDirectSession(botId: String, sessionId: String): String = directSessions.delete(botId, sessionId)
 
     /**
      * 群维度会话：同一 Bot 在不同群使用独立 Harness 会话，历史、上下文与 Lane 互不污染。
@@ -366,10 +377,10 @@ class BotOrchestrator(
 
     suspend fun findBotBySession(sessionId: String): Bot? = botRepository.getBotBySessionId(sessionId)
 
-    private fun sessionTitle(bot: Bot): String = "🤖 ${bot.name}（${bot.role}）"
+    private fun sessionTitle(bot: Bot): String = BotDirectSessionSupport.defaultTitle(bot)
 
     private fun groupSessionTitle(bot: Bot, groupName: String?): String =
-        "🤖 ${bot.name}（${bot.role}）· ${groupName ?: "群聊"}"
+        "${BotDirectSessionSupport.defaultTitle(bot)} · ${groupName ?: "群聊"}"
 
     private fun sessionEntity(
         bot: Bot,
@@ -377,18 +388,7 @@ class BotOrchestrator(
         sessionId: String = bot.sessionId,
         title: String = sessionTitle(bot),
         approvalMode: String = bot.approvalMode ?: ApprovalMode.FULL_ACCESS.id,
-    ) = HarnessSessionEntity(
-        id = sessionId,
-        title = title,
-        createdAt = now,
-        updatedAt = now,
-        modelId = bot.modelId,
-        modelVariant = bot.modelVariant,
-        workspace = if (sessionId == bot.sessionId) bot.workspacePath.orEmpty() else "",
-        projectType = "",
-        approvalMode = approvalMode,
-        executionTargetJson = "unbound",
-    )
+    ) = BotDirectSessionSupport.buildSessionEntity(bot, sessionId, title, now, approvalMode)
 
     private companion object {
         val currentWorkspaceSentinel = String(charArrayOf('\u0000'))

@@ -1,10 +1,12 @@
 package top.wkbin.taixu.ui.bot
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,13 +91,29 @@ internal fun GroupChatTopBar(
                         }
                     }
                 }
-                RuntimeIconButton(onClick = { onSwitchMode(GroupChatViewMode.STUDIO) },
+                RuntimeIconButton(
+                    onClick = { onSwitchMode(GroupChatViewMode.STUDIO) },
                     modifier = Modifier.testTag("topbar-cyber-studio-btn"),
-                    contentDescription = stringResource(R.string.fbot_cyber_studio)) {
+                    contentDescription = stringResource(R.string.fbot_cyber_studio),
+                ) {
                     Box {
-                        RuntimeIcon(RuntimeIconName.Workspace, Modifier.size(22.dp))
-                        if (busy || workSummary.attention > 0) Box(Modifier.align(Alignment.TopEnd).size(6.dp)
-                            .background(if (workSummary.attention > 0) RuntimeTheme.colorScheme.error else RuntimeTheme.colorScheme.primary, CircleShape))
+                        RuntimeIcon(
+                            RuntimeIconName.Workspace,
+                            Modifier.size(21.dp),
+                            tint = RuntimeTheme.colorScheme.primary,
+                        )
+                        if (busy || workSummary.attention > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(6.dp)
+                                    .background(
+                                        if (workSummary.attention > 0) RuntimeTheme.colorScheme.error
+                                        else RuntimeTheme.colorScheme.primary,
+                                        CircleShape,
+                                    ),
+                            )
+                        }
                     }
                 }
                 RuntimeIconMenu(

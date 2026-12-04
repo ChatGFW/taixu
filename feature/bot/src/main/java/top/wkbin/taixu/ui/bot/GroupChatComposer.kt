@@ -48,6 +48,7 @@ internal fun GroupChatComposer(
     onRemoveAttachment: (GroupAttachment) -> Unit,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onOpenConnectors: (() -> Unit)? = null,
 ) {
     val mention = activeGroupMention(value)
     val candidates = if (mention == null) emptyList() else members.filter {
@@ -128,6 +129,15 @@ internal fun GroupChatComposer(
                         contentDescription = stringResource(R.string.fbot_attach),
                     ) {
                         RuntimeIcon(RuntimeIconName.Plus, Modifier.size(20.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (onOpenConnectors != null) {
+                        RuntimeIconButton(
+                            onClick = onOpenConnectors,
+                            modifier = Modifier.size(40.dp),
+                            contentDescription = "连接器与网页授权",
+                        ) {
+                            RuntimeIcon(RuntimeIconName.Extension, Modifier.size(19.dp), RuntimeTheme.colorScheme.primary)
+                        }
                     }
                     RuntimeTextButton(onClick = {
                         val start = value.selection.min

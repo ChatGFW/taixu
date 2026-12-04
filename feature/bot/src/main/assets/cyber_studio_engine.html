@@ -1,0 +1,1668 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100vw; height: 100vh; overflow: hidden;
+    background: #DCE8F8; touch-action: none; user-select: none; -webkit-user-select: none;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #hud-dock {
+    position: fixed; right: 10px; bottom: 84px; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; z-index: 10;
+  }
+  .dock-row { display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
+  .pill-btn {
+    background: rgba(255,255,255,0.92); border: 1px solid rgba(2,132,199,0.32);
+    color: #0F172A; border-radius: 12px; padding: 5px 9px; font-size: 11.5px; font-weight: 600;
+    box-shadow: 0 3px 10px rgba(15,23,42,0.08); backdrop-filter: blur(8px); cursor: pointer;
+    white-space: nowrap; flex-shrink: 0; line-height: 1.25;
+    transition: transform 0.1s ease;
+  }
+  .pill-btn:active { transform: scale(0.93); }
+  .dark .pill-btn {
+    background: rgba(15,23,42,0.88); border-color: rgba(56,189,248,0.45); color: #F1F5F9;
+  }
+  .pill-gold { border-color: rgba(245,158,11,0.6) !important; color: #D97706 !important; }
+  .dark .pill-gold { color: #FBBF24 !important; }
+  .pill-boss { border-color: rgba(239,68,68,0.65) !important; color: #DC2626 !important; }
+  .dark .pill-boss { color: #F87171 !important; }
+
+  .pill-dispatch {
+    background: linear-gradient(135deg, #0284C7, #4F46E5) !important;
+    border-color: rgba(125,211,252,0.8) !important; color: #FFFFFF !important;
+    box-shadow: 0 6px 16px rgba(2,132,199,0.35);
+  }
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(15,23,42,0.52); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; z-index: 30; padding: 14px;
+  }
+  .modal-mask.open { display: flex; }
+  .shop-card {
+    width: min(420px, 94vw); max-height: 80vh; overflow-y: auto; border-radius: 18px; padding: 14px;
+    background: rgba(255,255,255,0.96); color: #0F172A; border: 1px solid rgba(2,132,199,0.35);
+    box-shadow: 0 18px 40px rgba(15,23,42,0.24);
+  }
+  .dark .shop-card {
+    background: rgba(15,23,42,0.96); color: #F1F5F9; border-color: rgba(56,189,248,0.45);
+  }
+  .shop-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 8px; }
+  .shop-title { font-size: 14px; font-weight: 800; }
+  .shop-close {
+    border: none; background: rgba(148,163,184,0.18); color: inherit; width: 28px; height: 28px;
+    border-radius: 50%; font-size: 13px; cursor: pointer; font-weight: 700;
+  }
+  .upg-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 10px; border-radius: 12px; margin-bottom: 7px;
+    background: rgba(148,163,184,0.10); border: 1px solid rgba(148,163,184,0.22);
+  }
+  .upg-info { flex: 1; min-width: 0; }
+  .upg-name { font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }
+  .upg-desc { font-size: 11px; opacity: 0.75; }
+  .upg-buy {
+    border: none; border-radius: 10px; padding: 6px 11px; font-size: 11.5px; font-weight: 700;
+    background: linear-gradient(135deg, #0284C7, #4F46E5); color: #fff; cursor: pointer; white-space: nowrap;
+  }
+  .upg-buy:disabled { opacity: 0.42; cursor: default; background: #64748B; }
+  #mission-ticker {
+    position: fixed; left: 10px; top: 56px; z-index: 10; max-width: 64vw;
+    display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .pulse-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: #10B981; flex-shrink: 0;
+  }
+  .pulse-dot.busy { background: #38BDF8; box-shadow: 0 0 8px #38BDF8; }
+  .dossier-card {
+    padding: 10px; border-radius: 12px; margin-bottom: 8px;
+    background: rgba(148,163,184,0.10); border: 1px solid rgba(148,163,184,0.25);
+  }
+  .dossier-card.focus-hi { border-color: #38BDF8; box-shadow: 0 0 0 1px rgba(56,189,248,0.4); }
+  .dossier-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; font-size: 12px; font-weight: 700; }
+  .status-tag { font-size: 10.5px; padding: 2px 7px; border-radius: 8px; font-weight: 700; }
+  .st-run { background: rgba(2,132,199,0.18); color: #0284C7; }
+  .dark .st-run { color: #38BDF8; }
+  .st-ok { background: rgba(16,185,129,0.18); color: #059669; }
+  .dark .st-ok { color: #34D399; }
+  .st-err { background: rgba(239,68,68,0.18); color: #DC2626; }
+  .dark .st-err { color: #F87171; }
+  .dossier-sum { font-size: 11.5px; opacity: 0.86; line-height: 1.42; margin: 5px 0; white-space: pre-wrap; word-break: break-word; }
+  .dossier-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .mini-btn {
+    border: 1px solid rgba(148,163,184,0.35); background: rgba(148,163,184,0.12); color: inherit;
+    border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .mini-btn.danger { border-color: rgba(239,68,68,0.5); color: #EF4444; }
+  .mode-bar { display: flex; align-items: center; justify-content: space-between; margin-bottom: 7px; gap: 6px; }
+  .bot-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+  .bot-chip {
+    border: 1px solid rgba(148,163,184,0.35); background: rgba(148,163,184,0.10); color: inherit;
+    border-radius: 12px; padding: 5px 10px; font-size: 11.5px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  }
+  .bot-chip.active { background: #0284C7; border-color: #38BDF8; color: #fff; }
+  .tpl-row { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 8px; }
+  .tpl-btn {
+    border: none; border-radius: 8px; padding: 4px 8px; font-size: 11px;
+    background: rgba(56,189,248,0.14); color: #0284C7; cursor: pointer; font-weight: 600;
+  }
+  .dark .tpl-btn { color: #38BDF8; }
+  .task-input {
+    width: 100%; box-sizing: border-box; border-radius: 12px; border: 1px solid rgba(56,189,248,0.45);
+    padding: 9px 10px; font-size: 13px; background: rgba(148,163,184,0.10); color: inherit; resize: none; outline: none;
+  }
+  .launch-btn {
+    width: 100%; margin-top: 8px; border: none; border-radius: 12px; padding: 10px; font-size: 13px; font-weight: 700;
+    background: linear-gradient(135deg, #0284C7, #6366F1); color: #fff; cursor: pointer;
+  }
+  .todo-sec { margin-top: 12px; border-top: 1px solid rgba(148,163,184,0.22); padding-top: 10px; max-height: 150px; overflow-y: auto; }
+  .todo-row { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 12px; }
+  .todo-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .todo-add-row { display: flex; gap: 6px; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<canvas id="studio"></canvas>
+
+<button id="mission-ticker" class="pill-btn">
+  <span id="ticker-dot" class="pulse-dot"></span>
+  <span id="ticker-text">📡 战情档案 · 待命</span>
+</button>
+
+<div id="hud-dock">
+  <div id="dock-tools" class="dock-row" style="display:none;">
+    <button id="btn-connectors" class="pill-btn">🔌 连接</button>
+    <button id="btn-boost-js" class="pill-btn pill-gold">⚡ 提神</button>
+    <button id="btn-standup" class="pill-btn">🏛️ 站会</button>
+    <button id="btn-boss" class="pill-btn pill-boss">👾 Boss</button>
+    <button id="btn-weather" class="pill-btn">☀️</button>
+    <button id="btn-sfx" class="pill-btn">🔊</button>
+    <button id="btn-cam" class="pill-btn">📷</button>
+  </div>
+  <div class="dock-row">
+    <button id="btn-takeover" class="pill-btn pill-boss" style="display:none;">🖐️ 接管</button>
+    <button id="btn-dispatch" class="pill-btn pill-dispatch">🎯 派单</button>
+    <button id="btn-shop" class="pill-btn pill-gold">🛒 <span id="coin-val">0</span>🪙</button>
+    <button id="btn-more-tools" class="pill-btn">🎛️</button>
+  </div>
+</div>
+
+<div id="dossier-modal" class="modal-mask">
+  <div class="shop-card">
+    <div class="shop-head">
+      <div class="shop-title">📡 实时战情与交付档案舱</div>
+      <button id="dossier-close" class="shop-close">✕</button>
+    </div>
+    <div id="dossier-list"></div>
+  </div>
+</div>
+
+<div id="shop-modal" class="modal-mask">
+  <div class="shop-card">
+    <div class="shop-head">
+      <div class="shop-title">⚡ 赛博工坊扩建（余额: <span id="shop-coins">0</span>🪙）</div>
+      <button id="shop-close" class="shop-close">✕</button>
+    </div>
+    <div id="shop-list"></div>
+  </div>
+</div>
+
+<div id="dispatch-modal" class="modal-mask">
+  <div class="shop-card">
+    <div class="shop-head">
+      <div class="shop-title">🚀 战略任务空投舱</div>
+      <button id="dispatch-close" class="shop-close">✕</button>
+    </div>
+    <div class="mode-bar">
+      <span style="font-size:11.5px;opacity:0.8;">选择接令对象（支持统帅拆解或多将齐发）：</span>
+      <button id="btn-multi-toggle" class="mini-btn">⚡ 多将齐发: 关</button>
+    </div>
+    <div id="dispatch-bots" class="bot-chips"></div>
+    <div class="tpl-row">
+      <button class="tpl-btn" data-tpl="请深入调研并给出结构化结论：">📊 深度调研</button>
+      <button class="tpl-btn" data-tpl="请编写高质量实现代码并自测：">💻 编写代码</button>
+      <button class="tpl-btn" data-tpl="请严格审查以下方案的隐患与改进点：">🔍 方案评审</button>
+      <button class="tpl-btn" data-tpl="请定位根因并给出修复步骤：">🐛 排查故障</button>
+    </div>
+    <textarea id="dispatch-input" class="task-input" rows="3" placeholder="输入要派发的真实任务指令（选统帅则自动拆解协同，选单人则直派）…"></textarea>
+    <button id="dispatch-send" class="launch-btn">🚀 发射任务空投信标 (+25🪙)</button>
+
+    <div class="todo-sec">
+      <div style="font-size:12px;font-weight:700;margin-bottom:6px;">📜 团队悬赏待办榜（一键指派）</div>
+      <div class="todo-add-row">
+        <input id="todo-new-input" class="task-input" style="padding:6px 8px;font-size:12px;" placeholder="新增团队悬赏待办…" />
+        <button id="todo-add-btn" class="upg-buy">+添加</button>
+      </div>
+      <div id="todo-list"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById('studio');
+  const ctx = canvas.getContext('2d');
+  let dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  let vw = 390, vh = 800;
+
+  const MAP_W = 14, MAP_H = 14, TILE_W = 58, TILE_H = 29, WALL_Z = 3.1;
+  const cam = { x: 0, y: 0, zoom: 1.0, targetX: 0, targetY: 0, targetZoom: 1.0, shake: 0, fitted: false };
+  let state = { dark: false, selectedId: null, bots: [], links: [] };
+
+  // Persistent Tycoon Save State
+  const SAVE_KEY = 'taixu_cyber_tycoon_v2';
+  let save = {
+    coins: 60, deskLv: 1, droneLv: 1, sakura: false, wings: false,
+    barista: false, shield: false, statue: false, weather: 'clear', sfx: true,
+  };
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (raw) save = Object.assign(save, JSON.parse(raw));
+  } catch (_) {}
+  function persist() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
+    document.getElementById('coin-val').textContent = save.coins;
+    document.getElementById('shop-coins').textContent = save.coins;
+  }
+
+  // Procedural WebAudio Synth (zero external audio assets!)
+  let audioCtx = null;
+  function playSfx(kind) {
+    if (!save.sfx) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      if (kind === 'coin') {
+        osc.type = 'sine'; osc.frequency.setValueAtTime(880, now); osc.frequency.exponentialRampToValueAtTime(1560, now + 0.11);
+        gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (kind === 'zap') {
+        osc.type = 'sawtooth'; osc.frequency.setValueAtTime(620, now); osc.frequency.exponentialRampToValueAtTime(140, now + 0.14);
+        gain.gain.setValueAtTime(0.09, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+        osc.start(now); osc.stop(now + 0.15);
+      } else if (kind === 'boss') {
+        osc.type = 'square'; osc.frequency.setValueAtTime(180, now); osc.frequency.linearRampToValueAtTime(90, now + 0.28);
+        gain.gain.setValueAtTime(0.10, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+        osc.start(now); osc.stop(now + 0.30);
+      } else if (kind === 'up') {
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.07); osc.frequency.setValueAtTime(1046, now + 0.14);
+        gain.gain.setValueAtTime(0.10, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+        osc.start(now); osc.stop(now + 0.28);
+      } else {
+        osc.type = 'sine'; osc.frequency.setValueAtTime(540, now); osc.frequency.exponentialRampToValueAtTime(760, now + 0.08);
+        gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+        osc.start(now); osc.stop(now + 0.09);
+      }
+    } catch (_) {}
+  }
+
+  // Upgrade Shop UI (7 Persistable Cyber Upgrades)
+  const UPGRADES = [
+    { id: 'desk', name: () => `🖥️ 量子弧形三联屏 (Lv.${save.deskLv}/3)`, desc: '工位酷炫升级，被动产币速度大幅提升', cost: () => save.deskLv >= 3 ? 0 : save.deskLv * 80, maxed: () => save.deskLv >= 3, buy: () => { save.deskLv++; } },
+    { id: 'drone', name: () => `🛸 激光防卫无人机 (Lv.${save.droneLv}/3)`, desc: '自动发射电浆激光秒杀入侵Bug并护航', cost: () => save.droneLv >= 3 ? 0 : save.droneLv * 90, maxed: () => save.droneLv >= 3, buy: () => { save.droneLv++; } },
+    { id: 'barista', name: () => '☕ 自动送咖机器人', desc: '现磨特浓自动巡航投喂实干Bot，每次送达+18🪙', cost: () => 110, maxed: () => save.barista, buy: () => { save.barista = true; } },
+    { id: 'sakura', name: () => '🌸 全息赛博樱花树', desc: '大厅中央解锁发光生态樱花树与漫天花瓣', cost: () => 120, maxed: () => save.sakura, buy: () => { save.sakura = true; } },
+    { id: 'shield', name: () => '🛡️ 六边形全息防护穹顶', desc: '统帅指挥台张开能量护盾，自动电击驱离入侵Bug', cost: () => 140, maxed: () => save.shield, buy: () => { save.shield = true; } },
+    { id: 'wings', name: () => '🦋 全员霓虹机甲光翼', desc: '为所有Bot装备悬浮流光赛博能量羽翼', cost: () => 160, maxed: () => save.wings, buy: () => { save.wings = true; } },
+    { id: 'statue', name: () => '🏆 太墟黄金机甲雕像', desc: '广场矗立荣耀金像，全局所有金币收益永久 +50%!', cost: () => 220, maxed: () => save.statue, buy: () => { save.statue = true; } },
+  ];
+
+  function renderShop() {
+    persist();
+    const box = document.getElementById('shop-list');
+    box.innerHTML = '';
+    UPGRADES.forEach(u => {
+      const maxed = u.maxed();
+      const c = u.cost();
+      const row = document.createElement('div');
+      row.className = 'upg-item';
+      row.innerHTML = `<div class="upg-info"><div class="upg-name">${u.name()}</div><div class="upg-desc">${u.desc}</div></div>`;
+      const btn = document.createElement('button');
+      btn.className = 'upg-buy';
+      btn.textContent = maxed ? '已满级' : `${c} 🪙`;
+      btn.disabled = maxed || save.coins < c;
+      btn.onclick = () => {
+        if (save.coins >= c && !u.maxed()) {
+          save.coins -= c; u.buy(); playSfx('up'); renderShop();
+          cam.shake = 6;
+        }
+      };
+      row.appendChild(btn);
+      box.appendChild(row);
+    });
+  }
+
+  let overviewMode = false;
+  let dispatchTargetId = ''; // '' = 统帅全群拆解
+  let multiDispatchMode = false;
+  const multiTargets = new Set();
+  let dossierFocusBotId = '';
+  const dropPods = [];
+  const deliveryDrones = [];
+  const seenAssignments = new Set();
+  const rewardedCompletions = new Set();
+  let initializedAssignments = false;
+
+  function openDispatchModal(preselectBotId) {
+    if (preselectBotId !== undefined) {
+      dispatchTargetId = preselectBotId;
+      if (preselectBotId) { multiTargets.clear(); multiTargets.add(preselectBotId); }
+    }
+    renderDispatchModal();
+    document.getElementById('dispatch-modal').classList.add('open');
+    playSfx('tap');
+  }
+
+  function renderDispatchModal() {
+    const multiBtn = document.getElementById('btn-multi-toggle');
+    multiBtn.textContent = multiDispatchMode ? '🔥 多将齐发: 开' : '⚡ 多将齐发: 关';
+    multiBtn.style.borderColor = multiDispatchMode ? '#F59E0B' : 'rgba(148,163,184,0.35)';
+    multiBtn.style.color = multiDispatchMode ? '#F59E0B' : 'inherit';
+
+    const botsBox = document.getElementById('dispatch-bots');
+    botsBox.innerHTML = '';
+    if (!multiDispatchMode) {
+      const allBtn = document.createElement('button');
+      allBtn.className = 'bot-chip' + (dispatchTargetId === '' ? ' active' : '');
+      allBtn.textContent = '👑 统帅拆解 (全群)';
+      allBtn.onclick = () => { dispatchTargetId = ''; renderDispatchModal(); };
+      botsBox.appendChild(allBtn);
+    }
+
+    (state.bots || []).forEach(b => {
+      const chip = document.createElement('button');
+      const isSelected = multiDispatchMode ? multiTargets.has(b.id) : (dispatchTargetId === b.id);
+      chip.className = 'bot-chip' + (isSelected ? ' active' : '');
+      const dot = b.state === 'IDLE' ? '🟢' : '⚡';
+      chip.textContent = `${dot} ${b.name}`;
+      chip.onclick = () => {
+        if (multiDispatchMode) {
+          if (multiTargets.has(b.id)) multiTargets.delete(b.id); else multiTargets.add(b.id);
+        } else {
+          dispatchTargetId = b.id;
+        }
+        renderDispatchModal();
+      };
+      botsBox.appendChild(chip);
+    });
+
+    const sendBtn = document.getElementById('dispatch-send');
+    sendBtn.textContent = multiDispatchMode
+      ? `☄️ 多将流星齐射 (${multiTargets.size || 1}舱 · +${Math.max(1, multiTargets.size) * 25}🪙)`
+      : '🚀 发射任务空投信标 (+25🪙)';
+
+    const todoBox = document.getElementById('todo-list');
+    todoBox.innerHTML = '';
+    const pending = (state.todos || []).filter(t => !t.done);
+    if (pending.length === 0) {
+      todoBox.innerHTML = '<div style="font-size:11px;opacity:0.6;">暂无待办悬赏，可在上方添加或直接发射任务指令</div>';
+    } else {
+      pending.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'todo-row';
+        const title = document.createElement('div');
+        title.className = 'todo-title';
+        title.textContent = '📌 ' + item.title;
+        const go = document.createElement('button');
+        go.className = 'upg-buy';
+        go.textContent = '🚀 派单';
+        go.onclick = () => {
+          executeDispatch(item.title);
+          if (window.TaixuBridge && window.TaixuBridge.toggleTodoItem) {
+            window.TaixuBridge.toggleTodoItem(item.id, true);
+          }
+          document.getElementById('dispatch-modal').classList.remove('open');
+        };
+        row.appendChild(title);
+        row.appendChild(go);
+        todoBox.appendChild(row);
+      });
+    }
+  }
+
+  function launchTaskAirDrop(botId, promptText, delayZ = 0) {
+    const clean = (promptText || '').trim();
+    if (!clean) return;
+    if (window.TaixuBridge && window.TaixuBridge.dispatchTask) {
+      window.TaixuBridge.dispatchTask(botId || '', clean);
+    }
+    const targetActor = botId ? actors.get(botId) : Array.from(actors.values()).find(a => a.data.isMain) || Array.from(actors.values())[0];
+    const gx = targetActor ? targetActor.slotGx : 3.5;
+    const gy = targetActor ? targetActor.slotGy : 2.2;
+    dropPods.push({ gx, gy, gz: 7.5 + delayZ, title: clean.slice(0, 12) });
+    playSfx('up');
+    const p = iso(gx, gy, 0.8);
+    addCoins(25, p.x, p.y - 20, '🚀 任务空投 +25🪙');
+  }
+
+  function executeDispatch(promptText) {
+    if (multiDispatchMode && multiTargets.size > 0) {
+      let idx = 0;
+      multiTargets.forEach(bid => {
+        launchTaskAirDrop(bid, promptText, idx * 1.6);
+        idx++;
+      });
+    } else {
+      launchTaskAirDrop(dispatchTargetId, promptText, 0);
+    }
+  }
+
+  function focusBotCamera(botId) {
+    const a = actors.get(botId);
+    if (!a) return;
+    const p = iso(a.gx, a.gy, 0.6);
+    cam.targetZoom = 1.38;
+    cam.targetX = -p.x * cam.targetZoom;
+    cam.targetY = -p.y * cam.targetZoom + vh * 0.04;
+    a.jump = 1.0;
+    if (window.TaixuBridge && state.selectedId !== botId) window.TaixuBridge.onSelectBot(botId);
+  }
+
+  function updateTickerUI() {
+    const tasks = state.assignments || [];
+    const running = tasks.filter(t => t.status === 'RUNNING' || t.status === 'QUEUED');
+    const done = tasks.filter(t => t.status === 'COMPLETED');
+    const dot = document.getElementById('ticker-dot');
+    const txt = document.getElementById('ticker-text');
+    const tkBtn = document.getElementById('btn-takeover');
+    if (tkBtn) tkBtn.style.display = state.takeover ? 'inline-block' : 'none';
+    dot.classList.toggle('busy', running.length > 0 || !!state.takeover);
+    if (running.length > 0) {
+      const first = running[0];
+      const shortT = (first.title || '任务').slice(0, 9);
+      txt.textContent = `📡 ${running.length}执行中 · ${first.botName || 'Bot'}: ${shortT}`;
+    } else if (done.length > 0) {
+      txt.textContent = `📡 战情档案 · ${done.length}项已交付 (点此查阅)`;
+    } else {
+      txt.textContent = '📡 战情档案 · 暂无派单';
+    }
+  }
+
+  function openDossierModal(botId) {
+    dossierFocusBotId = botId || '';
+    renderDossierModal();
+    document.getElementById('dossier-modal').classList.add('open');
+    playSfx('tap');
+  }
+
+  function renderDossierModal() {
+    const box = document.getElementById('dossier-list');
+    box.innerHTML = '';
+    const tasks = state.assignments || [];
+    if (tasks.length === 0) {
+      box.innerHTML = '<div style="font-size:12px;opacity:0.7;padding:14px 4px;text-align:center;">当前暂无历史委派任务。<br/>点击右下角「🎯 空投派单」即可向团队发射真实 AI 指令！</div>';
+      return;
+    }
+    const sorted = dossierFocusBotId
+      ? [...tasks.filter(t => t.botId === dossierFocusBotId), ...tasks.filter(t => t.botId !== dossierFocusBotId)]
+      : tasks;
+
+    sorted.forEach(tk => {
+      const card = document.createElement('div');
+      const isActive = tk.status === 'RUNNING' || tk.status === 'QUEUED';
+      const isOk = tk.status === 'COMPLETED';
+      card.className = 'dossier-card' + (dossierFocusBotId && tk.botId === dossierFocusBotId ? ' focus-hi' : '');
+
+      const top = document.createElement('div');
+      top.className = 'dossier-top';
+      const who = document.createElement('span');
+      who.textContent = `🤖 ${tk.botName || 'Bot'} · ${(tk.title || '未命名任务').slice(0, 22)}`;
+      const badge = document.createElement('span');
+      badge.className = 'status-tag ' + (isActive ? 'st-run' : (isOk ? 'st-ok' : 'st-err'));
+      badge.textContent = isActive ? (tk.status === 'QUEUED' ? '⏳ 排队中' : '⚡ 执行中') : (isOk ? '✅ 已交付' : `⚠️ ${tk.status}`);
+      top.appendChild(who); top.appendChild(badge);
+      card.appendChild(top);
+
+      const bodyTxt = tk.error ? `❌ 异常: ${tk.error}` : (tk.summary ? `📄 成果摘要: ${tk.summary}` : (isActive ? '正在实时调动工具与推理链路…' : '任务已结束'));
+      const sum = document.createElement('div');
+      sum.className = 'dossier-sum';
+      sum.textContent = bodyTxt;
+      card.appendChild(sum);
+
+      const acts = document.createElement('div');
+      acts.className = 'dossier-actions';
+
+      const btnFocus = document.createElement('button');
+      btnFocus.className = 'mini-btn';
+      btnFocus.textContent = '🎯 锁定工位';
+      btnFocus.onclick = () => {
+        document.getElementById('dossier-modal').classList.remove('open');
+        focusBotCamera(tk.botId);
+      };
+      acts.appendChild(btnFocus);
+
+      if (isActive) {
+        const btnCancel = document.createElement('button');
+        btnCancel.className = 'mini-btn danger';
+        btnCancel.textContent = '⏹ 紧急终止';
+        btnCancel.onclick = () => {
+          if (window.TaixuBridge && window.TaixuBridge.cancelTask) window.TaixuBridge.cancelTask(tk.id);
+          playSfx('zap');
+          document.getElementById('dossier-modal').classList.remove('open');
+        };
+        acts.appendChild(btnCancel);
+      }
+
+      if (tk.independent) {
+        const btnCont = document.createElement('button');
+        btnCont.className = 'mini-btn';
+        btnCont.textContent = '💬 追加指令';
+        const contWrap = document.createElement('div');
+        contWrap.style.cssText = 'display:none;width:100%;margin-top:6px;gap:6px;';
+        const contInp = document.createElement('input');
+        contInp.className = 'task-input';
+        contInp.style.cssText = 'padding:6px 8px;font-size:11.5px;flex:1;';
+        contInp.placeholder = '输入对该任务的补充追问或修正要求…';
+        const contGo = document.createElement('button');
+        contGo.className = 'upg-buy';
+        contGo.textContent = '发送';
+        contGo.onclick = () => {
+          const val = contInp.value.trim();
+          if (!val) return;
+          if (window.TaixuBridge && window.TaixuBridge.continueTask) window.TaixuBridge.continueTask(tk.id, val);
+          const target = actors.get(tk.botId);
+          if (target) dropPods.push({ gx: target.slotGx, gy: target.slotGy, gz: 6.2, title: '追加指令' });
+          addCoins(15, 0, -20, '📡 追加指令 +15🪙');
+          document.getElementById('dossier-modal').classList.remove('open');
+        };
+        contWrap.appendChild(contInp); contWrap.appendChild(contGo);
+        btnCont.onclick = () => {
+          contWrap.style.display = contWrap.style.display === 'flex' ? 'none' : 'flex';
+          if (contWrap.style.display === 'flex') contInp.focus();
+        };
+        acts.appendChild(btnCont);
+        card.appendChild(acts);
+        card.appendChild(contWrap);
+      } else {
+        card.appendChild(acts);
+      }
+      box.appendChild(card);
+    });
+  }
+
+  document.getElementById('mission-ticker').onclick = () => openDossierModal('');
+  document.getElementById('btn-connectors').onclick = () => {
+    playSfx('tap');
+    if (window.TaixuBridge && window.TaixuBridge.openConnectorsHub) window.TaixuBridge.openConnectorsHub();
+  };
+  document.getElementById('btn-takeover').onclick = () => {
+    playSfx('up');
+    if (window.TaixuBridge && window.TaixuBridge.openBrowserTakeover) window.TaixuBridge.openBrowserTakeover();
+  };
+  document.getElementById('dossier-close').onclick = () => document.getElementById('dossier-modal').classList.remove('open');
+  document.getElementById('btn-multi-toggle').onclick = () => {
+    multiDispatchMode = !multiDispatchMode;
+    if (multiDispatchMode && multiTargets.size === 0 && dispatchTargetId) multiTargets.add(dispatchTargetId);
+    renderDispatchModal();
+    playSfx('tap');
+  };
+  document.getElementById('btn-dispatch').onclick = () => openDispatchModal(state.selectedId || '');
+  document.getElementById('dispatch-close').onclick = () => document.getElementById('dispatch-modal').classList.remove('open');
+  document.querySelectorAll('.tpl-btn').forEach(btn => {
+    btn.onclick = () => {
+      const inp = document.getElementById('dispatch-input');
+      inp.value = btn.getAttribute('data-tpl') + inp.value;
+      inp.focus();
+    };
+  });
+  document.getElementById('dispatch-send').onclick = () => {
+    const inp = document.getElementById('dispatch-input');
+    if (!inp.value.trim()) return;
+    executeDispatch(inp.value);
+    inp.value = '';
+    document.getElementById('dispatch-modal').classList.remove('open');
+  };
+  document.getElementById('todo-add-btn').onclick = () => {
+    const inp = document.getElementById('todo-new-input');
+    const v = inp.value.trim();
+    if (!v) return;
+    if (window.TaixuBridge && window.TaixuBridge.addTodoItem) window.TaixuBridge.addTodoItem(v);
+    inp.value = '';
+    playSfx('tap');
+  };
+
+  function weatherLabel(w) {
+    return w === 'rain' ? '🌧️' : (w === 'snow' ? '❄️' : '☀️');
+  }
+  document.getElementById('btn-weather').onclick = (e) => {
+    const order = ['clear', 'rain', 'snow'];
+    save.weather = order[(order.indexOf(save.weather || 'clear') + 1) % order.length];
+    e.target.textContent = weatherLabel(save.weather);
+    persist(); playSfx('tap');
+  };
+  document.getElementById('btn-weather').textContent = weatherLabel(save.weather || 'clear');
+
+  let standupUntil = 0;
+  const STANDUP_LINES = ['📊 算力正常!', '✅ 接口就绪!', '⚡ 随时接令!', '🔍 零阻塞!', '🛡️ 链路健康!'];
+  document.getElementById('btn-standup').onclick = () => {
+    standupUntil = performance.now() + 9500;
+    holoSpinBoost = 18;
+    playSfx('up');
+    const list = Array.from(actors.values());
+    list.forEach((a, i) => {
+      if (a.data.state === 'IDLE' && !a.data.waiting) {
+        const ang = (Math.PI * 2 * i) / Math.max(1, list.length);
+        a.tx = Math.max(1.1, Math.min(6.1, 3.5 + Math.cos(ang) * 1.9));
+        a.ty = Math.max(1.1, Math.min(4.2, 2.2 + Math.sin(ang) * 1.35));
+        a.slacking = false;
+        a.idleBubble = STANDUP_LINES[i % STANDUP_LINES.length];
+        a.idleBubbleTimer = 8.0;
+        a.jump = 0.8;
+      }
+    });
+    const hp = iso(3.5, 2.2, 1.3);
+    spawnBurst(hp.x, hp.y, '#38BDF8', 20);
+    addCoins(20, hp.x, hp.y - 16, '🏛️ 紧急站会集结 +20🪙');
+  };
+
+  document.getElementById('btn-more-tools').onclick = () => {
+    const row = document.getElementById('dock-tools');
+    row.style.display = row.style.display === 'none' ? 'flex' : 'none';
+    playSfx('tap');
+  };
+  document.getElementById('btn-boost-js').onclick = () => {
+    window.triggerBoostEffect();
+    if (window.TaixuBridge) window.TaixuBridge.onGameEvent(15);
+  };
+  document.getElementById('btn-shop').onclick = () => { renderShop(); document.getElementById('shop-modal').classList.add('open'); playSfx('tap'); };
+  document.getElementById('shop-close').onclick = () => { document.getElementById('shop-modal').classList.remove('open'); };
+  document.getElementById('btn-sfx').onclick = (e) => {
+    save.sfx = !save.sfx; e.target.textContent = save.sfx ? '🔊' : '🔇'; persist(); if (save.sfx) playSfx('coin');
+  };
+  document.getElementById('btn-cam').onclick = () => {
+    overviewMode = !overviewMode; fitCamera(overviewMode); playSfx('tap');
+  };
+  document.getElementById('btn-boss').onclick = () => { spawnBoss(); };
+  document.getElementById('btn-sfx').textContent = save.sfx ? '🔊' : '🔇';
+  persist();
+
+  const actors = new Map();
+  const particles = [];
+  const floatTexts = [];
+  const ripples = [];
+  const lasers = [];
+  const bugs = [];
+  const petals = Array.from({ length: 22 }, () => ({ gx: Math.random() * 13, gy: Math.random() * 13, gz: Math.random() * 2.5, s: 0.4 + Math.random() * 0.5 }));
+  const weatherDrops = Array.from({ length: 44 }, () => ({ x: (Math.random() - 0.5) * 760, y: (Math.random() - 0.5) * 620, spd: 0.8 + Math.random() * 0.6 }));
+  const baristaBot = { gx: 11.2, gy: 11.2, tx: 11.2, ty: 11.2, wait: 1.5, hasCup: false, targetBotId: '' };
+  let shieldZapCooldown = 0;
+  let goldenOrb = null;
+  let bugSpawnTimer = 3.5;
+  let coinTickTimer = 2.5;
+  let partyUntil = 0, overclockUntil = 0, holoSpinBoost = 0;
+
+  const orangeCat = { gx: 3.5, gy: 11.5, tx: 3.5, ty: 11.5, wait: 1.5, dir: 1, step: 0, color: '#F59E0B', ear: '#D97706' };
+  const tuxedoCat = { gx: 2.2, gy: 12.1, tx: 2.2, ty: 12.1, wait: 4.0, dir: -1, step: 0, color: '#334155', ear: '#0F172A' };
+  const roomba = { gx: 7.0, gy: 8.5, vx: 0.9, vy: 0.6, turboUntil: 0 };
+  const drone = { gx: 6.0, gy: 4.0, angle: 0, laserCooldown: 0 };
+
+  function iso(gx, gy, gz = 0) {
+    return { x: (gx - gy) * (TILE_W * 0.5), y: (gx + gy) * (TILE_H * 0.5) - gz * 22 };
+  }
+  function hashStr(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return Math.abs(h);
+  }
+
+  function fitCamera(full = false) {
+    const c = iso(MAP_W * 0.5, MAP_H * 0.52, 0.4);
+    const spanW = (MAP_W + MAP_H) * (TILE_W * 0.5);
+    cam.targetZoom = full ? Math.max(0.50, Math.min(1.05, (vw * 0.95) / spanW)) : Math.max(0.80, Math.min(1.25, (vw * 1.44) / spanW));
+    cam.targetX = -c.x * cam.targetZoom;
+    cam.targetY = -c.y * cam.targetZoom + vh * 0.03;
+    if (!cam.fitted) { cam.zoom = cam.targetZoom; cam.x = cam.targetX; cam.y = cam.targetY; cam.fitted = true; }
+  }
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    vw = canvas.clientWidth || window.innerWidth || 390;
+    vh = canvas.clientHeight || window.innerHeight || 800;
+    canvas.width = Math.floor(vw * dpr); canvas.height = Math.floor(vh * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (!cam.fitted) fitCamera(false);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function palette() {
+    if (state.dark) {
+      return {
+        bgTop: '#081020', bgBot: '#12203B',
+        wallLeft: '#1B2A47', wallRight: '#131E35', wallTrim: '#38BDF8',
+        floorCmdA: '#1B2F56', floorCmdB: '#162749', floorSrvA: '#111B30', floorSrvB: '#15223B',
+        floorWorkA: '#1C2739', floorWorkB: '#223046', floorLoungeA: '#232842', floorLoungeB: '#292F4D',
+        slabLeft: '#0C1424', slabRight: '#070C16', deskTop: '#314870', deskSide: '#1E2F4D', screen: '#060E1C',
+        ink: '#F8FAFC', sub: '#94A3B8', accent: '#38BDF8', violet: '#A78BFA', warm: '#FBBF24', ok: '#34D399', err: '#F87171',
+      };
+    }
+    return {
+      bgTop: '#DCE9FA', bgBot: '#C5DAF6',
+      wallLeft: '#E6F0FD', wallRight: '#D4E4FA', wallTrim: '#0284C7',
+      floorCmdA: '#E0EEFF', floorCmdB: '#D4E6FF', floorSrvA: '#D8E3F2', floorSrvB: '#CEDCEB',
+      floorWorkA: '#F5F9FF', floorWorkB: '#EBF2FC', floorLoungeA: '#FEF6E7', floorLoungeB: '#F9EBD2',
+      slabLeft: '#9BB9E0', slabRight: '#7FA2CF', deskTop: '#FFFFFF', deskSide: '#BFD5F0', screen: '#142646',
+      ink: '#0F172A', sub: '#475569', accent: '#0284C7', violet: '#7C3AED', warm: '#D97706', ok: '#059669', err: '#DC2626',
+    };
+  }
+
+  function stateColor(s, waiting, pal) {
+    if (waiting) return pal.warm;
+    if (s === 'EXECUTING' || s === 'ACTIVE') return pal.accent;
+    if (s === 'THINKING') return pal.violet;
+    if (s === 'BLOCKED' || s === 'FAILED') return pal.err;
+    if (s === 'SUCCESS') return pal.ok;
+    return pal.sub;
+  }
+
+  const WORK_SLOTS = [
+    { gx: 2.3, gy: 5.8 }, { gx: 5.0, gy: 5.8 }, { gx: 8.8, gy: 5.8 }, { gx: 11.4, gy: 5.8 },
+    { gx: 2.3, gy: 8.4 }, { gx: 5.0, gy: 8.4 }, { gx: 8.8, gy: 8.4 }, { gx: 11.4, gy: 8.4 },
+    { gx: 5.0, gy: 3.3 }, { gx: 8.2, gy: 3.3 }, { gx: 11.0, gy: 3.3 }, { gx: 12.6, gy: 7.1 },
+  ];
+  const LEISURE_SPOTS = [
+    { gx: 11.2, gy: 11.6, bubble: '☕ 现磨美式真香' }, { gx: 9.4, gy: 11.4, bubble: '🥤 来罐冰可乐' },
+    { gx: 12.3, gy: 10.7, bubble: '🕹️ 搓招破纪录!' }, { gx: 2.8, gy: 11.5, bubble: '🍵 沙发回血中' },
+    { gx: 3.6, gy: 3.1, bubble: '🌐 推演全局沙盘' }, { gx: 9.6, gy: 2.2, bubble: '🔧 巡检超算集群' },
+    { gx: 6.8, gy: 11.7, bubble: '🎵 赛博电音带感' },
+  ];
+
+  window.updateStudioState = function(next) {
+    if (!next) return;
+    state = next;
+    document.body.classList.toggle('dark', !!state.dark);
+    const bots = next.bots || [];
+    const mainIdx = bots.findIndex(b => b.isMain);
+    const ordered = mainIdx >= 0 ? [bots[mainIdx], ...bots.filter((_, i) => i !== mainIdx)] : bots;
+    const slots = new Map();
+    ordered.forEach((b, i) => slots.set(b.id, i === 0 ? { gx: 2.2, gy: 2.2 } : WORK_SLOTS[(i - 1) % WORK_SLOTS.length]));
+
+    const alive = new Set();
+    bots.forEach((b, idx) => {
+      alive.add(b.id);
+      const slot = slots.get(b.id) || { gx: 5, gy: 6 };
+      const h = hashStr(b.id);
+      const cur = actors.get(b.id);
+      if (!cur) {
+        const spot = LEISURE_SPOTS[idx % LEISURE_SPOTS.length];
+        const atDesk = b.state !== 'IDLE' || b.waiting || (idx % 3 === 0);
+        const ix = atDesk ? slot.gx : spot.gx, iy = atDesk ? slot.gy + 0.55 : spot.gy + 0.25;
+        actors.set(b.id, {
+          gx: ix, gy: iy, tx: ix, ty: iy, slotGx: slot.gx, slotGy: slot.gy, data: b,
+          hairStyle: h % 5, hasGlasses: (h % 4) === 0, hasHeadset: (h % 5) === 1,
+          idleTimer: 1.5 + (idx % 5) * 1.3, idleBubble: atDesk ? '' : spot.bubble, idleBubbleTimer: atDesk ? 0 : 3.2, jump: 0, slacking: false,
+        });
+      } else {
+        cur.slotGx = slot.gx; cur.slotGy = slot.gy; cur.data = b;
+        if (b.state !== 'IDLE' || b.waiting) { cur.tx = slot.gx; cur.ty = slot.gy + 0.55; cur.idleBubble = ''; cur.slacking = false; }
+      }
+    });
+    for (const id of actors.keys()) if (!alive.has(id)) actors.delete(id);
+
+    // Sync real AI Assignments -> auto Drop-Pods on delegation & Golden Delivery Drones on completion!
+    const tasks = next.assignments || [];
+    tasks.forEach(tk => {
+      if (!seenAssignments.has(tk.id)) {
+        seenAssignments.add(tk.id);
+        if (initializedAssignments && (tk.status === 'RUNNING' || tk.status === 'QUEUED')) {
+          const target = actors.get(tk.botId);
+          if (target) dropPods.push({ gx: target.slotGx, gy: target.slotGy, gz: 6.5, title: tk.title || '新委派' });
+        }
+      }
+      if (tk.completedRecent && !rewardedCompletions.has(tk.id)) {
+        rewardedCompletions.add(tk.id);
+        const worker = actors.get(tk.botId);
+        const chief = (tk.reportTo && actors.get(tk.reportTo)) || Array.from(actors.values()).find(a => a.data.isMain);
+        if (worker && chief && worker !== chief) {
+          deliveryDrones.push({ gx: worker.gx, gy: worker.gy, tx: chief.gx, ty: chief.gy, progress: 0 });
+        } else if (worker) {
+          const wp = iso(worker.gx, worker.gy, 0.8);
+          spawnBurst(wp.x, wp.y, '#10B981', 22);
+          addCoins(100, wp.x, wp.y - 16, '🏆 任务交付 +100🪙!');
+        }
+      }
+    });
+    initializedAssignments = true;
+    updateTickerUI();
+    if (document.getElementById('dispatch-modal').classList.contains('open')) renderDispatchModal();
+    if (document.getElementById('dossier-modal').classList.contains('open')) renderDossierModal();
+  };
+
+  function addCoins(amount, x, y, label) {
+    const finalAmt = save.statue ? Math.round(amount * 1.5) : amount;
+    save.coins += finalAmt;
+    persist();
+    if (x !== undefined && y !== undefined) {
+      const txt = label ? (save.statue ? `${label} (金像×1.5)` : label) : `+${finalAmt}🪙`;
+      floatTexts.push({ x, y, text: txt, color: '#F59E0B', life: 1.15 });
+    }
+  }
+
+  window.triggerBoostEffect = function() {
+    partyUntil = performance.now() + 9000;
+    cam.shake = 5;
+    playSfx('up');
+    for (const a of actors.values()) {
+      a.jump = 1.0;
+      const p = iso(a.gx, a.gy, 1.0);
+      spawnBurst(p.x, p.y, '#F59E0B', 10);
+    }
+    addCoins(15, 0, -40, '⚡ 全员满血 +15🪙');
+  };
+
+  function spawnBoss() {
+    if (bugs.some(b => b.boss)) return;
+    playSfx('boss');
+    cam.shake = 10;
+    bugs.push({
+      gx: 6.9, gy: 7.2, tx: 6.9, ty: 7.2, hp: 12, maxHp: 12, boss: true, wobble: 0,
+    });
+    const p = iso(6.9, 7.2, 1.2);
+    spawnBurst(p.x, p.y, '#EF4444', 24);
+    floatTexts.push({ x: p.x, y: p.y - 24, text: '⚠️ 巨型故障Boss入侵! 快点击围剿!', color: '#EF4444', life: 1.6 });
+  }
+
+  function spawnBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 1.3 + Math.random() * 2.8;
+      particles.push({ x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 1.6, color, life: 1.0, r: 2.2 + Math.random() * 2.0 });
+    }
+  }
+
+  function roundRectPath(x, y, w, h, r) {
+    const rad = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y); ctx.lineTo(x + w - rad, y); ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
+    ctx.lineTo(x + w, y + h - rad); ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
+    ctx.lineTo(x + rad, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
+    ctx.lineTo(x, y + rad); ctx.quadraticCurveTo(x, y, x + rad, y); ctx.closePath();
+  }
+
+  function poly(pts, fill, stroke, lw = 1) {
+    ctx.beginPath(); ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+  }
+
+  function drawIsoBox(gx, gy, gw, gh, gz, h, topCol, leftCol, rightCol, strokeCol) {
+    const p0 = iso(gx, gy, gz + h), p1 = iso(gx + gw, gy, gz + h), p2 = iso(gx + gw, gy + gh, gz + h), p3 = iso(gx, gy + gh, gz + h);
+    const b1 = iso(gx + gw, gy, gz), b2 = iso(gx + gw, gy + gh, gz), b3 = iso(gx, gy + gh, gz);
+    poly([p3, p2, b2, b3], leftCol);
+    poly([p1, p2, b2, b1], rightCol);
+    poly([p0, p1, p2, p3], topCol, strokeCol, 0.9);
+  }
+
+  function drawArchitecture(t, pal, partyActive) {
+    drawIsoBox(0, 0, MAP_W, MAP_H, -0.5, 0.5, pal.floorWorkA, pal.slabLeft, pal.slabRight, pal.wallTrim);
+    for (let gx = 0; gx < MAP_W; gx++) {
+      for (let gy = 0; gy < MAP_H; gy++) {
+        const even = (gx + gy) % 2 === 0;
+        let col;
+        if (gy < 4.5 && gx < 6.5) col = even ? pal.floorCmdA : pal.floorCmdB;
+        else if (gy < 4.5) col = even ? pal.floorSrvA : pal.floorSrvB;
+        else if (gy >= 10) {
+          if (partyActive && gx >= 4 && gx <= 9) {
+            col = `hsla(${(gx * 45 + gy * 60 + Math.floor(t * 7) * 50) % 360}, 85%, ${state.dark ? '38%' : '76%'}, 0.9)`;
+          } else col = even ? pal.floorLoungeA : pal.floorLoungeB;
+        } else col = even ? pal.floorWorkA : pal.floorWorkB;
+        poly([iso(gx, gy, 0), iso(gx + 1, gy, 0), iso(gx + 1, gy + 1, 0), iso(gx, gy + 1, 0)], col, state.dark ? 'rgba(56,189,248,0.06)' : 'rgba(15,23,42,0.04)', 0.6);
+      }
+    }
+    drawIsoBox(-0.22, 0, 0.22, MAP_H, 0, WALL_Z, pal.wallTrim, pal.wallLeft, pal.wallRight);
+    drawIsoBox(0, -0.22, MAP_W, 0.22, 0, WALL_Z, pal.wallTrim, pal.wallLeft, pal.wallRight);
+
+    // Panoramic window + flying neon traffic
+    const w0 = iso(0.02, 5.2, 2.55), w1 = iso(0.02, 9.5, 2.55), w2 = iso(0.02, 9.5, 0.9), w3 = iso(0.02, 5.2, 0.9);
+    poly([w0, w1, w2, w3], state.dark ? '#061024' : '#7DD3FC', pal.accent, 1.5);
+    for (let c = 0; c < 2; c++) {
+      const cp = ((t * (0.28 + c * 0.14) + c * 0.5) % 1);
+      const cx = w0.x + (w1.x - w0.x) * cp, cy = w0.y + (w1.y - w0.y) * cp + 11 + c * 8;
+      ctx.strokeStyle = c === 0 ? '#FBBF24' : '#F472B6'; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx - 11, cy + 5.5); ctx.stroke();
+    }
+
+    // Telemetry Screen on Back-Left Wall
+    const s0 = iso(0.02, 1.0, 2.6), s1 = iso(0.02, 4.0, 2.6), s2 = iso(0.02, 4.0, 1.1), s3 = iso(0.02, 1.0, 1.1);
+    poly([s0, s1, s2, s3], '#09162B', pal.accent, 1.4);
+    ctx.strokeStyle = '#34D399'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    for (let k = 0; k <= 8; k++) {
+      const r = k / 8, wx = s0.x + (s1.x - s0.x) * r, wy = (s0.y + s3.y) * 0.5 + (s1.y - s0.y) * r + Math.sin(t * 6 + k) * 4;
+      if (k === 0) ctx.moveTo(wx, wy); else ctx.lineTo(wx, wy);
+    }
+    ctx.stroke();
+
+    // Neon Banner on Back-Right Wall
+    const b0 = iso(1.4, 0.02, 2.55), b1 = iso(5.4, 0.02, 2.55), b2 = iso(5.4, 0.02, 1.45), b3 = iso(1.4, 0.02, 1.45);
+    poly([b0, b1, b2, b3], '#0F1E38', pal.violet, 1.3);
+    const bc = iso(3.4, 0.02, 1.95);
+    ctx.save(); ctx.translate(bc.x, bc.y); ctx.rotate(Math.atan2(TILE_H * 0.5, TILE_W * 0.5));
+    ctx.fillStyle = '#38BDF8'; ctx.font = '700 10px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('TAIXU CYBER LAB', 0, 3); ctx.restore();
+  }
+
+  function drawSakuraTree(gx, gy, t) {
+    drawIsoBox(gx - 0.5, gy - 0.5, 1.0, 1.0, 0, 0.25, '#334155', '#1E293B', '#0F172A', '#F472B6');
+    const base = iso(gx, gy, 0.25);
+    ctx.strokeStyle = '#78350F'; ctx.lineWidth = 5;
+    ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.quadraticCurveTo(base.x - 4, base.y - 16, base.x + 2, base.y - 28); ctx.stroke();
+    const crowns = [[-12, -28, 12], [11, -26, 11], [0, -36, 14], [-6, -33, 11], [8, -32, 10]];
+    crowns.forEach(([ox, oy, r], i) => {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(244,114,182,0.88)' : 'rgba(251,182,206,0.92)';
+      ctx.beginPath(); ctx.arc(base.x + ox, base.y + oy + Math.sin(t * 2 + i) * 1.2, r, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  function drawFurnitureItem(kind, gx, gy, t, pal) {
+    if (kind === 'HOLO') {
+      drawIsoBox(gx - 0.65, gy - 0.65, 1.3, 1.3, 0, 0.34, pal.deskTop, pal.deskSide, pal.slabRight, pal.accent);
+      const c = iso(gx, gy, 1.05); holoSpinBoost *= 0.94; const spin = t * 1.6 + holoSpinBoost;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      const g = ctx.createRadialGradient(c.x, c.y, 2, c.x, c.y, 34);
+      g.addColorStop(0, 'rgba(56,189,248,0.55)'); g.addColorStop(1, 'rgba(56,189,248,0)');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(c.x, c.y, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(c.x, c.y, 14, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, 14 * Math.abs(Math.cos(spin)), 14, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = pal.violet; ctx.beginPath(); ctx.ellipse(c.x, c.y, 19, 6, 0.25, 0, Math.PI * 2); ctx.stroke();
+    } else if (kind === 'SERVER') {
+      const over = performance.now() < overclockUntil;
+      drawIsoBox(gx - 0.42, gy - 0.35, 0.84, 0.7, 0, 1.85, '#1E293B', '#0F172A', '#090F1C', over ? pal.warm : pal.accent);
+      for (let r = 0; r < 4; r++) {
+        const lp = iso(gx, gy + 0.36, 0.35 + r * 0.38);
+        ctx.fillStyle = over ? '#FBBF24' : (Math.sin(t * 5 + gx * 2 + r) > 0 ? '#34D399' : '#38BDF8');
+        ctx.beginPath(); ctx.arc(lp.x - 4, lp.y, 2, 0, Math.PI * 2); ctx.fill();
+        ctx.fillRect(lp.x, lp.y - 1, 8, 2);
+      }
+    } else if (kind === 'SOFA') {
+      drawIsoBox(gx, gy, 2.6, 0.85, 0, 0.32, '#6366F1', '#4F46E5', '#4338CA');
+      drawIsoBox(gx, gy, 2.6, 0.24, 0.32, 0.36, '#818CF8', '#6366F1', '#4F46E5');
+      drawIsoBox(gx + 0.5, gy + 1.15, 1.5, 0.65, 0, 0.22, pal.deskTop, pal.deskSide, pal.slabRight, pal.warm);
+    } else if (kind === 'VENDING') {
+      drawIsoBox(gx - 0.4, gy - 0.35, 0.8, 0.7, 0, 1.55, '#EF4444', '#DC2626', '#B91C1C', '#FCA5A5');
+      const vp = iso(gx, gy + 0.36, 0.95);
+      ctx.fillStyle = '#E0F2FE'; roundRectPath(vp.x - 8, vp.y - 10, 16, 16, 3); ctx.fill();
+      ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🥤', vp.x, vp.y + 2);
+    } else if (kind === 'COFFEE_BAR') {
+      drawIsoBox(gx - 0.6, gy - 0.4, 1.2, 0.8, 0, 0.55, '#FDE68A', '#F59E0B', '#D97706', pal.warm);
+      drawIsoBox(gx - 0.25, gy - 0.2, 0.5, 0.4, 0.55, 0.42, '#334155', '#1E293B', '#0F172A');
+    } else if (kind === 'ARCADE') {
+      drawIsoBox(gx - 0.36, gy - 0.36, 0.72, 0.72, 0, 1.35, '#8B5CF6', '#7C3AED', '#5B21B6', '#C4B5FD');
+      const sp = iso(gx, gy + 0.36, 0.88);
+      ctx.fillStyle = '#090D16'; roundRectPath(sp.x - 7, sp.y - 7, 14, 11, 2); ctx.fill();
+      ctx.fillStyle = (Math.floor(t * 4 + gy) % 2 === 0) ? '#34D399' : '#F472B6';
+      ctx.fillRect(sp.x - 4, sp.y - 4, 8, 4);
+    } else if (kind === 'JUKEBOX') {
+      const party = performance.now() < partyUntil;
+      drawIsoBox(gx - 0.38, gy - 0.35, 0.76, 0.7, 0, 1.25, '#EC4899', '#DB2777', '#9D174D', '#FBCFE8');
+      const jp = iso(gx, gy, 1.45);
+      ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(party ? '🎶' : '🎵', jp.x, jp.y - (party ? Math.abs(Math.sin(t * 8)) * 6 : 0));
+    } else if (kind === 'PLANT') {
+      drawIsoBox(gx - 0.22, gy - 0.22, 0.44, 0.44, 0, 0.34, '#D97706', '#B45309', '#92400E');
+      const pp = iso(gx, gy, 0.45);
+      ctx.fillStyle = '#10B981'; ctx.beginPath(); ctx.arc(pp.x, pp.y - 10, 8, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawDesk(a, t, pal) {
+    const gx = a.slotGx, gy = a.slotGy;
+    const active = a.data.state !== 'IDLE' || a.data.waiting;
+    const col = stateColor(a.data.state, a.data.waiting, pal);
+    const w = a.data.isMain ? 1.38 : (save.deskLv >= 2 ? 1.18 : 1.04);
+    const rim = save.deskLv >= 3 ? '#F472B6' : (active ? col : pal.wallTrim);
+    if (save.deskLv >= 2) {
+      const gp = iso(gx, gy, 0.02);
+      ctx.fillStyle = save.deskLv >= 3 ? 'rgba(244,114,182,0.18)' : 'rgba(56,189,248,0.16)';
+      ctx.beginPath(); ctx.ellipse(gp.x, gp.y, 28, 14, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    drawIsoBox(gx - w * 0.5, gy - 0.32, w, 0.62, 0, 0.38, pal.deskTop, pal.deskSide, pal.slabRight, rim);
+    drawIsoBox(gx - 0.34, gy - 0.22, 0.30, 0.08, 0.38, 0.32, pal.screen, pal.screen, pal.screen, col);
+    drawIsoBox(gx + 0.04, gy - 0.22, 0.30, 0.08, 0.38, 0.32, pal.screen, pal.screen, pal.screen, col);
+    if (save.deskLv >= 3) {
+      drawIsoBox(gx - 0.14, gy - 0.26, 0.28, 0.08, 0.74, 0.26, pal.screen, pal.screen, pal.screen, '#F472B6');
+    }
+    // Real Active Assignment 3D Hologram Card above workstation!
+    if (a.data.taskTitle) {
+      const hp = iso(gx, gy - 0.15, save.deskLv >= 3 ? 1.25 : 0.98);
+      const tTitle = a.data.taskTitle.length > 9 ? a.data.taskTitle.slice(0, 8) + '…' : a.data.taskTitle;
+      const txt = `📋 ${tTitle} · ${a.data.taskElapsed || 0}s`;
+      ctx.font = '700 8.5px sans-serif';
+      const tw = ctx.measureText(txt).width + 10;
+      ctx.fillStyle = 'rgba(2,132,199,0.90)';
+      roundRectPath(hp.x - tw * 0.5, hp.y - 8, tw, 14, 5); ctx.fill();
+      ctx.fillStyle = '#FFFFFF'; ctx.textAlign = 'center';
+      ctx.fillText(txt, hp.x, hp.y + 2);
+    }
+  }
+
+  function drawBug(bug, dt, t) {
+    bug.wobble += dt * 9;
+    const dist = Math.hypot(bug.tx - bug.gx, bug.ty - bug.gy);
+    if (dist > 0.05) {
+      const sp = (bug.boss ? 0.45 : 1.15) * dt;
+      bug.gx += ((bug.tx - bug.gx) / dist) * Math.min(sp, dist);
+      bug.gy += ((bug.ty - bug.gy) / dist) * Math.min(sp, dist);
+    } else {
+      bug.tx = 1.5 + Math.random() * (MAP_W - 3.0);
+      bug.ty = 4.8 + Math.random() * (MAP_H - 6.0);
+    }
+    const p = iso(bug.gx, bug.gy, 0.15 + Math.abs(Math.sin(bug.wobble)) * 0.15);
+    const r = bug.boss ? 17 : 8.5;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + r * 0.7, r * 0.9, r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    // Glitch aura
+    ctx.fillStyle = bug.boss ? '#DC2626' : '#EF4444';
+    ctx.beginPath(); ctx.arc(p.x, p.y, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#FCA5A5'; ctx.lineWidth = 1.6; ctx.stroke();
+    // Angry cyber eyes
+    ctx.fillStyle = '#FEF08A';
+    ctx.beginPath(); ctx.arc(p.x - r * 0.35, p.y - 2, bug.boss ? 3.2 : 1.8, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + r * 0.35, p.y - 2, bug.boss ? 3.2 : 1.8, 0, Math.PI * 2); ctx.fill();
+    if (bug.boss) {
+      // Boss HP Bar
+      ctx.fillStyle = 'rgba(15,23,42,0.85)';
+      roundRectPath(p.x - 26, p.y - 30, 52, 7, 3.5); ctx.fill();
+      ctx.fillStyle = '#EF4444';
+      roundRectPath(p.x - 25, p.y - 29, 50 * Math.max(0, bug.hp / bug.maxHp), 5, 2.5); ctx.fill();
+    }
+  }
+
+  function hitBug(bug, dmg) {
+    bug.hp -= dmg;
+    const p = iso(bug.gx, bug.gy, 0.3);
+    playSfx('zap');
+    spawnBurst(p.x, p.y, '#EF4444', bug.boss ? 10 : 14);
+    if (bug.hp <= 0) {
+      const idx = bugs.indexOf(bug);
+      if (idx >= 0) bugs.splice(idx, 1);
+      cam.shake = bug.boss ? 12 : 4;
+      playSfx('up');
+      const rewardCoins = bug.boss ? 150 : 18;
+      spawnBurst(p.x, p.y, '#FBBF24', bug.boss ? 32 : 14);
+      addCoins(rewardCoins, p.x, p.y - 12, bug.boss ? `🏆 击破Boss +${rewardCoins}🪙!` : `💥 灭虫 +${rewardCoins}🪙`);
+      if (window.TaixuBridge) window.TaixuBridge.onGameEvent(bug.boss ? 50 : 10);
+    }
+  }
+
+  function drawCharacterBody(a, t, pal, partyActive) {
+    const b = a.data;
+    const col = stateColor(b.state, b.waiting, pal);
+    const p = iso(a.gx, a.gy, 0);
+    const walking = Math.hypot(a.tx - a.gx, a.ty - a.gy) > 0.05;
+    a.jump *= 0.88;
+    const danceBob = (partyActive && b.state === 'IDLE') ? Math.abs(Math.sin(t * 9 + a.slotGx)) * 6 : 0;
+    const bob = a.jump * 15 + danceBob + (walking ? Math.abs(Math.sin(t * 11)) * 3.5 : (b.state !== 'IDLE' ? Math.sin(t * 5) * 1.5 : 0));
+    const py = p.y - bob;
+
+    if (b.id === state.selectedId) {
+      ctx.strokeStyle = col; ctx.lineWidth = 2.2;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 19, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 10, 5, 0, 0, Math.PI * 2); ctx.fill();
+
+    // Unlocked Cyber Mecha Energy Wings!
+    if (save.wings) {
+      const flap = Math.sin(t * 6 + a.slotGx) * 3;
+      ctx.save(); ctx.globalAlpha = 0.78;
+      poly([{ x: p.x - 4, y: py - 12 }, { x: p.x - 19, y: py - 22 + flap }, { x: p.x - 14, y: py - 7 + flap }], '#38BDF8');
+      poly([{ x: p.x + 4, y: py - 12 }, { x: p.x + 19, y: py - 22 + flap }, { x: p.x + 14, y: py - 7 + flap }], '#F472B6');
+      ctx.restore();
+    } else if (b.isMain) {
+      poly([{ x: p.x - 9, y: py - 12 }, { x: p.x + 9, y: py - 12 }, { x: p.x + 12, y: py + 1 }, { x: p.x - 12, y: py + 1 }], '#DC2626');
+    }
+
+    const stride = walking ? Math.sin(t * 11) * 3.2 : 0;
+    ctx.fillStyle = '#1E293B';
+    ctx.fillRect(p.x - 5, py - 4 + stride * 0.4, 3.6, 6.5);
+    ctx.fillRect(p.x + 1.4, py - 4 - stride * 0.4, 3.6, 6.5);
+
+    ctx.fillStyle = b.color || pal.accent;
+    roundRectPath(p.x - 8.5, py - 17, 17, 13.5, 5.5); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fillRect(p.x - 1.2, py - 15, 2.4, 6);
+
+    const armY = (b.state !== 'IDLE' || partyActive) ? Math.sin(t * 12) * 3 : 0;
+    ctx.fillStyle = b.color || pal.accent;
+    roundRectPath(p.x - 11.5, py - 16 + armY, 3.6, 8.5, 1.8); ctx.fill();
+    roundRectPath(p.x + 7.9, py - 16 - armY, 3.6, 8.5, 1.8); ctx.fill();
+
+    ctx.fillStyle = '#FDE6D2';
+    ctx.beginPath(); ctx.arc(p.x, py - 24, 8.8, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = b.isMain ? '#1E293B' : (b.color || pal.violet);
+    if (a.hairStyle === 0) {
+      ctx.beginPath(); ctx.arc(p.x, py - 26, 9, Math.PI, Math.PI * 2); ctx.fill();
+    } else if (a.hairStyle === 1) {
+      ctx.beginPath(); ctx.arc(p.x, py - 26, 9, Math.PI * 0.85, Math.PI * 2.15); ctx.fill();
+      poly([{ x: p.x - 6, y: py - 32 }, { x: p.x - 1, y: py - 37 }, { x: p.x + 3, y: py - 32 }], ctx.fillStyle);
+    } else if (a.hairStyle === 2) {
+      ctx.beginPath(); ctx.arc(p.x, py - 26, 9.2, Math.PI * 0.75, Math.PI * 2.25); ctx.fill();
+    } else if (a.hairStyle === 3) {
+      ctx.beginPath(); ctx.arc(p.x, py - 26, 9, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(p.x + 8, py - 29, 3.8, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.beginPath(); ctx.arc(p.x, py - 26, 9, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillRect(p.x - 8.8, py - 26, 2.6, 7.5); ctx.fillRect(p.x + 6.2, py - 26, 2.6, 7.5);
+    }
+    if (b.isMain) {
+      poly([{ x: p.x - 5.5, y: py - 33 }, { x: p.x - 4.5, y: py - 39 }, { x: p.x, y: py - 35.5 }, { x: p.x + 4.5, y: py - 39 }, { x: p.x + 5.5, y: py - 33 }], '#FBBF24');
+    }
+    ctx.fillStyle = '#0F172A';
+    ctx.beginPath(); ctx.arc(p.x - 3, py - 23.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + 3, py - 23.5, 1.3, 0, Math.PI * 2); ctx.fill();
+    if (a.hasGlasses) {
+      ctx.strokeStyle = pal.accent; ctx.lineWidth = 1.1;
+      ctx.strokeRect(p.x - 6.2, py - 25.5, 5, 3.5); ctx.strokeRect(p.x + 1.2, py - 25.5, 5, 3.5);
+    } else if (a.hasHeadset) {
+      ctx.strokeStyle = '#10B981'; ctx.lineWidth = 1.8;
+      ctx.beginPath(); ctx.arc(p.x, py - 25, 9.6, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+    }
+  }
+
+  function drawLabelsOverlay(list, pal, partyActive) {
+    const placed = [];
+    ctx.font = '600 9.5px sans-serif';
+    list.forEach(a => {
+      const b = a.data, col = stateColor(b.state, b.waiting, pal), p = iso(a.gx, a.gy, 0);
+      const raw = b.name || 'Bot';
+      const label = (b.id === state.selectedId || raw.length <= 6) ? raw : raw.split('·').pop().trim();
+      const tw = ctx.measureText(label).width, w = tw + 12, h = 15;
+      let lx = p.x, ly = p.y + 10;
+      for (const prev of placed) {
+        if (Math.abs(lx - prev.x) < (w + prev.w) * 0.48 && Math.abs(ly - prev.y) < 15) ly = prev.y + 15.5;
+      }
+      placed.push({ x: lx, y: ly, w });
+      ctx.fillStyle = state.dark ? 'rgba(15,23,42,0.88)' : 'rgba(255,255,255,0.92)';
+      roundRectPath(lx - w * 0.5, ly, w, h, 7.5); ctx.fill();
+      ctx.strokeStyle = b.id === state.selectedId ? col : 'rgba(148,163,184,0.5)';
+      ctx.lineWidth = b.id === state.selectedId ? 1.5 : 0.9; ctx.stroke();
+      ctx.fillStyle = pal.ink; ctx.textAlign = 'center'; ctx.fillText(label, lx, ly + 10.5);
+
+      const activeBubble = b.bubble || (partyActive && b.state === 'IDLE' ? '🎵 嗨起来!' : (a.idleBubbleTimer > 0 ? a.idleBubble : ''));
+      if (activeBubble) {
+        const bt = activeBubble.length > 13 ? activeBubble.slice(0, 12) + '…' : activeBubble;
+        const bw = ctx.measureText(bt).width + 14;
+        ctx.fillStyle = state.dark ? 'rgba(15,23,42,0.95)' : 'rgba(255,255,255,0.97)';
+        roundRectPath(p.x - bw * 0.5, p.y - 54, bw, 17, 8.5); ctx.fill();
+        ctx.strokeStyle = col; ctx.lineWidth = 1.1; ctx.stroke();
+        ctx.fillStyle = col; ctx.fillText(bt, p.x, p.y - 42.5);
+      }
+    });
+  }
+
+  function drawCat(c, dt, t) {
+    const dist = Math.hypot(c.tx - c.gx, c.ty - c.gy);
+    if (dist > 0.05) {
+      const sp = 0.85 * dt;
+      c.gx += ((c.tx - c.gx) / dist) * Math.min(sp, dist); c.gy += ((c.ty - c.gy) / dist) * Math.min(sp, dist);
+      c.dir = c.tx >= c.gx ? 1 : -1; c.step += dt * 11;
+    } else {
+      c.wait -= dt;
+      if (c.wait <= 0) { c.tx = 1.2 + Math.random() * (MAP_W - 2.4); c.ty = 2.0 + Math.random() * (MAP_H - 3.0); c.wait = 2.2 + Math.random() * 4.0; }
+    }
+    const p = iso(c.gx, c.gy, 0), hop = dist > 0.05 ? Math.abs(Math.sin(c.step)) * 2.5 : 0;
+    ctx.fillStyle = c.color;
+    roundRectPath(p.x - 6.5, p.y - 7.5 - hop, 13, 7.5, 3.8); ctx.fill();
+    ctx.beginPath(); ctx.arc(p.x + c.dir * 5.5, p.y - 9.5 - hop, 4.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = c.ear;
+    poly([{ x: p.x + c.dir * 3, y: p.y - 13 - hop }, { x: p.x + c.dir * 4.5, y: p.y - 17 - hop }, { x: p.x + c.dir * 7, y: p.y - 13 - hop }], c.ear);
+  }
+
+  let lastTs = performance.now();
+  function drawScene(nowMs) {
+    const dt = Math.min(0.05, (nowMs - lastTs) / 1000);
+    lastTs = nowMs;
+    const t = nowMs / 1000;
+    const partyActive = nowMs < partyUntil;
+
+    try {
+      if (canvas.clientWidth > 0 && (canvas.clientWidth !== vw || canvas.clientHeight !== vh)) resize();
+      const pal = palette();
+      const grad = ctx.createLinearGradient(0, 0, 0, vh);
+      grad.addColorStop(0, pal.bgTop); grad.addColorStop(1, pal.bgBot);
+      ctx.fillStyle = grad; ctx.fillRect(0, 0, vw, vh);
+
+      // Passive Coin Generation & Bug / Golden Orb Spawner
+      coinTickTimer -= dt;
+      if (coinTickTimer <= 0) {
+        coinTickTimer = Math.max(1.2, 4.2 - save.deskLv * 0.9);
+        const listArr = Array.from(actors.values());
+        if (listArr.length > 0) {
+          const working = listArr.filter(a => a.data.state !== 'IDLE');
+          const lucky = working.length > 0
+            ? working[Math.floor(Math.random() * working.length)]
+            : listArr[Math.floor(Math.random() * listArr.length)];
+          const mult = lucky.data.state !== 'IDLE' ? 4 : 1;
+          const gain = save.deskLv * 2 * mult;
+          const lp = iso(lucky.gx, lucky.gy, 0.8);
+          addCoins(gain, lp.x, lp.y, lucky.data.state !== 'IDLE' ? `⚡ 实干产币 +${gain}🪙` : `+${gain}🪙`);
+        }
+        if (!goldenOrb && Math.random() < 0.22) {
+          goldenOrb = { gx: 2 + Math.random() * 10, gy: 4 + Math.random() * 8, life: 7.0 };
+        }
+      }
+      bugSpawnTimer -= dt;
+      if (bugSpawnTimer <= 0) {
+        bugSpawnTimer = 6.5 + Math.random() * 5.0;
+        if (bugs.length < 4) {
+          const bx = 2 + Math.random() * 10, by = 5 + Math.random() * 7;
+          bugs.push({ gx: bx, gy: by, tx: bx, ty: by, hp: 1, maxHp: 1, boss: false, wobble: 0 });
+        }
+      }
+
+      cam.x += (cam.targetX - cam.x) * 0.16;
+      cam.y += (cam.targetY - cam.y) * 0.16;
+      cam.zoom += (cam.targetZoom - cam.zoom) * 0.16;
+      const sx = cam.shake > 0.2 ? (Math.random() - 0.5) * cam.shake : 0;
+      const sy = cam.shake > 0.2 ? (Math.random() - 0.5) * cam.shake : 0;
+      cam.shake *= 0.86;
+
+      ctx.save();
+      ctx.translate(vw * 0.5 + cam.x + sx, vh * 0.5 + cam.y + sy);
+      ctx.scale(cam.zoom, cam.zoom);
+
+      drawArchitecture(t, pal, partyActive);
+
+      const list = Array.from(actors.values());
+      // Autonomous AI movement
+      list.forEach((a, idx) => {
+        if (a.idleBubbleTimer > 0) a.idleBubbleTimer -= dt;
+        if (a.data.state === 'IDLE' && !a.data.waiting) {
+          const d = Math.hypot(a.tx - a.gx, a.ty - a.gy);
+          if (d < 0.06) {
+            a.idleTimer -= dt;
+            if (a.idleTimer <= 0 && nowMs > standupUntil) {
+              if (partyActive) { a.tx = 5.0 + (idx % 4) * 1.1; a.ty = 11.0 + Math.floor(idx / 4) * 0.9; a.idleTimer = 2.5; a.slacking = false; }
+              else {
+                const goDesk = Math.random() < 0.34;
+                const spot = LEISURE_SPOTS[Math.floor(Math.random() * LEISURE_SPOTS.length)];
+                a.tx = goDesk ? a.slotGx : spot.gx + (Math.random() - 0.5) * 0.5;
+                a.ty = goDesk ? a.slotGy + 0.55 : spot.gy + (Math.random() - 0.5) * 0.4;
+                a.slacking = !goDesk && Math.random() < 0.38;
+                a.idleBubble = a.slacking ? '💤 偷偷摸鱼中…' : spot.bubble;
+                a.idleBubbleTimer = a.slacking ? 6.5 : 3.5;
+                a.idleTimer = 4.5 + Math.random() * 4.5;
+              }
+            }
+          }
+        }
+        const d = Math.hypot(a.tx - a.gx, a.ty - a.gy);
+        if (d > 0.02) {
+          const sp = (a.data.state !== 'IDLE' ? 1.8 : 1.1) * dt;
+          a.gx += ((a.tx - a.gx) / d) * Math.min(sp, d); a.gy += ((a.ty - a.gy) / d) * Math.min(sp, d);
+        }
+      });
+
+      // Roomba update
+      const turbo = nowMs < roomba.turboUntil ? 3.4 : 1.0;
+      roomba.gx += roomba.vx * dt * turbo; roomba.gy += roomba.vy * dt * turbo;
+      if (roomba.gx < 1.0 || roomba.gx > MAP_W - 1.0) roomba.vx *= -1;
+      if (roomba.gy < 4.8 || roomba.gy > MAP_H - 1.0) roomba.vy *= -1;
+
+      // Depth-sorted 3D Render Queue
+      const queue = [
+        { depth: 5.7, fn: () => drawFurnitureItem('HOLO', 3.5, 2.2, t, pal) },
+        { depth: 9.3, fn: () => drawFurnitureItem('SERVER', 8.2, 1.1, t, pal) },
+        { depth: 10.7, fn: () => drawFurnitureItem('SERVER', 9.6, 1.1, t, pal) },
+        { depth: 12.1, fn: () => drawFurnitureItem('SERVER', 11.0, 1.1, t, pal) },
+        { depth: 13.5, fn: () => drawFurnitureItem('SERVER', 12.4, 1.1, t, pal) },
+        { depth: 12.2, fn: () => drawFurnitureItem('SOFA', 1.6, 10.6, t, pal) },
+        { depth: 19.8, fn: () => drawFurnitureItem('VENDING', 9.2, 10.6, t, pal) },
+        { depth: 21.9, fn: () => drawFurnitureItem('COFFEE_BAR', 11.2, 10.7, t, pal) },
+        { depth: 23.5, fn: () => drawFurnitureItem('ARCADE', 13.0, 10.5, t, pal) },
+        { depth: 24.8, fn: () => drawFurnitureItem('ARCADE', 13.0, 11.8, t, pal) },
+        { depth: 17.6, fn: () => drawFurnitureItem('JUKEBOX', 6.8, 10.8, t, pal) },
+        { depth: 1.4, fn: () => drawFurnitureItem('PLANT', 0.7, 0.7, t, pal) },
+        { depth: 13.8, fn: () => drawFurnitureItem('PLANT', 0.7, 13.1, t, pal) },
+        { depth: orangeCat.gx + orangeCat.gy, fn: () => drawCat(orangeCat, dt, t) },
+        { depth: tuxedoCat.gx + tuxedoCat.gy, fn: () => drawCat(tuxedoCat, dt, t) },
+        { depth: roomba.gx + roomba.gy - 0.2, fn: () => {
+          const p = iso(roomba.gx, roomba.gy, 0.06);
+          ctx.fillStyle = turbo > 1 ? '#F59E0B' : '#0EA5E9';
+          ctx.beginPath(); ctx.ellipse(p.x, p.y, 9, 5, 0, 0, Math.PI * 2); ctx.fill();
+        }},
+      ];
+      if (save.sakura) queue.push({ depth: 6.9 + 7.1, fn: () => drawSakuraTree(6.9, 7.1, t) });
+      if (save.statue) queue.push({ depth: 6.9 + 4.6, fn: () => {
+        drawIsoBox(6.4, 4.1, 1.0, 1.0, 0, 0.32, '#FDE68A', '#F59E0B', '#B45309', '#FEF08A');
+        const sp2 = iso(6.9, 4.6, 0.35);
+        ctx.fillStyle = '#FBBF24'; roundRectPath(sp2.x - 7, sp2.y - 24, 14, 22, 4); ctx.fill();
+        ctx.beginPath(); ctx.arc(sp2.x, sp2.y - 30, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('👑', sp2.x, sp2.y - 36 + Math.sin(t * 3) * 2);
+      }});
+      if (save.barista) {
+        const bd = Math.hypot(baristaBot.tx - baristaBot.gx, baristaBot.ty - baristaBot.gy);
+        if (bd > 0.06) {
+          const bsp = 1.9 * dt;
+          baristaBot.gx += ((baristaBot.tx - baristaBot.gx) / bd) * Math.min(bsp, bd);
+          baristaBot.gy += ((baristaBot.ty - baristaBot.gy) / bd) * Math.min(bsp, bd);
+        } else {
+          baristaBot.wait -= dt;
+          if (baristaBot.wait <= 0) {
+            if (!baristaBot.hasCup) {
+              const workers = list.filter(a => a.data.state !== 'IDLE');
+              const pick = workers.length > 0 ? workers[Math.floor(Math.random() * workers.length)] : list[Math.floor(Math.random() * list.length)];
+              if (pick) {
+                baristaBot.hasCup = true; baristaBot.targetBotId = pick.data.id;
+                baristaBot.tx = pick.gx + 0.35; baristaBot.ty = pick.gy + 0.25; baristaBot.wait = 0.8;
+              } else baristaBot.wait = 2.0;
+            } else {
+              const rec = actors.get(baristaBot.targetBotId);
+              if (rec) {
+                const rp2 = iso(rec.gx, rec.gy, 0.8);
+                playSfx('coin'); spawnBurst(rp2.x, rp2.y, '#F59E0B', 10);
+                addCoins(18, rp2.x, rp2.y - 12, '☕ 特浓续杯 +18🪙');
+              }
+              baristaBot.hasCup = false; baristaBot.tx = 11.2; baristaBot.ty = 11.2; baristaBot.wait = 2.5;
+            }
+          }
+        }
+        queue.push({ depth: baristaBot.gx + baristaBot.gy, fn: () => {
+          const bp2 = iso(baristaBot.gx, baristaBot.gy, 0.1);
+          ctx.fillStyle = '#F59E0B'; roundRectPath(bp2.x - 7, bp2.y - 13, 14, 11, 4); ctx.fill();
+          ctx.fillStyle = '#0F172A'; ctx.fillRect(bp2.x - 4, bp2.y - 10, 8, 4);
+          if (baristaBot.hasCup) { ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('☕', bp2.x, bp2.y - 16); }
+        }});
+      }
+      bugs.forEach(bug => queue.push({ depth: bug.gx + bug.gy, fn: () => drawBug(bug, dt, t) }));
+      list.forEach(a => {
+        queue.push({ depth: a.slotGx + a.slotGy, fn: () => drawDesk(a, t, pal) });
+        queue.push({ depth: a.gx + a.gy, fn: () => drawCharacterBody(a, t, pal, partyActive) });
+      });
+      queue.sort((a, b) => a.depth - b.depth).forEach(item => item.fn());
+
+      // Hexagon Command Shield Dome + Bug Repel!
+      if (save.shield) {
+        const sc = iso(3.5, 2.2, 0.9);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(56,189,248,0.55)'; ctx.fillStyle = 'rgba(56,189,248,0.08)'; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(sc.x, sc.y + 8, 86, 46, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.restore();
+        shieldZapCooldown -= dt;
+        if (shieldZapCooldown <= 0) {
+          const intruder = bugs.find(b => b.gx < 6.6 && b.gy < 5.0);
+          if (intruder) {
+            shieldZapCooldown = 0.9;
+            const ip = iso(intruder.gx, intruder.gy, 0.3);
+            lasers.push({ x0: sc.x, y0: sc.y - 10, x1: ip.x, y1: ip.y, life: 1.0, col: '#34D399' });
+            hitBug(intruder, 1);
+          }
+        }
+      }
+
+      // 3D Collaboration Energy Arcs between delegating & executing Bots!
+      (state.links || []).forEach((lk, li) => {
+        const fa = actors.get(lk.from), ta = actors.get(lk.to);
+        if (!fa || !ta) return;
+        const p0 = iso(fa.gx, fa.gy, 0.85), p1 = iso(ta.gx, ta.gy, 0.85);
+        const mx = (p0.x + p1.x) * 0.5, my = Math.min(p0.y, p1.y) - 34;
+        const col = lk.failed ? '#EF4444' : (lk.active ? '#38BDF8' : 'rgba(167,139,250,0.55)');
+        ctx.save();
+        ctx.strokeStyle = col; ctx.lineWidth = lk.active ? 2.0 : 1.2;
+        ctx.setLineDash([5, 4]); ctx.lineDashOffset = -t * 24;
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.quadraticCurveTo(mx, my, p1.x, p1.y); ctx.stroke();
+        ctx.setLineDash([]);
+        if (lk.active) {
+          const prog = (t * 0.75 + li * 0.31) % 1;
+          const u = 1 - prog;
+          const ox = u * u * p0.x + 2 * u * prog * mx + prog * prog * p1.x;
+          const oy = u * u * p0.y + 2 * u * prog * my + prog * prog * p1.y;
+          ctx.fillStyle = '#FDE047';
+          ctx.beginPath(); ctx.arc(ox, oy, 3.8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      });
+
+      // Golden Idea Orb
+      if (goldenOrb) {
+        goldenOrb.life -= dt;
+        if (goldenOrb.life <= 0) goldenOrb = null;
+        else {
+          const gp = iso(goldenOrb.gx, goldenOrb.gy, 1.1 + Math.sin(t * 4) * 0.2);
+          ctx.save(); ctx.globalCompositeOperation = 'lighter';
+          const g = ctx.createRadialGradient(gp.x, gp.y, 2, gp.x, gp.y, 22);
+          g.addColorStop(0, '#FDE047'); g.addColorStop(1, 'rgba(250,204,21,0)');
+          ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gp.x, gp.y, 22, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+          ctx.font = '14px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('🌟', gp.x, gp.y + 5);
+        }
+      }
+
+      // Sakura falling petals
+      if (save.sakura) {
+        petals.forEach(pt => {
+          pt.gz -= dt * pt.s; pt.gx += Math.sin(t + pt.gy) * dt * 0.2;
+          if (pt.gz <= 0) { pt.gz = 2.6; pt.gx = 3.5 + Math.random() * 7; pt.gy = 3.5 + Math.random() * 7; }
+          const pp = iso(pt.gx, pt.gy, pt.gz);
+          ctx.fillStyle = 'rgba(244,114,182,0.85)';
+          ctx.beginPath(); ctx.ellipse(pp.x, pp.y, 3, 1.8, t * 2, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+
+      // Armed Laser Patrol Drone
+      drone.angle += dt * (0.8 + save.droneLv * 0.25);
+      drone.gx = 7.0 + Math.sin(drone.angle) * 4.5;
+      drone.gy = 6.5 + Math.cos(drone.angle * 0.7) * 3.8;
+      const dp = iso(drone.gx, drone.gy, 1.95 + Math.sin(t * 3.5) * 0.14);
+      ctx.fillStyle = save.droneLv >= 2 ? '#F472B6' : pal.accent;
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, 6 + save.droneLv, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = pal.ink; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(dp.x, dp.y, 10 + save.droneLv * 2, 0, Math.PI * 2); ctx.stroke();
+
+      // Auto-Laser zapping Bugs when droneLv >= 2!
+      if (save.droneLv >= 2 && bugs.length > 0) {
+        drone.laserCooldown -= dt;
+        if (drone.laserCooldown <= 0) {
+          drone.laserCooldown = save.droneLv >= 3 ? 0.65 : 1.35;
+          const target = bugs[0];
+          const tp = iso(target.gx, target.gy, 0.3);
+          lasers.push({ x0: dp.x, y0: dp.y, x1: tp.x, y1: tp.y, life: 1.0, col: '#38BDF8' });
+          hitBug(target, 1);
+        }
+      }
+
+      // Draw Lasers with HDR Additive Bloom + Orbital Task Drop-Pods + Golden Delivery Drones
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      for (let i = lasers.length - 1; i >= 0; i--) {
+        const ls = lasers[i]; ls.life -= dt * 4.5;
+        if (ls.life <= 0) { lasers.splice(i, 1); continue; }
+        ctx.strokeStyle = ls.col; ctx.globalAlpha = ls.life; ctx.lineWidth = 3.2;
+        ctx.beginPath(); ctx.moveTo(ls.x0, ls.y0); ctx.lineTo(ls.x1, ls.y1); ctx.stroke();
+      }
+      ctx.restore();
+
+      // Orbital Task Drop-Pods streaking from sky onto target desk!
+      for (let i = dropPods.length - 1; i >= 0; i--) {
+        const pod = dropPods[i];
+        pod.gz -= dt * 11.5;
+        const pp = iso(pod.gx, pod.gy, Math.max(0.2, pod.gz));
+        ctx.strokeStyle = '#38BDF8'; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pp.x, pp.y - 38); ctx.lineTo(pp.x, pp.y); ctx.stroke();
+        ctx.fillStyle = '#FBBF24';
+        ctx.beginPath(); ctx.arc(pp.x, pp.y, 7, 0, Math.PI * 2); ctx.fill();
+        if (pod.gz <= 0.25) {
+          dropPods.splice(i, 1);
+          cam.shake = 7;
+          playSfx('boss');
+          ripples.push({ x: pp.x, y: pp.y + 6, r: 6, life: 1.0 });
+          spawnBurst(pp.x, pp.y, '#38BDF8', 20);
+          floatTexts.push({ x: pp.x, y: pp.y - 16, text: `🎯 接令: ${pod.title}`, color: '#0284C7', life: 1.3 });
+        }
+      }
+
+      // Golden Delivery Drones carrying completed results back to Chief!
+      for (let i = deliveryDrones.length - 1; i >= 0; i--) {
+        const dd = deliveryDrones[i];
+        dd.progress += dt * 0.75;
+        const gx = dd.gx + (dd.tx - dd.gx) * dd.progress;
+        const gy = dd.gy + (dd.ty - dd.gy) * dd.progress;
+        const arcZ = 1.1 + Math.sin(dd.progress * Math.PI) * 1.4;
+        const dp2 = iso(gx, gy, arcZ);
+        ctx.fillStyle = '#FBBF24';
+        ctx.beginPath(); ctx.arc(dp2.x, dp2.y, 6.5, 0, Math.PI * 2); ctx.fill();
+        ctx.font = '11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('📦', dp2.x, dp2.y - 8);
+        if (dd.progress >= 1) {
+          deliveryDrones.splice(i, 1);
+          playSfx('up');
+          spawnBurst(dp2.x, dp2.y, '#10B981', 24);
+          addCoins(100, dp2.x, dp2.y - 14, '🏆 任务交付 +100🪙!');
+        }
+      }
+
+      drawLabelsOverlay(list, pal, partyActive);
+
+      // Ripples & Dynamic Cyber Weather (Neon Rain / Aurora Snow)
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp3 = ripples[i]; rp3.r += dt * 42; rp3.life -= dt * 1.6;
+        if (rp3.life <= 0) { ripples.splice(i, 1); continue; }
+        ctx.strokeStyle = `rgba(56,189,248,${rp3.life})`; ctx.lineWidth = 1.6;
+        ctx.beginPath(); ctx.ellipse(rp3.x, rp3.y, rp3.r, rp3.r * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
+      }
+      if (save.weather === 'rain' || save.weather === 'snow') {
+        const isRain = save.weather === 'rain';
+        weatherDrops.forEach((wd, wi) => {
+          wd.y += dt * (isRain ? 340 : 68) * wd.spd;
+          wd.x += dt * (isRain ? -75 : Math.sin(t + wi) * 22);
+          if (wd.y > 310) { wd.y = -310; wd.x = (Math.random() - 0.5) * 760; }
+          if (isRain) {
+            ctx.strokeStyle = wi % 3 === 0 ? 'rgba(244,114,182,0.45)' : 'rgba(56,189,248,0.45)';
+            ctx.lineWidth = 1.3;
+            ctx.beginPath(); ctx.moveTo(wd.x, wd.y); ctx.lineTo(wd.x - 4, wd.y + 13); ctx.stroke();
+          } else {
+            ctx.fillStyle = 'rgba(255,255,255,0.82)';
+            ctx.beginPath(); ctx.arc(wd.x, wd.y, 2.2 * wd.spd, 0, Math.PI * 2); ctx.fill();
+          }
+        });
+      }
+
+      // Particles & Floating Texts
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i]; pt.x += pt.vx; pt.y += pt.vy; pt.vy += 0.08; pt.life -= 0.024;
+        if (pt.life <= 0) { particles.splice(i, 1); continue; }
+        ctx.globalAlpha = pt.life; ctx.fillStyle = pt.color;
+        ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      for (let i = floatTexts.length - 1; i >= 0; i--) {
+        const ft = floatTexts[i]; ft.y -= 0.85; ft.life -= 0.018;
+        if (ft.life <= 0) { floatTexts.splice(i, 1); continue; }
+        ctx.globalAlpha = ft.life; ctx.fillStyle = ft.color;
+        ctx.font = '700 12px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText(ft.text, ft.x, ft.y);
+      }
+      ctx.globalAlpha = 1;
+      ctx.restore();
+    } catch (_) {}
+    requestAnimationFrame(drawScene);
+  }
+
+  // Touch pan, pinch-zoom & hit-test
+  const pointers = new Map();
+  let lastDist = 0, moved = false, downPos = null, lastTapTime = 0;
+  canvas.addEventListener('pointerdown', e => {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) { moved = false; downPos = { x: e.clientX, y: e.clientY }; }
+    lastDist = 0;
+  });
+  canvas.addEventListener('pointermove', e => {
+    const prev = pointers.get(e.pointerId); if (!prev) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 1) {
+      const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+      if (downPos && Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) moved = true;
+      cam.targetX += dx; cam.targetY += dy;
+    } else if (pointers.size === 2) {
+      moved = true;
+      const pts = Array.from(pointers.values());
+      const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (lastDist > 0) cam.targetZoom = Math.max(0.45, Math.min(2.4, cam.targetZoom * (dist / lastDist)));
+      lastDist = dist;
+    }
+  });
+  canvas.addEventListener('pointerup', e => {
+    pointers.delete(e.pointerId);
+    if (!moved && pointers.size === 0 && downPos) handleTap(downPos.x, downPos.y);
+    lastDist = 0;
+  });
+  canvas.addEventListener('pointercancel', e => { pointers.delete(e.pointerId); lastDist = 0; });
+
+  function handleTap(sx, sy) {
+    const wx = (sx - (vw * 0.5 + cam.x)) / cam.zoom;
+    const wy = (sy - (vh * 0.5 + cam.y)) / cam.zoom;
+    const now = performance.now();
+
+    // 1. Tap Golden Idea Orb!
+    if (goldenOrb) {
+      const gp = iso(goldenOrb.gx, goldenOrb.gy, 1.1);
+      if (Math.hypot(wx - gp.x, wy - gp.y) < 30) {
+        goldenOrb = null; playSfx('up'); cam.shake = 6;
+        spawnBurst(gp.x, gp.y, '#FDE047', 24);
+        addCoins(50, gp.x, gp.y - 12, '🌟 捕获黄金灵感 +50🪙!');
+        if (window.TaixuBridge) window.TaixuBridge.onGameEvent(25);
+        return;
+      }
+    }
+    // 2. Tap Glitch Bugs / Boss!
+    for (let i = bugs.length - 1; i >= 0; i--) {
+      const b = bugs[i], bp = iso(b.gx, b.gy, 0.25);
+      if (Math.hypot(wx - bp.x, wy - bp.y) < (b.boss ? 34 : 26)) {
+        // All nearby Bots also fire code lasers at Boss!
+        for (const a of actors.values()) {
+          const ap = iso(a.gx, a.gy, 0.7);
+          lasers.push({ x0: ap.x, y0: ap.y, x1: bp.x, y1: bp.y, life: 1.0, col: '#A78BFA' });
+        }
+        hitBug(b, 1);
+        return;
+      }
+    }
+    // 3. Tap Workstation 3D Task Hologram -> Open Mission Dossier for that Bot!
+    for (const a of actors.values()) {
+      if (a.data.taskTitle) {
+        const hp2 = iso(a.slotGx, a.slotGy - 0.15, save.deskLv >= 3 ? 1.25 : 0.98);
+        if (Math.abs(wx - hp2.x) < 42 && Math.abs(wy - hp2.y) < 16) {
+          openDossierModal(a.data.id);
+          return;
+        }
+      }
+    }
+    // 4. Tap Bot (includes Catch-Slacking bonus!)
+    for (const a of actors.values()) {
+      const p = iso(a.gx, a.gy, 0);
+      if (Math.hypot(wx - p.x, wy - (p.y - 14)) < 26) {
+        a.jump = 1.0;
+        if (a.slacking) {
+          a.slacking = false;
+          a.tx = a.slotGx; a.ty = a.slotGy + 0.55;
+          a.idleBubble = '😳 我在思考架构!!'; a.idleBubbleTimer = 3.5;
+          playSfx('up'); spawnBurst(p.x, p.y - 18, '#F59E0B', 16);
+          addCoins(25, p.x, p.y - 24, '🚨 抓包摸鱼 +25🪙!');
+          if (window.TaixuBridge) window.TaixuBridge.onGameEvent(15);
+          return;
+        }
+        playSfx('tap'); spawnBurst(p.x, p.y - 18, '#38BDF8', 8);
+        if (window.TaixuBridge) window.TaixuBridge.onSelectBot(a.data.id);
+        return;
+      }
+    }
+    // 4. Interactive Toys (Jukebox, Vending, Server, Holo, Cats, Roomba)
+    const jp = iso(6.8, 10.8, 0.8);
+    if (Math.hypot(wx - jp.x, wy - jp.y) < 30) {
+      partyUntil = now + 10000; playSfx('up'); spawnBurst(jp.x, jp.y, '#EC4899', 16);
+      addCoins(20, jp.x, jp.y - 14, '🎶 蹦迪狂欢 +20🪙');
+      return;
+    }
+    const vp = iso(9.2, 10.6, 0.8);
+    if (Math.hypot(wx - vp.x, wy - vp.y) < 30) {
+      playSfx('coin'); spawnBurst(vp.x, vp.y, '#EF4444', 12);
+      addCoins(12, vp.x, vp.y - 14, '🥤 快乐水补给 +12🪙');
+      return;
+    }
+    const sp = iso(10.3, 1.1, 1.0);
+    if (Math.hypot(wx - sp.x, wy - sp.y) < 52) {
+      overclockUntil = now + 7000; playSfx('up'); spawnBurst(sp.x, sp.y, '#10B981', 16);
+      addCoins(15, sp.x, sp.y - 14, '⚡ 算力超频 +15🪙');
+      return;
+    }
+    const hp = iso(3.5, 2.2, 0.9);
+    if (Math.hypot(wx - hp.x, wy - hp.y) < 34) {
+      holoSpinBoost = 15;
+      openDispatchModal('');
+      return;
+    }
+    for (const c of [orangeCat, tuxedoCat]) {
+      const cp = iso(c.gx, c.gy, 0);
+      if (Math.hypot(wx - cp.x, wy - (cp.y - 6)) < 24) {
+        playSfx('coin'); spawnBurst(cp.x, cp.y, '#A78BFA', 12);
+        addCoins(10, cp.x, cp.y - 12, '🐾 吸猫治愈 +10🪙');
+        return;
+      }
+    }
+    const rp = iso(roomba.gx, roomba.gy, 0.1);
+    if (Math.hypot(wx - rp.x, wy - rp.y) < 24) {
+      roomba.turboUntil = now + 7000; playSfx('zap'); addCoins(10, rp.x, rp.y - 10, '🧹 涡轮漂移 +10🪙');
+      return;
+    }
+
+    if (now - lastTapTime < 300) {
+      overviewMode = !overviewMode; fitCamera(overviewMode);
+    } else {
+      ripples.push({ x: wx, y: wy, r: 4, life: 0.85 });
+    }
+    lastTapTime = now;
+  }
+
+  requestAnimationFrame(drawScene);
+})();
+</script>
+</body>
+</html>

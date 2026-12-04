@@ -30,9 +30,9 @@ import org.koin.compose.viewmodel.koinViewModel
 import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
-import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
+import top.wkbin.taixu.ui.components.RuntimeIconMenu
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSegmentedControl
 import top.wkbin.taixu.ui.components.RuntimeTextButton
@@ -44,6 +44,8 @@ import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
 import top.wkbin.taixu.ui.miuix.Surface
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
@@ -55,6 +57,7 @@ fun BotsScreen(
     onOpenGroup: (String) -> Unit,
     onOpenBotChat: ((String) -> Unit)? = null,
     onOpenSession: ((String) -> Unit)? = null,
+    onOpenGroupStudio: ((String) -> Unit)? = null,
     viewModel: BotListViewModel = koinViewModel(),
 ) {
     val bots by viewModel.bots.collectAsStateWithLifecycle()
@@ -68,6 +71,8 @@ fun BotsScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var showInbox by rememberSaveable { mutableStateOf(false) }
+    var showConnectors by rememberSaveable { mutableStateOf(false) }
+    var takeoverUrl by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateBot by rememberSaveable { mutableStateOf(false) }
     var selectedTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
     var showTeamTemplates by rememberSaveable { mutableStateOf(false) }
@@ -98,38 +103,6 @@ fun BotsScreen(
                 onBack = onBack,
                 statusText = stringResource(R.string.fbot_subtitle),
                 actions = {
-                    RuntimeIconButton(
-                        onClick = { showInbox = true },
-                        contentDescription = stringResource(R.string.fbot_inbox_title),
-                    ) {
-                        Box {
-                            RuntimeIcon(RuntimeIconName.Checklist, Modifier.size(20.dp))
-                            if (inboxState.totalCount > 0) {
-                                Surface(
-                                    color = RuntimeTheme.colorScheme.error,
-                                    shape = CircleShape,
-                                    modifier = Modifier.align(Alignment.TopEnd),
-                                ) {
-                                    Text(
-                                        text = if (inboxState.totalCount > 99) "99+" else "${inboxState.totalCount}",
-                                        style = RuntimeTheme.typography.labelSmall,
-                                        color = RuntimeTheme.colorScheme.onError,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    RuntimeIconButton(
-                        onClick = {
-                            importLauncher.launch(
-                                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
-                            )
-                        },
-                        contentDescription = stringResource(R.string.fbot_import),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.FolderDownload, Modifier.size(20.dp))
-                    }
                     if (tab != TAB_MARKET) {
                         RuntimeIconButton(
                             onClick = { if (tab == TAB_BOTS) showCreateBot = true else showCreateGroup = true },
@@ -138,6 +111,64 @@ fun BotsScreen(
                             ),
                         ) {
                             RuntimeIcon(RuntimeIconName.Plus, Modifier.size(20.dp))
+                        }
+                    }
+                    RuntimeIconMenu(
+                        entries = listOf(
+                            DropdownEntry(
+                                items = listOf(
+                                    DropdownItem(
+                                        text = if (inboxState.totalCount > 0) {
+                                            "${stringResource(R.string.fbot_inbox_title)} (${inboxState.totalCount})"
+                                        } else {
+                                            stringResource(R.string.fbot_inbox_title)
+                                        },
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Checklist, mod.size(20.dp)) },
+                                        onClick = { showInbox = true },
+                                    ),
+                                    DropdownItem(
+                                        text = "连接器与网页授权",
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Extension, mod.size(20.dp)) },
+                                        onClick = { showConnectors = true },
+                                    ),
+                                    DropdownItem(
+                                        text = stringResource(R.string.fbot_team_import),
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Sparkles, mod.size(20.dp)) },
+                                        onClick = {
+                                            if (!uiState.busy) {
+                                                selectedTemplateId = null
+                                                showTeamTemplates = true
+                                            }
+                                        },
+                                    ),
+                                    DropdownItem(
+                                        text = stringResource(R.string.fbot_manage_member_groups),
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Tune, mod.size(20.dp)) },
+                                        onClick = { showManageGroups = true },
+                                    ),
+                                    DropdownItem(
+                                        text = stringResource(R.string.fbot_import),
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.FolderDownload, mod.size(20.dp)) },
+                                        onClick = {
+                                            importLauncher.launch(
+                                                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                                            )
+                                        },
+                                    ),
+                                ),
+                            ),
+                        ),
+                    ) {
+                        Box {
+                            RuntimeIcon(RuntimeIconName.More, Modifier.size(22.dp))
+                            if (inboxState.totalCount > 0) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .background(RuntimeTheme.colorScheme.error, CircleShape),
+                                )
+                            }
                         }
                     }
                 },
@@ -152,7 +183,7 @@ fun BotsScreen(
         val screenHeader: @Composable () -> Unit = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 RuntimeSegmentedControl(
                     options = listOf(
@@ -164,17 +195,10 @@ fun BotsScreen(
                     onSelect = { tab = it },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (tab == TAB_GROUPS) {
-                    RuntimeFilledTonalButton(
-                        onClick = { selectedTemplateId = null; showTeamTemplates = true },
-                        enabled = !uiState.busy,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Extension, Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.fbot_team_import))
-                    }
-                }
+                BotInboxBanner(
+                    inboxState = inboxState,
+                    onClick = { showInbox = true },
+                )
             }
         }
         Box(
@@ -185,6 +209,7 @@ fun BotsScreen(
             when (tab) {
                 TAB_BOTS -> BotList(
                     bots = bots,
+                    groupCount = groups.size,
                     modelProfiles = modelProfiles,
                     memberGroups = memberGroups,
                     sessionStates = sessionStates,
@@ -207,6 +232,8 @@ fun BotsScreen(
                     groups = groups,
                     adminName = { id -> bots.firstOrNull { it.id == id }?.name.orEmpty() },
                     onOpenGroup = onOpenGroup,
+                    onOpenStudio = onOpenGroupStudio ?: onOpenGroup,
+                    onImportTeam = { selectedTemplateId = null; showTeamTemplates = true },
                     onDeleteGroup = { pendingDeleteGroup = it },
                     contentPadding = scrollPadding,
                     header = screenHeader,
@@ -224,6 +251,14 @@ fun BotsScreen(
         }
     }
 
+    BotConnectorsOverlayHost(
+        showHub = showConnectors,
+        takeoverUrl = takeoverUrl,
+        onDismissHub = { showConnectors = false },
+        onOpenTakeoverUrl = { takeoverUrl = it },
+        onDismissTakeover = { takeoverUrl = null },
+        onOpenBotTemplates = { tab = TAB_MARKET },
+    )
     if (showCreateBot) {
         CreateBotDialog(
             groups = groups,

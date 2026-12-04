@@ -2,6 +2,8 @@ package top.wkbin.taixu.harness.bot.memory
 
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
+import top.wkbin.taixu.core.database.McpServerRepository
+import top.wkbin.taixu.core.database.repository.BotSecretRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 
 /**
@@ -19,6 +21,8 @@ class BotResidentMemory(
     private val memory: BotMemoryManager,
     private val scopedCoordinator: ScopedBotMemoryCoordinator? = null,
     private val botRepository: PersonaBotRepository? = null,
+    private val secretRepository: BotSecretRepository? = null,
+    private val mcpServerRepository: McpServerRepository? = null,
 ) {
     private data class Snapshot(val text: String, val capturedAt: Long)
 
@@ -47,6 +51,11 @@ class BotResidentMemory(
         snapshots.keys.removeAll { it.endsWith("@$sessionId") }
     }
 
+    /** 全局连接器或浏览器登录态变更后失效全部快照。 */
+    fun invalidateAll() {
+        snapshots.clear()
+    }
+
     private suspend fun build(botId: String, sessionId: String): String {
         val bot = botRepository?.getBot(botId)
         val groupId = if (bot != null && !bot.isPrivate) {
@@ -67,6 +76,10 @@ class BotResidentMemory(
             }
             if (groupContent.isNotEmpty()) {
                 appendRawSection("【本群共享记忆 · group/MEMORY.md】", groupContent, GROUP_CHARS)
+            }
+            val connectorSection = buildConnectorAwarenessSection(bot, secretRepository, mcpServerRepository)
+            if (connectorSection.isNotEmpty()) {
+                appendRawSection("【已就绪连接器与浏览器人机协同状态】", connectorSection, 1_000)
             }
             if (isNotEmpty()) {
                 appendLine()

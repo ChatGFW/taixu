@@ -26,10 +26,10 @@ class BrowserMcpToolsVisibilityTest {
             "browser.hook_reset", "browser.hook_hits", "browser.debug_status",
         ).forEach { assertFalse("默认门禁下不应注入 $it", it in names) }
         listOf(
-            "browser.open", "browser.snapshot", "browser.network_list", "browser.network_detail",
+            "browser.open", "browser.snapshot", "browser.request_takeover", "browser.network_list", "browser.network_detail",
         ).forEach { assertTrue("无门禁工具应保留 $it", it in names) }
-        // 31 个基础工具 - evaluate + network_detail = 31
-        assertEquals(31, names.size)
+        // 32 个基础工具（含 request_takeover） - evaluate + network_detail = 32
+        assertEquals(32, names.size)
     }
 
     @Test
@@ -39,8 +39,8 @@ class BrowserMcpToolsVisibilityTest {
         assertTrue("browser.hook_create" in names)
         assertFalse("browser.inject_script" in names)
         assertFalse("browser.evaluate" in names)
-        // 31 + 11 debug + 5 hook_* = 47
-        assertEquals(47, names.size)
+        // 32 + 11 debug + 5 hook_* = 48
+        assertEquals(48, names.size)
     }
 
     @Test
@@ -50,14 +50,14 @@ class BrowserMcpToolsVisibilityTest {
         assertTrue("browser.hook_hits" in names)
         assertFalse("browser.debug_state" in names)
         assertFalse("browser.evaluate" in names)
-        // 31 + 5 hook_* + 1 inject_script = 37
-        assertEquals(37, names.size)
+        // 32 + 5 hook_* + 1 inject_script = 38
+        assertEquals(38, names.size)
     }
 
     @Test
-    fun `all gates open expose the full 49-tool schema`() {
+    fun `all gates open expose the full 50-tool schema`() {
         val names = names(BrowserPreferences(allowEvalJs = true, allowHooks = true, allowCdp = true))
-        assertEquals(49, names.size)
+        assertEquals(50, names.size)
         assertTrue("browser.evaluate" in names)
         assertTrue("browser.debug_scope" in names)
     }

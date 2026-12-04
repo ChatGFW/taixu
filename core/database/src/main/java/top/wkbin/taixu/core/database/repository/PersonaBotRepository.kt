@@ -1,12 +1,15 @@
 package top.wkbin.taixu.core.database.repository
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
+import top.wkbin.taixu.core.database.BotDirectSessionDao
+import top.wkbin.taixu.core.database.BotDirectSessionEntity
 import top.wkbin.taixu.core.database.BotEntity
 import top.wkbin.taixu.core.database.BotGroupSessionDao
 import top.wkbin.taixu.core.database.BotMemberGroupEntity
@@ -46,6 +49,10 @@ interface PersonaBotRepository {
     suspend fun findBotByName(name: String): Bot?
     suspend fun saveBot(bot: Bot)
     suspend fun deleteBot(id: String)
+    fun observeDirectSessionIds(botId: String): Flow<List<String>> = flowOf(emptyList())
+    suspend fun listDirectSessionIds(botId: String): List<String> = emptyList()
+    suspend fun recordDirectSession(botId: String, sessionId: String, createdAt: Long = System.currentTimeMillis()) {}
+    suspend fun removeDirectSession(sessionId: String) {}
 }
 
 interface GroupChatRepository : GroupDeliveryRepository, GroupRoundRepository, GroupGovernanceRepository {
@@ -114,6 +121,7 @@ suspend fun deleteForBot(botId: String)
 class RoomPersonaBotRepository(
     private val dao: PersonaBotDao,
     private val groupSessionDao: BotGroupSessionDao? = null,
+    private val directSessionDao: BotDirectSessionDao? = null,
 ) : PersonaBotRepository {
     override fun observeBots(): Flow<List<Bot>> = dao.observeAll().map { rows -> rows.map { it.toModel() } }
 
@@ -134,8 +142,10 @@ class RoomPersonaBotRepository(
 
     override suspend fun getBotBySessionId(sessionId: String): Bot? {
         dao.findBySessionId(sessionId)?.let { return it.toModel() }
-        // 群维度会话不在 persona_bots.sessionId 上，需要经映射反查 Bot。
-        val botId = groupSessionDao?.findBotIdBySession(sessionId) ?: return null
+        // 群维度或历史私聊会话不在 persona_bots.sessionId 上，需要经映射反查 Bot。
+        val botId = directSessionDao?.findBotIdBySession(sessionId)
+            ?: groupSessionDao?.findBotIdBySession(sessionId)
+            ?: return null
         return dao.findById(botId)?.toModel()
     }
 
@@ -148,6 +158,20 @@ class RoomPersonaBotRepository(
     override suspend fun saveBot(bot: Bot) = dao.upsertWithMain(bot.toEntity())
 
     override suspend fun deleteBot(id: String) = dao.deleteById(id)
+
+    override fun observeDirectSessionIds(botId: String): Flow<List<String>> =
+        directSessionDao?.observeSessionIdsForBot(botId) ?: flowOf(emptyList())
+
+    override suspend fun listDirectSessionIds(botId: String): List<String> =
+        directSessionDao?.listSessionIdsForBot(botId).orEmpty()
+
+    override suspend fun recordDirectSession(botId: String, sessionId: String, createdAt: Long) {
+        directSessionDao?.insertIgnore(BotDirectSessionEntity(botId, sessionId, createdAt))
+    }
+
+    override suspend fun removeDirectSession(sessionId: String) {
+        directSessionDao?.deleteBySessionId(sessionId)
+    }
 }
 
 class RoomGroupChatRepository(

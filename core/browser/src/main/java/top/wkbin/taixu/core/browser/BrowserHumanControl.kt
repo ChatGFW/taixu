@@ -69,5 +69,6 @@ object BrowserHumanControl {
         "debug_status",
         "debug_state",
         "debug_scope",
+        "request_takeover",
     )
 }
