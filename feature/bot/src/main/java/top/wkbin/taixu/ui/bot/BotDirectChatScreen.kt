@@ -2,6 +2,7 @@ package top.wkbin.taixu.ui.bot
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,15 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -68,6 +67,7 @@ fun BotDirectChatScreen(
     viewModel: BotDirectChatViewModel = koinViewModel(),
 ) {
     val bot by viewModel.bot.collectAsStateWithLifecycle()
+    val directSessions by viewModel.directSessions.collectAsStateWithLifecycle()
     val messages by viewModel.messages.collectAsStateWithLifecycle()
     val createdGroupsByTurn by viewModel.createdGroupsByTurn.collectAsStateWithLifecycle()
     val runState by viewModel.runState.collectAsStateWithLifecycle()
@@ -86,6 +86,10 @@ fun BotDirectChatScreen(
     var pendingAttachments by remember { mutableStateOf<List<GroupAttachment>>(emptyList()) }
     var showApproval by remember { mutableStateOf(false) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var showSessionsDialog by rememberSaveable { mutableStateOf(false) }
+    var showConnectors by rememberSaveable { mutableStateOf(false) }
+    var takeoverUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    val (takeoverState, takeoverBus) = rememberBrowserTakeoverState()
 
     val attachmentPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments(),
@@ -100,8 +104,13 @@ fun BotDirectChatScreen(
     }
 
     val busy = runState == SessionRunState.RUNNING || runState == SessionRunState.WAITING_APPROVAL
+    val unseen = if (following) 0 else countUnseen(messages, anchorId)
     val chatEntries = remember(messages) { buildChatEntries(messages) }
     val yesterdayLabel = stringResource(R.string.fbot_yesterday)
+    val activeSessionTitle = remember(directSessions, bot?.sessionId) {
+        if (directSessions.size <= 1) null
+        else directSessions.firstOrNull { it.id == bot?.sessionId }?.title?.takeIf { it.isNotBlank() }
+    }
 
     LaunchedEffect(botId) { viewModel.bind(botId) }
     LaunchedEffect(Unit) { viewModel.notices.collect { snackbarHostState.showSnackbar(it) } }
@@ -115,7 +124,7 @@ fun BotDirectChatScreen(
     )
 
     val statusSubtitle = buildString {
-        bot?.role?.takeIf { it.isNotBlank() }?.let { append(it) }
+        activeSessionTitle?.let { append(it) } ?: bot?.role?.takeIf { it.isNotBlank() }?.let { append(it) }
         if (busy) {
             if (isNotEmpty()) append(" · ")
             append(stringResource(R.string.fbot_state_running))
@@ -133,16 +142,40 @@ fun BotDirectChatScreen(
                 statusText = statusSubtitle.ifBlank { null },
                 actions = {
                     RuntimeIconButton(
-                        onClick = { bot?.let { onOpenSettings(it.id) } },
+                        onClick = { viewModel.createNewDirectSession() },
                         enabled = bot != null,
-                        contentDescription = stringResource(R.string.fbot_bot_settings),
+                        contentDescription = stringResource(R.string.fbot_dm_new_session),
                     ) {
-                        RuntimeIcon(RuntimeIconName.Settings, Modifier.size(20.dp))
+                        RuntimeIcon(RuntimeIconName.Plus, Modifier.size(20.dp))
+                    }
+                    RuntimeIconButton(
+                        onClick = { showSessionsDialog = true },
+                        enabled = bot != null,
+                        contentDescription = stringResource(R.string.fbot_dm_sessions),
+                    ) {
+                        Box {
+                            RuntimeIcon(RuntimeIconName.Sessions, Modifier.size(20.dp))
+                            if (directSessions.size > 1) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(6.dp)
+                                        .background(RuntimeTheme.colorScheme.primary, CircleShape),
+                                )
+                            }
+                        }
                     }
                     RuntimeIconMenu(
                         entries = listOf(
                             DropdownEntry(
                                 items = buildList {
+                                    add(
+                                        DropdownItem(
+                                            text = stringResource(R.string.fbot_bot_settings),
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Settings, mod.size(20.dp)) },
+                                            onClick = { bot?.let { onOpenSettings(it.id) } },
+                                        ),
+                                    )
                                     val sessionId = bot?.sessionId
                                     if (onOpenWorkbench != null && sessionId != null) {
                                         add(
@@ -179,52 +212,20 @@ fun BotDirectChatScreen(
         ) {
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 if (messages.isEmpty()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(
-                                runtimeContentPadding(
-                                    horizontal = 20.dp,
-                                    top = 24.dp + padding.calculateTopPadding(),
-                                    bottom = 16.dp,
-                                ),
-                            ),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        bot?.let { current ->
-                            BotAvatar(current, 68.dp, active = busy)
-                            Spacer(Modifier.height(10.dp))
-                            Text(current.name, style = RuntimeTheme.typography.titleLarge)
-                            Text(
-                                current.role,
-                                style = RuntimeTheme.typography.bodySmall,
-                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                            )
-                            Spacer(Modifier.height(16.dp))
-                            val starters = if (current.isMainBot) {
-                                listOf(
-                                    stringResource(R.string.fbot_dm_empty_chief_1),
-                                    stringResource(R.string.fbot_dm_empty_chief_2),
-                                )
-                            } else {
-                                listOf(stringResource(R.string.fbot_dm_empty_member_1))
-                            }
-                            starters.forEach { starter ->
-                                RuntimeCard(
-                                    onClick = {
-                                        following = true
-                                        anchorId = null
-                                        viewModel.send(starter)
-                                    },
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                ) {
-                                    Text(starter, style = RuntimeTheme.typography.bodyMedium)
-                                }
-                            }
-                        }
-                    }
+                    BotDirectEmptyHero(
+                        bot = bot,
+                        busy = busy,
+                        contentPadding = runtimeContentPadding(
+                            horizontal = 20.dp,
+                            top = 24.dp + padding.calculateTopPadding(),
+                            bottom = 16.dp,
+                        ),
+                        onSendStarter = { starter ->
+                            following = true
+                            anchorId = null
+                            viewModel.send(starter)
+                        },
+                    )
                 } else {
                     LazyColumn(
                         state = listState,
@@ -262,18 +263,26 @@ fun BotDirectChatScreen(
                                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                                         horizontalArrangement = Arrangement.Start,
                                     ) {
-                                        RuntimeFilledTonalButton(onClick = { onOpenGroup(jump.groupId) }) {
-                                            RuntimeIcon(RuntimeIconName.Chat, Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text(stringResource(R.string.fbot_dm_enter_created_group, jump.groupName))
-                                            Spacer(Modifier.width(4.dp))
-                                            RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(16.dp))
-                                        }
+                                        BotCompactPill(
+                                            text = stringResource(R.string.fbot_dm_enter_created_group, jump.groupName),
+                                            leadingIcon = RuntimeIconName.Chat,
+                                            onClick = { onOpenGroup(jump.groupId) },
+                                        )
                                     }
                                 }
                             }
                         }
                     }
+                    ChatJumpLatestFab(
+                        visible = !following && listState.canScrollForward,
+                        unseen = unseen,
+                        onClick = {
+                            following = true
+                            anchorId = null
+                            scope.launch { listState.animateToBottom() }
+                        },
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = 10.dp),
+                    )
                 }
             }
 
@@ -286,9 +295,11 @@ fun BotDirectChatScreen(
                 },
             )
             approvals.firstOrNull()?.let { req ->
-                RuntimeTextButton(onClick = { showApproval = true }) {
-                    Text(stringResource(R.string.fbot_pending_action, approvals.size))
-                }
+                BotDirectApprovalBanner(
+                    count = approvals.size,
+                    toolHint = req.toolName,
+                    onClick = { showApproval = true },
+                )
                 if (showApproval) {
                     GroupApprovalDialog(
                         request = req,
@@ -299,6 +310,11 @@ fun BotDirectChatScreen(
                 }
             }
 
+            BrowserTakeoverBanner(
+                state = takeoverState,
+                onOpenTakeover = { takeoverUrl = takeoverState.activeUrl },
+                onReleaseQuick = { takeoverBus.releaseControlToBot() },
+            )
             GroupChatComposer(
                 members = emptyList(),
                 value = input,
@@ -318,9 +334,22 @@ fun BotDirectChatScreen(
                     pendingAttachments = emptyList()
                 },
                 onStop = viewModel::stop,
+                onOpenConnectors = { showConnectors = true },
             )
         }
     }
+
+    BotConnectorsOverlayHost(
+        showHub = showConnectors,
+        takeoverUrl = takeoverUrl,
+        targetBotId = bot?.id,
+        onDismissHub = { showConnectors = false },
+        onOpenTakeoverUrl = { takeoverUrl = it },
+        onDismissTakeover = { takeoverUrl = null },
+        onHandbackResume = if (takeoverState.helpRequested || busy) {
+            { url -> viewModel.send("我已在内置浏览器完成人工操作（$url），请继续刚才的任务。") }
+        } else null,
+    )
 
     if (confirmClear) {
         RuntimeAlertDialog(
@@ -338,6 +367,19 @@ fun BotDirectChatScreen(
                     Text(stringResource(R.string.fbot_cancel))
                 }
             },
+        )
+    }
+
+    if (showSessionsDialog && bot != null) {
+        BotDirectSessionsDialog(
+            sessions = directSessions,
+            activeSessionId = bot!!.sessionId,
+            yesterdayLabel = yesterdayLabel,
+            onDismiss = { showSessionsDialog = false },
+            onCreateNew = viewModel::createNewDirectSession,
+            onSelect = viewModel::switchDirectSession,
+            onRename = viewModel::renameDirectSession,
+            onDelete = viewModel::deleteDirectSession,
         )
     }
 }

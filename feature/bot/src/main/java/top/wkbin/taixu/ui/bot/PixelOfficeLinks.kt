@@ -186,34 +186,36 @@ private fun DrawScope.drawReportLink(
         moveTo(sx, sy)
         quadraticBezierTo(ctrlX, ctrlY, tx, ty)
     }
+    // 赛博霓虹光晕外层 + 虚线数据主干
     drawPath(
         line,
-        accent.copy(alpha = 0.3f * fade),
+        accent.copy(alpha = 0.16f * fade),
+        style = Stroke(width = max(2.5f, 1.4f * scale)),
+    )
+    drawPath(
+        line,
+        accent.copy(alpha = 0.45f * fade),
         style = Stroke(
-            width = max(1f, 0.42f * scale),
-            pathEffect = PathEffect.dashPathEffect(floatArrayOf(0.9f * scale, 0.7f * scale)),
+            width = max(1.2f, 0.52f * scale),
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(1.2f * scale, 0.8f * scale)),
         ),
     )
-    val dot = max(1f, 0.6f * scale)
+    val dot = max(1.2f, 0.65f * scale)
     for (i in 1 until 18) {
         val t = i / 18f
         val point = quadratic(sx, sy, ctrlX, ctrlY, tx, ty, t)
         val pulse = if (frozen) 1f else 0.72f + 0.28f * ((sin(now / 520.0 + i * 0.6).toFloat() + 1f) / 2f)
-        drawRect(
-            accent.copy(alpha = 0.62f * fade * pulse),
-            Offset(point.x - dot / 2f, point.y - dot / 2f),
-            Size(dot, dot),
+        drawCircle(
+            accent.copy(alpha = 0.68f * fade * pulse),
+            radius = dot * 0.6f,
+            center = point,
         )
     }
     if (link.active && !frozen) {
         val phase = (((now / 1500.0 + (link.taskId.hashCode() and 255) / 255.0) % 1.0) + 1.0) % 1.0
         val point = quadratic(sx, sy, ctrlX, ctrlY, tx, ty, phase.toFloat())
-        drawRect(
-            accent.copy(alpha = 0.22f),
-            Offset(point.x - 2.2f * scale, point.y - 2.2f * scale),
-            Size(4.4f * scale, 4.4f * scale),
-        )
-        drawRect(accent, Offset(point.x - 1f * scale, point.y - 1f * scale), Size(2f * scale, 2f * scale))
+        drawCircle(accent.copy(alpha = 0.26f), radius = 2.6f * scale, center = point)
+        drawCircle(accent, radius = 1.15f * scale, center = point)
     } else if (link.taskId !in walkingTaskIds && age <= 1_400L) {
         val t = (age / 1_400f).coerceIn(0f, 1f)
         val point = quadratic(sx, sy, ctrlX, ctrlY, tx, ty, t)

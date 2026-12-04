@@ -14,9 +14,9 @@ import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
@@ -44,13 +44,13 @@ internal fun roomSp(roomPx: Float, scale: Float, density: Density): TextUnit {
 }
 
 internal fun officePlaqueColors(state: BotAvatarState, waiting: Boolean): Pair<Color, Color> {
-    if (waiting) return Color(0xFF3A2A1E) to Color(0xFFF3D36B)
+    if (waiting) return Color(0xE62B1E12) to Color(0xFFFBBF24)
     return when (state) {
-        BotAvatarState.EXECUTING, BotAvatarState.ACTIVE -> Color(0xFF16324A) to Color(0xFF7EC8E3)
-        BotAvatarState.THINKING -> Color(0xFF5C4314) to Color(0xFFF3D36B)
-        BotAvatarState.BLOCKED, BotAvatarState.FAILED -> Color(0xFF5C2420) to Color(0xFFFFAB9A)
-        BotAvatarState.SUCCESS -> Color(0xFF1E4A32) to Color(0xFF8FD18A)
-        BotAvatarState.IDLE -> Color(0xFFF6E7C8) to Color(0xFF5C4030)
+        BotAvatarState.EXECUTING, BotAvatarState.ACTIVE -> Color(0xE60B2239) to Color(0xFF38BDF8)
+        BotAvatarState.THINKING -> Color(0xE622183B) to Color(0xFFC084FC)
+        BotAvatarState.BLOCKED, BotAvatarState.FAILED -> Color(0xE63B1418) to Color(0xFFF87171)
+        BotAvatarState.SUCCESS -> Color(0xE60D2B22) to Color(0xFF34D399)
+        BotAvatarState.IDLE -> Color(0xE60F172A) to Color(0xFFCBD5E1)
     }
 }
 
@@ -75,9 +75,9 @@ internal fun PixelOfficeChip(
             .heightIn(max = roomDp(if (wide) 14f else 7f, scale, density))
             .clipToBounds()
             .then(if (bubbleTag != null) Modifier.testTag(bubbleTag) else Modifier),
-        shape = RectangleShape,
+        shape = RoundedCornerShape(roomDp(2.2f, scale, density)),
         color = paper,
-        border = BorderStroke(roomDp(0.7f, scale, density), Color(PixelOfficeRoom.TRIM)),
+        border = BorderStroke(roomDp(0.55f, scale, density), ink.copy(alpha = 0.55f)),
     ) {
         Column(
             Modifier
@@ -122,6 +122,7 @@ internal fun OfficeObjectiveBoard(
     panY: Float,
     scale: Float,
     board: OfficeBoardSpec = OfficeSceneSpec.Default.boards.objective,
+    isLight: Boolean = true,
 ) {
     val density = LocalDensity.current
     Column(
@@ -138,14 +139,14 @@ internal fun OfficeObjectiveBoard(
     ) {
         Text(
             stringResource(R.string.fbot_pixel_office_banner),
-            color = Color(0xFFE6B674),
+            color = if (isLight) Color(0xFF0284C7) else Color(0xFF38BDF8),
             fontSize = roomSp(4.2f, scale, density),
             lineHeight = roomSp(5f, scale, density),
             maxLines = 1,
         )
         Text(
             stringResource(R.string.fbot_office_objective),
-            color = Color(0xFFF8F0DC).copy(alpha = 0.62f),
+            color = if (isLight) Color(0xFF475569) else Color(0xFF94A3B8),
             fontSize = roomSp(2.8f, scale, density),
             lineHeight = roomSp(3.4f, scale, density),
             maxLines = 1,
@@ -153,7 +154,7 @@ internal fun OfficeObjectiveBoard(
         if (!objective.isNullOrBlank()) {
             Text(
                 objective,
-                color = Color(0xFFF8F0DC),
+                color = if (isLight) Color(0xFF0F172A) else Color(0xFFE2E8F0),
                 fontSize = roomSp(3.5f, scale, density),
                 lineHeight = roomSp(4.5f, scale, density),
                 maxLines = 4,
@@ -174,7 +175,7 @@ internal fun OfficeScreenLabel(
     val density = LocalDensity.current
     Text(
         text = text.take(6),
-        color = Color(0xFF102030),
+        color = Color(0xFF7DD3FC),
         fontSize = roomSp(3f, scale, density),
         lineHeight = roomSp(3f, scale, density),
         fontWeight = FontWeight.Medium,

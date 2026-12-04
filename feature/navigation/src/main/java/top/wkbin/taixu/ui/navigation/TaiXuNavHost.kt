@@ -222,7 +222,7 @@ fun TaiXuNavHost(
                     )
                 }
             }
-            entry<BotsDestination> { GuardedEntry(BotsDestination) { BotsScreen(onBack = { if (activeStack.size > 1) popBack() else navigateMain(MainDestination.Agent) }, onOpenBot = { activeStack.push(BotsDestination, BotDetailDestination(it)) }, onOpenGroup = { activeStack.push(BotsDestination, GroupChatDestination(it)) }, onOpenBotChat = { activeStack.push(BotsDestination, BotDirectChatDestination(it)) }, onOpenSession = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }) } }
+            entry<BotsDestination> { GuardedEntry(BotsDestination) { BotsScreen(onBack = { if (activeStack.size > 1) popBack() else navigateMain(MainDestination.Agent) }, onOpenBot = { activeStack.push(BotsDestination, BotDetailDestination(it)) }, onOpenGroup = { activeStack.push(BotsDestination, GroupChatDestination(it)) }, onOpenBotChat = { activeStack.push(BotsDestination, BotDirectChatDestination(it)) }, onOpenSession = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }, onOpenGroupStudio = { activeStack.push(BotsDestination, GroupChatDestination(it, openStudio = true)) }) } }
             entry<WorkspaceDestination> {
                 GuardedEntry(WorkspaceDestination) {
                     WorkspaceScreen(
@@ -604,7 +604,7 @@ fun TaiXuNavHost(
             entry<GitRepositoryDestination> { destination -> GuardedEntry(destination) { GitScreen(projectName = destination.projectName, onBack = ::popBack, openChanges = destination.openChanges) } }
             entry<BotDirectChatDestination> { destination -> GuardedEntry(destination) { BotDirectChatScreen(botId = destination.botId, onBack = ::popBack, onOpenSettings = { activeStack.pushRaw(BotDetailDestination(it)) }, onOpenGroup = { activeStack.pushRaw(GroupChatDestination(it)) }, onOpenWorkbench = { sessionId -> chatViewModel.switchSession(sessionId); navigateMain(MainDestination.Agent) }) } }
             entry<BotDetailDestination> { destination -> GuardedEntry(destination) { BotDetailScreen(botId = destination.botId, onBack = ::popBack, onOpenSession = { _ -> activeStack.pushRaw(BotDirectChatDestination(destination.botId)) }) } }
-            entry<GroupChatDestination> { destination -> GuardedEntry(destination) { GroupChatScreen(groupId = destination.groupId, onBack = ::popBack, onOpenBot = { activeStack.pushRaw(BotDetailDestination(it)) }) } }
+            entry<GroupChatDestination> { destination -> GuardedEntry(destination) { GroupChatScreen(groupId = destination.groupId, onBack = ::popBack, onOpenBot = { activeStack.pushRaw(BotDetailDestination(it)) }, initialMode = if (destination.openStudio) top.wkbin.taixu.ui.bot.GroupChatViewMode.STUDIO else top.wkbin.taixu.ui.bot.GroupChatViewMode.CHAT) } }
     }
 
     // Keep entry state and ViewModels across pushes and pops in the shared navigation stack.

@@ -97,6 +97,7 @@ class BrowserMcpTools(
                 InvokeResult.okMessage(if (engine.scroll(tokenOf(args, engine), deltaY)) "scrolled=$deltaY" else "noop")
             }
             "browser.screenshot" -> InvokeResult.okImage("", engine.screenshot(tokenOf(args, engine), prefs))
+            "browser.request_takeover" -> handleBrowserRequestTakeover(engine, args)
             "browser.current_url" -> {
             val t = tokenOf(args, engine)
             InvokeResult.okMessage(engine.eventBus.urlOf(t.tabId) ?: t.url)
@@ -564,102 +565,18 @@ class BrowserMcpTools(
         private fun schema(
             properties: Map<String, String> = emptyMap(),
             required: List<String> = emptyList(),
-        ): JsonObject = schemaEl(properties.entries.associate { (name, type) ->
-            name to buildJsonObject { put("type", JsonPrimitive(type)) }
-        }, required)
-
-        /** 嵌套结构版 schema：属性值直接给 JsonElement（数组/对象等）。 */
-        private fun schemaEl(
-            properties: Map<String, JsonElement> = emptyMap(),
-            required: List<String> = emptyList(),
-        ): JsonObject = buildJsonObject {
-            put("type", JsonPrimitive("object"))
-            put("properties", buildJsonObject {
-                properties.forEach { (name, el) -> put(name, el) }
-            })
-            if (required.isNotEmpty()) {
-                put("required", JsonArray(required.map(::JsonPrimitive)))
-            }
-            put("additionalProperties", JsonPrimitive(false))
-        }
+        ): JsonObject = BrowserToolSchemas.schema(properties, required)
 
         private val NO_ARGS = schema(mapOf("tab" to "string"))
         private val URL = schema(mapOf("url" to "string", "tab" to "string"), listOf("url"))
         private val REF = schema(mapOf("ref" to "string", "tab" to "string"), listOf("ref"))
+        private val HOOK_CREATE_SCHEMA = BrowserToolSchemas.HOOK_CREATE_SCHEMA
+        private val INJECT_SCHEMA = BrowserToolSchemas.INJECT_SCHEMA
+        private val DEBUG_SET_BP_SCHEMA = BrowserToolSchemas.DEBUG_SET_BP_SCHEMA
+        private val DEBUG_STEP_SCHEMA = BrowserToolSchemas.DEBUG_STEP_SCHEMA
+        private val DEBUG_EVAL_SCHEMA = BrowserToolSchemas.DEBUG_EVAL_SCHEMA
+        private val DEBUG_SCOPE_SCHEMA = BrowserToolSchemas.DEBUG_SCOPE_SCHEMA
 
-        // ---- hook 工具的嵌套 schema 片段 ----
-        private val strT = buildJsonObject { put("type", JsonPrimitive("string")) }
-        private val intT = buildJsonObject { put("type", JsonPrimitive("integer")) }
-        private val boolT = buildJsonObject { put("type", JsonPrimitive("boolean")) }
-        private val objT = buildJsonObject { put("type", JsonPrimitive("object")) }
-
-        /** actions 数组：item 的 type 取值 log/block/redirect/mock/modify_headers/replace/fake_value。 */
-        private val ACTIONS_SCHEMA: JsonElement = buildJsonObject {
-            put("type", JsonPrimitive("array"))
-            put("items", buildJsonObject {
-                put("type", JsonPrimitive("object"))
-                put("properties", buildJsonObject {
-                    put("type", strT)
-                    put("captureBody", boolT)
-                    put("url", strT)
-                    put("status", intT)
-                    put("headers", objT)
-                    put("body", strT)
-                    put("request", objT)
-                    put("response", objT)
-                    put("code", strT)
-                    put("value", strT)
-                })
-                put("required", JsonArray(listOf(JsonPrimitive("type"))))
-            })
-        }
-
-        private val HOOK_CREATE_SCHEMA: JsonObject = schemaEl(
-            mapOf(
-                "type" to strT,
-                "target" to strT,
-                "name" to strT,
-                "method" to strT,
-                "tab" to strT,
-                "actions" to ACTIONS_SCHEMA,
-                "captureStack" to boolT,
-                "captureBody" to boolT,
-                "enabled" to boolT,
-            ),
-            listOf("type", "target"),
-        )
-        private val INJECT_SCHEMA: JsonObject = schemaEl(
-            mapOf(
-                "code" to strT,
-                "tab" to strT,
-                "persistent" to boolT,
-                "name" to strT,
-            ),
-            listOf("code"),
-        )
-
-        // ---- debug 工具 schema ----
-        private val DEBUG_SET_BP_SCHEMA: JsonObject = schemaEl(
-            mapOf(
-                "url" to strT,
-                "line" to intT,
-                "column" to intT,
-                "condition" to strT,
-                "tab" to strT,
-            ),
-            listOf("url", "line"),
-        )
-        private val DEBUG_STEP_SCHEMA: JsonObject = schemaEl(
-            mapOf("step" to strT, "tab" to strT),
-            listOf("step"),
-        )
-        private val DEBUG_EVAL_SCHEMA: JsonObject = schemaEl(
-            mapOf("expression" to strT, "frame" to intT, "tab" to strT),
-            listOf("expression"),
-        )
-        private val DEBUG_SCOPE_SCHEMA: JsonObject = schemaEl(
-            mapOf("frame" to intT, "scope" to intT, "tab" to strT),
-        )
         private val TOOLS: List<ToolSpec> = listOf(
             ToolSpec("browser.open", BrowserRisk.MEDIUM, BrowserCapability.OPEN, "打开新 tab；返回 tab ID", URL),
             ToolSpec("browser.navigate", BrowserRisk.MEDIUM, BrowserCapability.NAVIGATE, "当前或指定 tab 跳转到 URL", URL),
@@ -674,6 +591,13 @@ class BrowserMcpTools(
             ToolSpec("browser.press", BrowserRisk.HIGH, BrowserCapability.PRESS, "向当前焦点或指定 ref 发送按键", schema(mapOf("ref" to "string", "key" to "string", "tab" to "string"), listOf("key"))),
             ToolSpec("browser.scroll", BrowserRisk.LOW, BrowserCapability.SCROLL, "滚动当前页", schema(mapOf("deltaY" to "integer", "tab" to "string"))),
             ToolSpec("browser.screenshot", BrowserRisk.LOW, BrowserCapability.SCREENSHOT, "截图当前页", NO_ARGS),
+            ToolSpec(
+                "browser.request_takeover",
+                BrowserRisk.LOW,
+                BrowserCapability.SNAPSHOT,
+                "遇到登录框、扫码、短信验证码、人机验证或支付确认时调用：立即切换为人工接管状态并在聊天与工作室弹出接手提醒",
+                BrowserToolSchemas.REQUEST_TAKEOVER_SCHEMA,
+            ),
             ToolSpec("browser.current_url", BrowserRisk.LOW, BrowserCapability.PAGE_SOURCE, "取当前 URL", NO_ARGS),
             ToolSpec("browser.title", BrowserRisk.LOW, BrowserCapability.PAGE_SOURCE, "取当前 title", NO_ARGS),
             ToolSpec("browser.page_source", BrowserRisk.MEDIUM, BrowserCapability.PAGE_SOURCE, "页面 HTML", schema(mapOf("maxBytes" to "integer", "tab" to "string"))),

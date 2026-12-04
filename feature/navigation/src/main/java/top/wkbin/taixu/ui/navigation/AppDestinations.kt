@@ -59,7 +59,7 @@ sealed interface AppDestination : NavKey
 @Serializable data object BotsDestination : AppDestination
 @Serializable data class BotDirectChatDestination(val botId: String) : AppDestination
 @Serializable data class BotDetailDestination(val botId: String) : AppDestination
-@Serializable data class GroupChatDestination(val groupId: String) : AppDestination
+@Serializable data class GroupChatDestination(val groupId: String, val openStudio: Boolean = false) : AppDestination
 @Serializable data class WorkflowDestination(
     val projectName: String = "",
     val workflowId: String? = null,

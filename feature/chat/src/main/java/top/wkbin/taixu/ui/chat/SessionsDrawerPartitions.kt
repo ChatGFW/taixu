@@ -33,7 +33,6 @@ internal fun buildDrawerPartitions(
     val localPartition = partitionSessions(localSessions, workspaces)
     val remotes = attachRemoteProjects(partitionRemoteSessions(remoteSessions, remoteServers), projectsByServer)
     val bots = botSessions.filter { it.matches() && it.id !in hiddenBotSessionIds }
-        .filter { term.isNotEmpty() || it.id in botSessionGroups }
         .sortedByDescending { it.updatedAt }
     return DrawerPartitions(
         local = if (term.isEmpty()) localPartition

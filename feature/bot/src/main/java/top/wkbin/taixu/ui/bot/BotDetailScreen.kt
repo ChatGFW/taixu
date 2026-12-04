@@ -28,6 +28,7 @@ import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
+import top.wkbin.taixu.ui.components.RuntimeIconMenu
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSegmentedControl
 import top.wkbin.taixu.ui.components.RuntimeSwitch
@@ -39,6 +40,8 @@ import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
+import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
@@ -61,6 +64,8 @@ fun BotDetailScreen(
     var memoryHash by rememberSaveable(botId) { mutableStateOf<String?>(null) }
     var exportConfirm by rememberSaveable(botId) { mutableStateOf(false) }
     var includeHistory by rememberSaveable(botId) { mutableStateOf(true) }
+    var showConnectors by rememberSaveable(botId) { mutableStateOf(false) }
+    var takeoverUrl by rememberSaveable(botId) { mutableStateOf<String?>(null) }
     val bot = state.bot
 
     LaunchedEffect(botId) { viewModel.bind(botId) }
@@ -81,23 +86,27 @@ fun BotDetailScreen(
                     ) {
                         RuntimeIcon(RuntimeIconName.Chat, Modifier.size(20.dp))
                     }
-                    RuntimeIconButton(
-                        onClick = { exportConfirm = true },
-                        enabled = bot != null && !state.busy,
-                        contentDescription = stringResource(R.string.fbot_export),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.FolderDownload, Modifier.size(20.dp))
-                    }
-                    RuntimeIconButton(
-                        onClick = { confirmDelete = true },
-                        enabled = bot != null && !state.busy,
-                        contentDescription = stringResource(R.string.fbot_delete),
-                    ) {
-                        RuntimeIcon(
-                            RuntimeIconName.Trash,
-                            Modifier.size(20.dp),
-                            tint = RuntimeTheme.colorScheme.error,
-                        )
+                    if (bot != null) {
+                        RuntimeIconMenu(
+                            entries = listOf(
+                                DropdownEntry(
+                                    items = listOf(
+                                        DropdownItem(
+                                            text = stringResource(R.string.fbot_export),
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.FolderDownload, mod.size(20.dp)) },
+                                            onClick = { if (!state.busy) exportConfirm = true },
+                                        ),
+                                        DropdownItem(
+                                            text = stringResource(R.string.fbot_delete),
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Trash, mod.size(20.dp)) },
+                                            onClick = { if (!state.busy) confirmDelete = true },
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ) {
+                            RuntimeIcon(RuntimeIconName.More, Modifier.size(22.dp))
+                        }
                     }
                 },
             )
@@ -163,6 +172,7 @@ fun BotDetailScreen(
                     busy = state.busy,
                     mcpServers = mcpServers,
                     onSaveSecurity = viewModel::saveSecurity,
+                    onOpenConnectors = { showConnectors = true },
                     secretsPanel = {
                         BotSecretsPanel(
                             secrets = state.secrets,
@@ -236,6 +246,14 @@ fun BotDetailScreen(
             BotMemoryDiffDialog(hash, { memoryHash = null }) { viewModel.memoryDiff(activeRepoId, hash) }
         }
     }
+    BotConnectorsOverlayHost(
+        showHub = showConnectors,
+        takeoverUrl = takeoverUrl,
+        targetBotId = bot?.id,
+        onDismissHub = { showConnectors = false },
+        onOpenTakeoverUrl = { takeoverUrl = it },
+        onDismissTakeover = { takeoverUrl = null },
+    )
     if (exportConfirm && bot != null) {
         RuntimeAlertDialog(
             onDismissRequest = { exportConfirm = false },

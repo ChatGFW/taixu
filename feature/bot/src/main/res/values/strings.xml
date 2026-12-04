@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="fbot_title">群英</string>
+    <string name="fbot_title">Bot</string>
     <string name="fbot_tab_bots">团队</string>
     <string name="fbot_tab_groups">群聊</string>
     <string name="fbot_tab_market">市场</string>
@@ -247,4 +247,13 @@
     <string name="fbot_budget_adjust">调整额度</string>
     <string name="fbot_budget_limit">输入 + 输出 token 额度，0 表示不限</string>
     <string name="fbot_budget_edit_hint">默认额度只作用于新预算。调整已有预算不会清零消耗或重跑任务；保存后需在工作面板继续原任务。输入按请求字节保守预留，可能早于额度用尽受阻。</string>
+    <string name="fbot_dm_new_session">新建对话</string>
+    <string name="fbot_dm_sessions">私聊会话</string>
+    <string name="fbot_dm_sessions_count">私聊会话（%1$d）</string>
+    <string name="fbot_dm_session_active">当前</string>
+    <string name="fbot_dm_rename_session">重命名会话</string>
+    <string name="fbot_dm_rename_hint">输入新的会话标题</string>
+    <string name="fbot_dm_delete_session">删除会话</string>
+    <string name="fbot_dm_delete_session_confirm">确认删除「%1$s」？删除后消息记录不可恢复。</string>
+    <string name="fbot_search_placeholder">搜索 Bot 名称、职责或工作区…</string>
 </resources>

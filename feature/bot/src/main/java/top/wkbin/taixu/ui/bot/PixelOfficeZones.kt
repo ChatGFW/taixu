@@ -14,10 +14,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,15 +41,13 @@ private val OfficeZoneKind.label: Int get() = when (this) {
 
 private const val ZONE_WIDTH = 38f
 private const val ZONE_HEIGHT = 10.5f
-private val ZoneInk = Color(0xFF3A2A1E)
-private val ZoneWood = Color(0xFF5C4030)
-private val ZoneHighlight = Color(0xFF8A6242)
-private val ZoneShadow = Color(0xFF2A1C14)
-private val ZoneScrew = Color(0xFFD8C7A6)
-private val ZoneText = Color(0xFFF8F0DC)
-private val ZoneLed = Color(0xFFFFD54F)
+private val ZoneGlassBg = Color(0xDE0F172A)
+private val ZoneGlassBorder = Color(0x8838BDF8)
+private val ZoneTopAccent = Color(0xFF38BDF8)
+private val ZoneText = Color(0xFFF1F5F9)
+private val ZoneLed = Color(0xFF34D399)
 
-/** Wooden zone plaques mounted on the walls; they pan and scale with the room pixels. */
+/** 赛博玻璃区域标牌，随场景缩放与平移。 */
 @Composable
 internal fun OfficeZoneSigns(originX: Float, originY: Float, scale: Float, scene: OfficeSceneSpec = OfficeSceneSpec.Default) {
     val density = LocalDensity.current
@@ -83,7 +85,8 @@ internal fun OfficeZoneSigns(originX: Float, originY: Float, scale: Float, scene
                 Spacer(Modifier.weight(1f))
                 Box(
                     Modifier
-                        .size(roomDp(1.3f, scale, density))
+                        .size(roomDp(1.5f, scale, density))
+                        .clip(CircleShape)
                         .background(ZoneLed),
                 )
             }
@@ -93,19 +96,15 @@ internal fun OfficeZoneSigns(originX: Float, originY: Float, scale: Float, scene
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.plaque() {
     val unit = size.width / ZONE_WIDTH
-    drawRect(ZoneInk)
-    drawRect(ZoneWood, Offset(unit * 0.7f, unit * 0.7f), Size(size.width - unit * 1.4f, size.height - unit * 1.4f))
-    drawRect(ZoneHighlight, Offset(unit * 0.7f, unit * 0.7f), Size(size.width - unit * 1.4f, unit * 0.55f))
-    drawRect(
-        ZoneShadow,
-        Offset(unit * 0.7f, size.height - unit * 1.25f),
-        Size(size.width - unit * 1.4f, unit * 0.55f),
+    val radius = CornerRadius(unit * 2.2f, unit * 2.2f)
+    drawRoundRect(ZoneGlassBg, cornerRadius = radius)
+    drawRoundRect(ZoneGlassBorder, cornerRadius = radius, style = Stroke(width = (unit * 0.55f).coerceAtLeast(1f)))
+    drawLine(
+        ZoneTopAccent.copy(alpha = 0.7f),
+        Offset(unit * 2.4f, unit * 0.45f),
+        Offset(size.width - unit * 2.4f, unit * 0.45f),
+        strokeWidth = (unit * 0.45f).coerceAtLeast(1f),
     )
-    for (x in listOf(unit * 1.1f, size.width - unit * 1.9f)) {
-        for (y in listOf(unit * 1.1f, size.height - unit * 1.9f)) {
-            drawRect(ZoneScrew, Offset(x, y), Size(unit * 0.7f, unit * 0.7f))
-        }
-    }
 }
 
 @Composable

@@ -52,7 +52,15 @@ val botHarnessModule = module {
     single { GroupReplyFreshness(groups = get(), messages = get(), contextScope = get()) }
     single { BotMemoryManager(pathManager = get(), logger = get()) }
     single { ScopedBotMemoryCoordinator(memoryManager = get(), botRepository = get(), groupRepository = get()) }
-    single { BotResidentMemory(memory = get(), scopedCoordinator = get(), botRepository = get()) }
+    single {
+        BotResidentMemory(
+            memory = get(),
+            scopedCoordinator = get(),
+            botRepository = get(),
+            secretRepository = getOrNull(),
+            mcpServerRepository = getOrNull(),
+        )
+    }
     single<BotMemoryModelResolver> {
         BotMemoryModelResolver { modelId, variant ->
             runCatching { get<ProviderClient>().resolveConfigured(modelId, variant) }.getOrNull()

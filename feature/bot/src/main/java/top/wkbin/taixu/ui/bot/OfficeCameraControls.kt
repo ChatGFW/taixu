@@ -13,9 +13,9 @@ import top.wkbin.taixu.ui.miuix.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -32,6 +32,7 @@ internal fun OfficeCameraControls(
     metrics: OfficeMetrics,
     navigationVisible: Boolean = false,
     onToggleNavigation: (() -> Unit)? = null,
+    isLight: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     val zoomIn = stringResource(R.string.fbot_pixel_office_zoom_in)
@@ -48,16 +49,17 @@ internal fun OfficeCameraControls(
             .testTag("office-camera-controls"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        OfficeCameraButton("office-camera-zoom-in", zoomIn, OfficeCameraGlyph.ZOOM_IN) {
+        OfficeCameraButton("office-camera-zoom-in", zoomIn, OfficeCameraGlyph.ZOOM_IN, isLight = isLight) {
             metrics.zoomBy(1.35f)
         }
-        OfficeCameraButton("office-camera-zoom-out", zoomOut, OfficeCameraGlyph.ZOOM_OUT) {
+        OfficeCameraButton("office-camera-zoom-out", zoomOut, OfficeCameraGlyph.ZOOM_OUT, isLight = isLight) {
             metrics.zoomBy(1f / 1.35f)
         }
         OfficeCameraButton(
             tag = "office-camera-fit",
             label = if (fitted) reset else fit,
             glyph = OfficeCameraGlyph.FIT,
+            isLight = isLight,
         ) {
             if (metrics.isFitted) metrics.recenter() else metrics.fitToView()
         }
@@ -67,6 +69,7 @@ internal fun OfficeCameraControls(
                 label = if (navigationVisible) hidePaths else showPaths,
                 glyph = OfficeCameraGlyph.ROUTE,
                 active = navigationVisible,
+                isLight = isLight,
                 onClick = onToggleNavigation,
             )
         }
@@ -79,29 +82,47 @@ private fun OfficeCameraButton(
     label: String,
     glyph: OfficeCameraGlyph,
     active: Boolean = false,
+    isLight: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val bg = when {
+        isLight && active -> Color(0xFFE0F2FE)
+        isLight -> Color(0xEBF8FBFF)
+        active -> Color(0xE61E3A5F)
+        else -> Color(0xE61E293B)
+    }
+    val border = when {
+        isLight && active -> Color(0xFF0284C7)
+        isLight -> Color(0x8838BDF8)
+        active -> Color(0xFF38BDF8)
+        else -> Color(0x6638BDF8)
+    }
     Surface(
         onClick = onClick,
         modifier = Modifier
             .size(48.dp)
             .testTag(tag)
             .semantics { contentDescription = label },
-        shape = RectangleShape,
-        color = if (active) Color(0xFFD8F4FF) else Color(0xFFF6F0E4),
-        border = BorderStroke(2.dp, Color(PixelOfficeRoom.TRIM)),
+        shape = RoundedCornerShape(14.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
         shadowElevation = 2.dp,
     ) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            CameraGlyph(glyph)
+            CameraGlyph(glyph, active, isLight)
         }
     }
 }
 
 @Composable
-private fun CameraGlyph(glyph: OfficeCameraGlyph) {
+private fun CameraGlyph(glyph: OfficeCameraGlyph, active: Boolean, isLight: Boolean) {
     Canvas(Modifier.size(18.dp)) {
-        val ink = Color(0xFF3A2A1E)
+        val ink = when {
+            isLight && active -> Color(0xFF0284C7)
+            isLight -> Color(0xFF1E3A5F)
+            active -> Color(0xFF38BDF8)
+            else -> Color(0xFFBAE6FD)
+        }
         val stroke = size.minDimension * 0.11f
         fun bar(x0: Float, y0: Float, x1: Float, y1: Float) {
             drawLine(ink, Offset(x0, y0), Offset(x1, y1), strokeWidth = stroke, cap = StrokeCap.Square)

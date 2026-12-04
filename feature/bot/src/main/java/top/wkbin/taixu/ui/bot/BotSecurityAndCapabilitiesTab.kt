@@ -28,6 +28,7 @@ import top.wkbin.taixu.core.model.bot.BotCapabilityTier
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
+import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeFilterChip
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
@@ -54,6 +55,7 @@ internal fun BotSecurityAndCapabilitiesTab(
     ) -> Unit,
     secretsPanel: (@Composable () -> Unit)? = null,
     externalRuntime: (@Composable () -> Unit)? = null,
+    onOpenConnectors: (() -> Unit)? = null,
     contentPadding: PaddingValues = runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
     header: (@Composable () -> Unit)? = null,
 ) {
@@ -92,6 +94,37 @@ internal fun BotSecurityAndCapabilitiesTab(
         verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
     ) {
         header?.invoke()
+
+        if (onOpenConnectors != null) {
+            RuntimeCard(onClick = onOpenConnectors, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    RuntimeIcon(
+                        RuntimeIconName.Extension,
+                        Modifier.size(22.dp),
+                        tint = RuntimeTheme.colorScheme.primary,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "应用连接器与网页授权",
+                            style = RuntimeTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            "接入 Notion / GitHub / Gmail、网页登录态与手机技能",
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BotCompactPill(text = "管理", primary = true, onClick = onOpenConnectors)
+                }
+            }
+        }
 
         McpThreeTierMatrixCard(
             servers = mcpServers,
@@ -206,19 +239,17 @@ private fun McpThreeTierMatrixCard(
             }
             enabledServers.forEach { server ->
                 val tier = resolveServerTier(server.id, server.name, allowedServers, catalogServers)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
                         server.name,
                         style = RuntimeTheme.typography.bodyMedium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(
                             BotCapabilityTier.ALWAYS to R.string.fbot_cap_tier_always,
                             BotCapabilityTier.CATALOG to R.string.fbot_cap_tier_catalog,
@@ -237,7 +268,7 @@ private fun McpThreeTierMatrixCard(
                                     onChange(nextAllowed, nextCatalog)
                                 },
                                 enabled = enabled,
-                                label = { Text(stringResource(labelRes)) },
+                                label = { Text(stringResource(labelRes), maxLines = 1, softWrap = false) },
                             )
                         }
                     }

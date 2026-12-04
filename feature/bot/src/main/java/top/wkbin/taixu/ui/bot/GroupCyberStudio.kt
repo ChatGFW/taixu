@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -18,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +41,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import top.wkbin.taixu.core.model.bot.Bot
 import top.wkbin.taixu.core.model.bot.BotAssignment
 import top.wkbin.taixu.core.model.bot.BotAssignmentStatus
@@ -235,41 +238,34 @@ internal fun GroupCyberStudio(
 
 @Composable
 private fun PixelBackSign(onBack: () -> Unit) {
-    val ink = Color(0xFF3A2A1E)
-    val wood = Color(PixelOfficeRoom.WOOD)
-    val paper = Color(0xFFF6F0E4)
     val backLabel = stringResource(R.string.fbot_cyber_studio_back_chat)
-    Box(
-        Modifier
+    Surface(
+        onClick = onBack,
+        modifier = Modifier
             .statusBarsPadding()
             .padding(start = 12.dp, top = 8.dp)
             .size(42.dp)
             .testTag("studio-back-to-chat-fab")
-            .semantics { contentDescription = backLabel }
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onBack,
-            ),
+            .semantics { contentDescription = backLabel },
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xDD0F172A),
+        border = BorderStroke(1.dp, Color(0x6622D3EE)),
+        shadowElevation = 2.dp,
     ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val cell = size.minDimension / 12f
-            fun block(x: Int, y: Int, w: Int, h: Int, color: Color) {
-                drawRect(color, Offset(x * cell, y * cell), Size(w * cell, h * cell))
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(18.dp)) {
+                val ink = Color(0xFF7DD3FC)
+                val stroke = size.minDimension * 0.12f
+                drawLine(ink, Offset(size.width * 0.8f, size.height * 0.5f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(ink, Offset(size.width * 0.48f, size.height * 0.22f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
+                drawLine(ink, Offset(size.width * 0.48f, size.height * 0.78f), Offset(size.width * 0.2f, size.height * 0.5f), strokeWidth = stroke, cap = StrokeCap.Round)
             }
-            block(0, 1, 12, 10, ink)
-            block(1, 2, 10, 8, wood)
-            block(2, 3, 8, 6, paper)
-            block(3, 5, 6, 2, ink)
-            block(3, 4, 2, 4, ink)
-            block(4, 3, 2, 2, ink)
-            block(4, 7, 2, 2, ink)
         }
     }
 }
 
 @Composable
-private fun OfficeActorCard(
+internal fun OfficeActorCard(
     bot: Bot,
     state: BotAvatarState,
     task: BotAssignment?,
@@ -283,30 +279,37 @@ private fun OfficeActorCard(
 ) {
     RuntimeCard(
         modifier = modifier.fillMaxWidth().testTag("studio-select-card"),
-        containerColor = Color(0xFFF6F0E4),
-        borderColor = Color(PixelOfficeRoom.TRIM),
-        shape = RectangleShape,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        containerColor = Color(0xEB0F172A),
+        borderColor = Color(0x6622D3EE),
+        shape = RoundedCornerShape(18.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(bot.name, style = RuntimeTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    text = bot.name,
+                    style = RuntimeTheme.typography.titleSmall,
+                    color = Color(0xFFE2E8F0),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text(
                     text = bot.role.ifBlank { officeStateLabel(state) },
                     style = RuntimeTheme.typography.bodySmall,
-                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                    color = Color(0xFF94A3B8),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             RuntimeIconButton(onClick = onDismiss, contentDescription = stringResource(R.string.fbot_cancel)) {
-                RuntimeIcon(RuntimeIconName.Close, Modifier.size(18.dp))
+                RuntimeIcon(RuntimeIconName.Close, Modifier.size(18.dp), tint = Color(0xFF94A3B8))
             }
         }
         if (task != null) {
             Text(
                 text = task.title,
                 style = RuntimeTheme.typography.bodyMedium,
+                color = Color(0xFFCBD5E1),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -315,7 +318,7 @@ private fun OfficeActorCard(
             Text(
                 text = liveText,
                 style = RuntimeTheme.typography.labelMedium,
-                color = RuntimeTheme.colorScheme.primary,
+                color = Color(0xFF38BDF8),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

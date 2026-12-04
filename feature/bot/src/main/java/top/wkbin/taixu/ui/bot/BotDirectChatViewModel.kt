@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.core.database.AgentApprovalRepository
 import top.wkbin.taixu.core.database.AgentApprovalRequestEntity
+import top.wkbin.taixu.core.database.HarnessSessionEntity
+import top.wkbin.taixu.core.database.HarnessSessionRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.core.model.ChunkedText
 import top.wkbin.taixu.core.model.SessionRunState
@@ -54,6 +56,7 @@ class BotDirectChatViewModel(
     private val approvals: AgentApprovalRepository,
     private val scopedMemory: ScopedBotMemoryCoordinator? = null,
     private val attachmentPreparer: BotAttachmentPreparer? = null,
+    private val sessionRepository: HarnessSessionRepository? = null,
 ) : ViewModel() {
     private val boundBotId = MutableStateFlow<String?>(null)
 
@@ -102,6 +105,25 @@ class BotDirectChatViewModel(
             sessionControl.messagesForSession(current.sessionId).map(::extractCreatedGroupsByTurn)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    val directSessions: StateFlow<List<HarnessSessionEntity>> = bot.flatMapLatest { current ->
+        val repo = sessionRepository
+        if (current == null || repo == null) {
+            flowOf(emptyList())
+        } else {
+            combine(
+                botRepository.observeDirectSessionIds(current.id),
+                repo.observeAll(),
+            ) { ids, all ->
+                val allowed = (ids + current.sessionId).toSet()
+                all.filter { it.id in allowed }
+                    .sortedWith(
+                        compareByDescending<HarnessSessionEntity> { it.id == current.sessionId }
+                            .thenByDescending { it.updatedAt },
+                    )
+            }
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
         viewModelScope.launch {
@@ -186,6 +208,48 @@ class BotDirectChatViewModel(
                 orchestrator.ensureSession(current)
                 sessionControl.prepareRemoteSession(current.sessionId)
             }.onFailure { _notices.tryEmit("清空失败：${it.message}") }
+        }
+    }
+
+    fun createNewDirectSession() {
+        val current = bot.value ?: return
+        viewModelScope.launch {
+            runCatching {
+                val newId = orchestrator.createDirectSession(current.id)
+                sessionControl.prepareRemoteSession(newId)
+            }.onFailure { _notices.tryEmit("新建对话失败：${it.message}") }
+        }
+    }
+
+    fun switchDirectSession(sessionId: String) {
+        val current = bot.value ?: return
+        if (current.sessionId == sessionId) return
+        viewModelScope.launch {
+            runCatching {
+                orchestrator.switchDirectSession(current.id, sessionId)
+                sessionControl.prepareRemoteSession(sessionId)
+            }.onFailure { _notices.tryEmit("切换对话失败：${it.message}") }
+        }
+    }
+
+    fun deleteDirectSession(sessionId: String) {
+        val current = bot.value ?: return
+        viewModelScope.launch {
+            runCatching {
+                sessionControl.cancel(sessionId)
+                val nextId = orchestrator.deleteDirectSession(current.id, sessionId)
+                sessionControl.prepareRemoteSession(nextId)
+            }.onFailure { _notices.tryEmit("删除对话失败：${it.message}") }
+        }
+    }
+
+    fun renameDirectSession(sessionId: String, title: String) {
+        val clean = title.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch {
+            runCatching {
+                sessionRepository?.rename(sessionId, clean, System.currentTimeMillis())
+            }.onFailure { _notices.tryEmit("重命名失败：${it.message}") }
         }
     }
 }

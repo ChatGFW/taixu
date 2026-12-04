@@ -27,6 +27,7 @@ import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
+import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeSwitch
 import top.wkbin.taixu.ui.components.StatusBadge
 import top.wkbin.taixu.ui.components.runtimeContentPadding
@@ -170,14 +171,47 @@ internal fun BotPersonaPanel(
             }
         }
 
-        RuntimeButton(
-            onClick = {
-                onSaveIdentity(name, role, persona, modelId, modelVariant, isMain, avatarSeed, allowModelSelection)
-            },
-            enabled = !busy && !avatarLoading && name.isNotBlank() && role.isNotBlank() && persona.isNotBlank(),
+        val hasChanges = name != bot.name ||
+            role != bot.role ||
+            persona != bot.systemPrompt ||
+            modelId != bot.modelId.orEmpty() ||
+            modelVariant != bot.modelVariant ||
+            allowModelSelection != bot.allowModelSelection ||
+            isMain != bot.isMainBot ||
+            avatarSeed != bot.avatarSeed
+
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(stringResource(R.string.fbot_save))
+            if (hasChanges) {
+                RuntimeOutlinedButton(
+                    onClick = {
+                        name = bot.name
+                        role = bot.role
+                        persona = bot.systemPrompt
+                        modelId = bot.modelId.orEmpty()
+                        modelVariant = bot.modelVariant
+                        allowModelSelection = bot.allowModelSelection
+                        isMain = bot.isMainBot
+                        avatarSeed = bot.avatarSeed
+                    },
+                    enabled = !busy,
+                    modifier = Modifier.weight(0.42f),
+                ) {
+                    Text(stringResource(R.string.fbot_cancel))
+                }
+            }
+            RuntimeButton(
+                onClick = {
+                    onSaveIdentity(name, role, persona, modelId, modelVariant, isMain, avatarSeed, allowModelSelection)
+                },
+                enabled = hasChanges && !busy && !avatarLoading && name.isNotBlank() && role.isNotBlank() && persona.isNotBlank(),
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (hasChanges) stringResource(R.string.fbot_save) else "已同步")
+            }
         }
     }
 }

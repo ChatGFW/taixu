@@ -156,17 +156,19 @@ internal fun BotSecretsPanel(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.fbot_secrets_panel_title), style = RuntimeTheme.typography.bodyMedium)
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(stringResource(R.string.fbot_secrets_panel_title), style = RuntimeTheme.typography.bodyMedium, maxLines = 1)
                 Text(
                     stringResource(R.string.fbot_secrets_panel_desc),
                     style = RuntimeTheme.typography.labelSmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            RuntimeFilledTonalButton(onClick = { showAdd = true }, enabled = enabled) {
-                Text(stringResource(R.string.fbot_secrets_add))
-            }
+            BotCompactPill(
+                text = stringResource(R.string.fbot_secrets_add),
+                enabled = enabled,
+                onClick = { showAdd = true },
+            )
         }
         secrets.forEach { meta ->
             Surface(

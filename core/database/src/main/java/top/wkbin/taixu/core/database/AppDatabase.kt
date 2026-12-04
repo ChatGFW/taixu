@@ -78,8 +78,9 @@ import top.wkbin.taixu.core.database.task.AgentTaskDao
         ModelGroupMemberEntity::class,
         GroupTodoEntity::class,
         BotSecretEntity::class,
+        BotDirectSessionEntity::class,
     ],
-    version = 95,
+    version = 96,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -123,5 +124,6 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun modelGroupDao(): ModelGroupDao
     abstract fun groupTodoDao(): GroupTodoDao
     abstract fun botSecretDao(): BotSecretDao
+    abstract fun botDirectSessionDao(): BotDirectSessionDao
 }
 

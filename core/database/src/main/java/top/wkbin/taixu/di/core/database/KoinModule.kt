@@ -133,7 +133,9 @@ val coreDatabaseModule = module {
 
     factory<WorkspaceRepository> { get<RoomWorkspaceRepository>() }
 
-    single<RoomPersonaBotRepository> { RoomPersonaBotRepository(dao = get(), groupSessionDao = get()) }
+    single<RoomPersonaBotRepository> {
+        RoomPersonaBotRepository(dao = get(), groupSessionDao = get(), directSessionDao = get())
+    }
 
     factory<PersonaBotRepository> { get<RoomPersonaBotRepository>() }
 

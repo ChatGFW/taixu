@@ -9,6 +9,8 @@ import top.wkbin.taixu.core.database.repository.PersonaBotRepository
 import top.wkbin.taixu.harness.bot.ExternalAgentRuntimeService
 import top.wkbin.taixu.harness.bot.schedule.BotScheduleWakeup
 import top.wkbin.taixu.runtime.webchat.ExternalAgentRuntimeServer
+import top.wkbin.taixu.ui.bot.BotBrowserTakeoverBus
+import top.wkbin.taixu.ui.bot.BotConnectorController
 import top.wkbin.taixu.ui.bot.BotDetailViewModel
 import top.wkbin.taixu.ui.bot.BotDirectChatViewModel
 import top.wkbin.taixu.ui.bot.BotListViewModel
@@ -17,6 +19,24 @@ import top.wkbin.taixu.ui.bot.GroupChatViewModel
 
 /** Dependency registrations owned by the feature:bot module. */
 val featureBotModule = module {
+    single {
+        BotBrowserTakeoverBus(
+            browserRegistry = getOrNull(),
+        )
+    }
+    single {
+        BotConnectorController(
+            botRepository = get<PersonaBotRepository>(),
+            orchestrator = get(),
+            secretRepository = getOrNull(),
+            mcpServerRepository = getOrNull(),
+            mcpOAuthCoordinator = getOrNull(),
+            mcpOAuthCredentials = getOrNull(),
+            residentMemory = getOrNull(),
+            phoneSkillStore = getOrNull(),
+            takeoverBus = get(),
+        )
+    }
     single {
         BotUnifiedInboxController(
             botRepository = get<PersonaBotRepository>(),
@@ -89,6 +109,7 @@ val featureBotModule = module {
             approvals = get(),
             scopedMemory = getOrNull(),
             attachmentPreparer = getOrNull(),
+            sessionRepository = getOrNull(),
         )
     }
 }
