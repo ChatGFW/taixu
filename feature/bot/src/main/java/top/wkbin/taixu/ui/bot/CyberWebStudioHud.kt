@@ -47,39 +47,40 @@ internal fun CyberWebTopHud(
         modifier = Modifier
             .fillMaxWidth()
             .statusBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Surface(
             onClick = onBackToChat,
             shape = RoundedCornerShape(12.dp),
             color = hudBg,
             border = BorderStroke(1.dp, hudBorder),
-            modifier = Modifier.size(34.dp).testTag("studio-back-to-chat-fab"),
+            modifier = Modifier.size(36.dp).testTag("studio-back-to-chat-fab"),
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                RuntimeIcon(RuntimeIconName.Back, Modifier.size(17.dp), tint = hudInk)
+                RuntimeIcon(RuntimeIconName.Back, Modifier.size(18.dp), tint = hudInk)
             }
         }
         Surface(
+            onClick = onOpenAchievements,
             shape = RoundedCornerShape(12.dp),
             color = hudBg,
             border = BorderStroke(1.dp, hudBorder),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
                     Modifier
-                        .size(6.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(if (busyCount > 0) Color(0xFF0284C7) else Color(0xFF10B981)),
                 )
                 Text(
-                    text = if (busyCount > 0) "$busyCount 协同" else "$memberCount 在线",
+                    text = if (busyCount > 0) "$busyCount 协同 · Lv.$level" else "$memberCount 在线 · Lv.$level",
                     style = RuntimeTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                     color = hudInk,
@@ -89,36 +90,6 @@ internal fun CyberWebTopHud(
             }
         }
         Box(Modifier.weight(1f))
-        Surface(
-            onClick = onBoost,
-            shape = RoundedCornerShape(12.dp),
-            color = hudBg,
-            border = BorderStroke(1.dp, Color(0x66F59E0B)),
-        ) {
-            Text(
-                text = "⚡提神",
-                style = RuntimeTheme.typography.labelSmall,
-                color = Color(0xFFD97706),
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            )
-        }
-        Surface(
-            onClick = onOpenAchievements,
-            shape = RoundedCornerShape(12.dp),
-            color = hudBg,
-            border = BorderStroke(1.dp, hudBorder),
-        ) {
-            Text(
-                text = "Lv.$level",
-                style = RuntimeTheme.typography.labelSmall,
-                color = hudInk,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            )
-        }
         Surface(
             onClick = onOpenBoard,
             shape = RoundedCornerShape(12.dp),
@@ -132,7 +103,7 @@ internal fun CyberWebTopHud(
                 color = Color(0xFF0284C7),
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
             )
         }
         Surface(
@@ -140,15 +111,16 @@ internal fun CyberWebTopHud(
             shape = RoundedCornerShape(12.dp),
             color = hudBg,
             border = BorderStroke(1.dp, hudBorder),
+            modifier = Modifier.size(36.dp),
         ) {
-            Text(
-                text = if (darkCanvas) "暗夜" else "极光",
-                style = RuntimeTheme.typography.labelSmall,
-                color = hudInk,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = if (darkCanvas) "🌙" else "☀️",
+                    style = RuntimeTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

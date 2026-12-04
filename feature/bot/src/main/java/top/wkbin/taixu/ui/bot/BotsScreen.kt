@@ -103,34 +103,6 @@ fun BotsScreen(
                 onBack = onBack,
                 statusText = stringResource(R.string.fbot_subtitle),
                 actions = {
-                    RuntimeIconButton(
-                        onClick = { showInbox = true },
-                        contentDescription = stringResource(R.string.fbot_inbox_title),
-                    ) {
-                        Box {
-                            RuntimeIcon(RuntimeIconName.Checklist, Modifier.size(20.dp))
-                            if (inboxState.totalCount > 0) {
-                                Surface(
-                                    color = RuntimeTheme.colorScheme.error,
-                                    shape = CircleShape,
-                                    modifier = Modifier.align(Alignment.TopEnd),
-                                ) {
-                                    Text(
-                                        text = if (inboxState.totalCount > 99) "99+" else "${inboxState.totalCount}",
-                                        style = RuntimeTheme.typography.labelSmall,
-                                        color = RuntimeTheme.colorScheme.onError,
-                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 0.5.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    RuntimeIconButton(
-                        onClick = { showConnectors = true },
-                        contentDescription = "应用连接器与网页授权",
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Extension, Modifier.size(20.dp))
-                    }
                     if (tab != TAB_MARKET) {
                         RuntimeIconButton(
                             onClick = { if (tab == TAB_BOTS) showCreateBot = true else showCreateGroup = true },
@@ -146,17 +118,22 @@ fun BotsScreen(
                             DropdownEntry(
                                 items = listOf(
                                     DropdownItem(
-                                        text = stringResource(R.string.fbot_import),
-                                        icon = { mod -> RuntimeIcon(RuntimeIconName.FolderDownload, mod.size(20.dp)) },
-                                        onClick = {
-                                            importLauncher.launch(
-                                                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
-                                            )
+                                        text = if (inboxState.totalCount > 0) {
+                                            "${stringResource(R.string.fbot_inbox_title)} (${inboxState.totalCount})"
+                                        } else {
+                                            stringResource(R.string.fbot_inbox_title)
                                         },
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Checklist, mod.size(20.dp)) },
+                                        onClick = { showInbox = true },
+                                    ),
+                                    DropdownItem(
+                                        text = "连接器与网页授权",
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Extension, mod.size(20.dp)) },
+                                        onClick = { showConnectors = true },
                                     ),
                                     DropdownItem(
                                         text = stringResource(R.string.fbot_team_import),
-                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Extension, mod.size(20.dp)) },
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Sparkles, mod.size(20.dp)) },
                                         onClick = {
                                             if (!uiState.busy) {
                                                 selectedTemplateId = null
@@ -169,11 +146,30 @@ fun BotsScreen(
                                         icon = { mod -> RuntimeIcon(RuntimeIconName.Tune, mod.size(20.dp)) },
                                         onClick = { showManageGroups = true },
                                     ),
+                                    DropdownItem(
+                                        text = stringResource(R.string.fbot_import),
+                                        icon = { mod -> RuntimeIcon(RuntimeIconName.FolderDownload, mod.size(20.dp)) },
+                                        onClick = {
+                                            importLauncher.launch(
+                                                arrayOf("application/zip", "application/x-zip-compressed", "application/octet-stream"),
+                                            )
+                                        },
+                                    ),
                                 ),
                             ),
                         ),
                     ) {
-                        RuntimeIcon(RuntimeIconName.More, Modifier.size(22.dp))
+                        Box {
+                            RuntimeIcon(RuntimeIconName.More, Modifier.size(22.dp))
+                            if (inboxState.totalCount > 0) {
+                                Box(
+                                    Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .background(RuntimeTheme.colorScheme.error, CircleShape),
+                                )
+                            }
+                        }
                     }
                 },
             )

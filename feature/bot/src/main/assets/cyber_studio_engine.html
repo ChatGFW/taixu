@@ -131,18 +131,20 @@
 </button>
 
 <div id="hud-dock">
-  <div class="dock-row">
-    <button id="btn-takeover" class="pill-btn pill-boss" style="display:none;">🖐️ 接管</button>
+  <div id="dock-tools" class="dock-row" style="display:none;">
     <button id="btn-connectors" class="pill-btn">🔌 连接</button>
-    <button id="btn-dispatch" class="pill-btn pill-dispatch">🎯 派单</button>
-    <button id="btn-shop" class="pill-btn pill-gold">🛒 <span id="coin-val">0</span>🪙</button>
-  </div>
-  <div class="dock-row">
+    <button id="btn-boost-js" class="pill-btn pill-gold">⚡ 提神</button>
     <button id="btn-standup" class="pill-btn">🏛️ 站会</button>
     <button id="btn-boss" class="pill-btn pill-boss">👾 Boss</button>
     <button id="btn-weather" class="pill-btn">☀️</button>
     <button id="btn-sfx" class="pill-btn">🔊</button>
     <button id="btn-cam" class="pill-btn">📷</button>
+  </div>
+  <div class="dock-row">
+    <button id="btn-takeover" class="pill-btn pill-boss" style="display:none;">🖐️ 接管</button>
+    <button id="btn-dispatch" class="pill-btn pill-dispatch">🎯 派单</button>
+    <button id="btn-shop" class="pill-btn pill-gold">🛒 <span id="coin-val">0</span>🪙</button>
+    <button id="btn-more-tools" class="pill-btn">🎛️</button>
   </div>
 </div>
 
@@ -618,6 +620,15 @@
     addCoins(20, hp.x, hp.y - 16, '🏛️ 紧急站会集结 +20🪙');
   };
 
+  document.getElementById('btn-more-tools').onclick = () => {
+    const row = document.getElementById('dock-tools');
+    row.style.display = row.style.display === 'none' ? 'flex' : 'none';
+    playSfx('tap');
+  };
+  document.getElementById('btn-boost-js').onclick = () => {
+    window.triggerBoostEffect();
+    if (window.TaixuBridge) window.TaixuBridge.onGameEvent(15);
+  };
   document.getElementById('btn-shop').onclick = () => { renderShop(); document.getElementById('shop-modal').classList.add('open'); playSfx('tap'); };
   document.getElementById('shop-close').onclick = () => { document.getElementById('shop-modal').classList.remove('open'); };
   document.getElementById('btn-sfx').onclick = (e) => {

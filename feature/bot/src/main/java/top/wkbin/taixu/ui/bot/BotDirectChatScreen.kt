@@ -142,13 +142,6 @@ fun BotDirectChatScreen(
                 statusText = statusSubtitle.ifBlank { null },
                 actions = {
                     RuntimeIconButton(
-                        onClick = { viewModel.createNewDirectSession() },
-                        enabled = bot != null,
-                        contentDescription = stringResource(R.string.fbot_dm_new_session),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Plus, Modifier.size(20.dp))
-                    }
-                    RuntimeIconButton(
                         onClick = { showSessionsDialog = true },
                         enabled = bot != null,
                         contentDescription = stringResource(R.string.fbot_dm_sessions),
@@ -169,6 +162,20 @@ fun BotDirectChatScreen(
                         entries = listOf(
                             DropdownEntry(
                                 items = buildList {
+                                    add(
+                                        DropdownItem(
+                                            text = stringResource(R.string.fbot_dm_new_session),
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Plus, mod.size(20.dp)) },
+                                            onClick = { viewModel.createNewDirectSession() },
+                                        ),
+                                    )
+                                    add(
+                                        DropdownItem(
+                                            text = "连接器与网页授权",
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Extension, mod.size(20.dp)) },
+                                            onClick = { showConnectors = true },
+                                        ),
+                                    )
                                     add(
                                         DropdownItem(
                                             text = stringResource(R.string.fbot_bot_settings),

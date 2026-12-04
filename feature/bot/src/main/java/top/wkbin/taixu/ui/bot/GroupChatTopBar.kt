@@ -91,40 +91,29 @@ internal fun GroupChatTopBar(
                         }
                     }
                 }
-                Row(
-                    modifier = Modifier
-                        .squircleSurface(
-                            RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            cornerRadius = 12.dp,
-                        )
-                        .clickable { onSwitchMode(GroupChatViewMode.STUDIO) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                        .testTag("topbar-cyber-studio-btn"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                RuntimeIconButton(
+                    onClick = { onSwitchMode(GroupChatViewMode.STUDIO) },
+                    modifier = Modifier.testTag("topbar-cyber-studio-btn"),
+                    contentDescription = stringResource(R.string.fbot_cyber_studio),
                 ) {
-                    RuntimeIcon(
-                        RuntimeIconName.Workspace,
-                        Modifier.size(16.dp),
-                        tint = RuntimeTheme.colorScheme.primary,
-                    )
-                    Text(
-                        text = "工作室",
-                        style = RuntimeTheme.typography.labelMedium,
-                        color = RuntimeTheme.colorScheme.primary,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                    if (busy || workSummary.attention > 0) {
-                        Box(
-                            Modifier
-                                .size(6.dp)
-                                .background(
-                                    if (workSummary.attention > 0) RuntimeTheme.colorScheme.error
-                                    else RuntimeTheme.colorScheme.primary,
-                                    CircleShape,
-                                ),
+                    Box {
+                        RuntimeIcon(
+                            RuntimeIconName.Workspace,
+                            Modifier.size(21.dp),
+                            tint = RuntimeTheme.colorScheme.primary,
                         )
+                        if (busy || workSummary.attention > 0) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(6.dp)
+                                    .background(
+                                        if (workSummary.attention > 0) RuntimeTheme.colorScheme.error
+                                        else RuntimeTheme.colorScheme.primary,
+                                        CircleShape,
+                                    ),
+                            )
+                        }
                     }
                 }
                 RuntimeIconMenu(
