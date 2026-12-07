@@ -5,6 +5,7 @@ import top.wkbin.taixu.core.model.McpConnectionState
 import top.wkbin.taixu.core.model.McpToolAnnotations
 import top.wkbin.taixu.harness.JsonArgs
 import top.wkbin.taixu.harness.bot.BotCapabilityScope
+import top.wkbin.taixu.harness.bot.BotCookieSlotManager
 import top.wkbin.taixu.harness.core.CapabilitySearchRanker
 import top.wkbin.taixu.harness.core.McpLifecycleDiagnostics
 import top.wkbin.taixu.harness.mcp.McpManager
@@ -33,6 +34,7 @@ class CapabilityToolRouter(
     private val toolPolicy: McpToolCallPolicy? = null,
     /** Bot 级能力白名单：设置后非白名单 MCP 服务在 list/inspect/call 一律拒绝。 */
     private val capabilityScope: BotCapabilityScope? = null,
+    private val cookieSlotManager: BotCookieSlotManager? = null,
     /** 宿主执行通道：与直接 host 调用共用同一 executeHost（含输出上限与截图 metadata 附带）。 */
     private val hostExecutor: suspend (JsonObject, String?, String, MutableMap<String, String>) -> Pair<Boolean, String>,
 ) {
@@ -270,8 +272,15 @@ class CapabilityToolRouter(
                 )
                 return false to reason
             }
-            manager.executeCapabilityTool(serverId, tool, callArgs, workspace) { resolved ->
-                capabilityScope?.allowsTool(sessionId, resolved.serverId, resolved.name) != false
+            val execCall: suspend () -> Pair<Boolean, String> = {
+                manager.executeCapabilityTool(serverId, tool, callArgs, workspace) { resolved ->
+                    capabilityScope?.allowsTool(sessionId, resolved.serverId, resolved.name) != false
+                }
+            }
+            if (cookieSlotManager != null) {
+                cookieSlotManager.withSessionBrowserSlot(sessionId, serverId, callArgs, execCall)
+            } else {
+                execCall()
             }
         }
 

@@ -216,6 +216,7 @@ internal val toolBackendModule = module {
             argRedactor = { value: String -> get<SecretRedactor>().redact(value) },
             toolPolicy = get(),
             capabilityScope = get(),
+            cookieSlotManager = getOrNull(),
             hostExecutor = { args, operationId, sessionId, metadata ->
                 get<HostCapabilityToolBackend>().execute(HostToolRequest(args, operationId, sessionId, metadata))
             },

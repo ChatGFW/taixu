@@ -43,6 +43,7 @@ class BotOrchestrator(
     private val modelManager: BotModelManager,
     private val assignmentRepository: BotAssignmentRepository? = null,
     private val inboxRepository: BotInboxRepository? = null,
+    private val cookieSlotManager: BotCookieSlotManager? = null,
 ) {
     private val groupSessionLocks = ConcurrentHashMap<String, Mutex>()
     private val directSessions = BotDirectSessionSupport(
@@ -217,6 +218,7 @@ class BotOrchestrator(
             }
         botRepository.deleteBot(botId)
         inboxRepository?.deleteForBot(botId)
+        cookieSlotManager?.deleteBotSlot(botId)
         residentMemory.invalidateBot(botId)
         memoryManager.deleteMemory(botId)
         logger.i("[BotOrchestrator] 已删除 Bot: ${bot.name}")

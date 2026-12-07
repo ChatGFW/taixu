@@ -35,10 +35,17 @@ class BotCapabilityCodecTest {
     }
 
     @Test fun `malformed or unsupported policies deny all services`() {
-        listOf("{", "null", "{}", "[12]", """{"version":2,"servers":null,"tools":{}}""",
+        listOf("{", "null", "{}", "[12]", """{"version":3,"servers":null,"tools":{}}""",
             """{"servers":null,"tools":{"git":12}}""").forEach { raw ->
             assertEquals(raw, emptyList<String>(), decodeCapabilityServers(raw))
         }
+    }
+
+    @Test fun `version 2 catalog tier survives round trip and unrestricted servers`() {
+        val raw = encodeCapabilityServers(listOf("git"), catalog = listOf("git", "browser"))
+        assertEquals(listOf("git"), decodeCapabilityServers(raw))
+        assertEquals(listOf("git", "browser"), decodeCapabilityCatalog(raw))
+        assertNull(decodeCapabilityServers("""{"version":2,"servers":null,"tools":{},"catalog":["git"]}"""))
     }
 
     @Test fun `removing all tool restrictions returns to legacy encoding`() {

@@ -790,9 +790,9 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "history_search",
-                    description = "在当前会话的完整历史中按关键词检索旧消息。结果中的 index 是活动分支的 0 起始消息索引，包含工具消息，可直接传给 history_read；message_id 更稳定。只读，不修改历史。",
+                    description = "在当前会话的完整历史中按关键词或结构化条件（工具名、角色、报错状态、时间窗）检索旧消息；query 与结构化过滤条件至少提供一个。结果中的 index 是活动分支的 0 起始消息索引，包含工具消息，可直接传给 history_read；message_id 更稳定。只读，不修改历史。",
                     parameters = Json.parseToJsonElement(
-                        """{"type":"object","properties":{"query":{"type":"string","description":"要检索的关键词、文件名、错误信息或约束"},"limit":{"type":"integer","minimum":1,"maximum":20,"description":"最多返回命中条数，默认 8"}},"required":["query"]}""",
+                        """{"type":"object","properties":{"query":{"type":"string","description":"可选关键词、文件名、错误信息或约束；与结构化过滤条件至少提供一个"},"tool_name":{"type":"string","description":"按工具名/服务名/动作名过滤，如 base、read、browser、show-view"},"role":{"type":"string","enum":["user","assistant","tool","tool_call","tool_result","event"],"description":"按消息角色类型过滤"},"only_errors":{"type":"boolean","description":"仅返回执行失败的工具调用或工具结果"},"since_ms":{"type":"integer","minimum":0,"description":"起始时间戳（毫秒，含）"},"until_ms":{"type":"integer","minimum":0,"description":"截止时间戳（毫秒，含）"},"limit":{"type":"integer","minimum":1,"maximum":20,"description":"最多返回命中条数，默认 8"}}}""",
                     ).jsonObject,
                 ),
             ),

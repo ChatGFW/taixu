@@ -264,6 +264,7 @@ fun BotDirectChatScreen(
                                     firstInGroup = entry.firstInGroup,
                                     lastInGroup = entry.lastInGroup,
                                     onOpenBot = onOpenSettings,
+                                    onQuickReply = { following = true; anchorId = null; viewModel.send(it) },
                                 )
                                 createdGroupsByTurn[entry.message.id]?.forEach { jump ->
                                     Row(

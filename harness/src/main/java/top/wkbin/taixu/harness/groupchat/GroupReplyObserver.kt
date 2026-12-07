@@ -261,6 +261,9 @@ internal fun groupReplyToolSteps(messages: List<HarnessMessage>, baseline: Set<S
         .map { call ->
             val settled = results[call.id]?.lastOrNull { !it.awaitingApproval }
             val name = call.rawToolName ?: call.tool.name
-            GroupToolStep(call.id, name, settled?.success, settled?.durationMs, toolStepDetail(name, call.args))
+            val richView = if (settled?.success == true) {
+                top.wkbin.taixu.harness.plugins.extractTaixuViewFence(settled.output)
+            } else null
+            GroupToolStep(call.id, name, settled?.success, settled?.durationMs, richView ?: toolStepDetail(name, call.args))
         }
 }

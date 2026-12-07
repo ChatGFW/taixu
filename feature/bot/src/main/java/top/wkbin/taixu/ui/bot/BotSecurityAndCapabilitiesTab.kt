@@ -126,6 +126,8 @@ internal fun BotSecurityAndCapabilitiesTab(
             }
         }
 
+        BotCookieIsolationCard(botId = bot.id, isPrivate = isPrivate, enabled = !busy)
+
         McpThreeTierMatrixCard(
             servers = mcpServers,
             allowedServers = capabilities,

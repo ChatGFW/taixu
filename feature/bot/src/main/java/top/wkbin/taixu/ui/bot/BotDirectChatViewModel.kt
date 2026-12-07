@@ -361,6 +361,9 @@ internal fun extractCreatedGroupsByTurn(raw: List<HarnessMessage>): Map<String, 
 private val CREATED_GROUP_REGEX = Regex("""已创建群聊「([^」]+)」[（(]group_id=([A-Za-z0-9._-]+)[）)]""")
 
 private fun summarizeToolStep(argSummary: String, output: String?): String? {
+    if (output != null && output.contains("```taixu-view")) {
+        return output.trim().take(4_500)
+    }
     val outPreview = output?.trim()?.takeIf { it.isNotEmpty() }?.take(400)
     return listOfNotNull(argSummary.takeIf { it.isNotEmpty() }, outPreview).joinToString("\n\n").ifBlank { null }
 }

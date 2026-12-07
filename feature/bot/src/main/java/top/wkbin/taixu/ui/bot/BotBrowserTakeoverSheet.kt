@@ -21,12 +21,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import top.wkbin.taixu.harness.bot.BotCookieSlotManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -116,6 +122,8 @@ internal fun BotBrowserTakeoverSheet(
     takeoverBus: BotBrowserTakeoverBus,
     state: BrowserTakeoverUiState,
     onDismiss: () -> Unit,
+    targetBotId: String? = null,
+    cookieSlotManager: BotCookieSlotManager? = null,
     onOAuthCallback: ((Uri) -> Unit)? = null,
     onHandbackAndResume: ((visitedUrl: String) -> Unit)? = null,
 ) {
@@ -124,7 +132,24 @@ internal fun BotBrowserTakeoverSheet(
     var pageTitle by remember { mutableStateOf("") }
     var loadProgress by remember { mutableIntStateOf(100) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    var cookieTick by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    val emptyIds = remember { MutableStateFlow(emptySet<String>()) }
+    val isolatedBotIds by (cookieSlotManager?.isolatedBotIds ?: emptyIds).collectAsStateWithLifecycle()
+    val isSlotIsolated = targetBotId != null && targetBotId in isolatedBotIds
     val webHeight = (LocalConfiguration.current.screenHeightDp.dp * 0.50f).coerceIn(260.dp, 440.dp)
+
+    LaunchedEffect(targetBotId, initialUrl, isSlotIsolated) {
+        cookieSlotManager?.enterUiTakeover(targetBotId, initialUrl)
+        cookieTick++
+    }
+
+    val closeAndRestore: () -> Unit = {
+        scope.launch {
+            cookieSlotManager?.exitUiTakeover()
+            onDismiss()
+        }
+    }
 
     DisposableEffect(Unit) {
         takeoverBus.requestHumanTakeover(urlInput)
@@ -136,7 +161,7 @@ internal fun BotBrowserTakeoverSheet(
     }
 
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = closeAndRestore,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         title = pageTitle.take(24).ifBlank { "网页授权与人工接管" },
     ) {
@@ -157,8 +182,22 @@ internal fun BotBrowserTakeoverSheet(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StatusBadge(if (state.humanInControl) "🖐️ 人工接管中" else "🤖 共浏览开启")
-                    if (BotConnectorCatalog.hasWebCookie(currentUrl)) {
+                    if (remember(currentUrl, cookieTick) { BotConnectorCatalog.hasWebCookie(currentUrl) }) {
                         StatusBadge("🟢 已登录")
+                    }
+                    if (targetBotId != null && cookieSlotManager != null) {
+                        BotCompactPill(
+                            text = if (isSlotIsolated) "🔒 独立槽位" else "🌐 共享槽位",
+                            primary = isSlotIsolated,
+                            onClick = {
+                                scope.launch {
+                                    cookieSlotManager.setBotIsolated(targetBotId, !isSlotIsolated)
+                                    cookieSlotManager.enterUiTakeover(targetBotId, currentUrl)
+                                    cookieTick++
+                                    webViewRef?.reload()
+                                }
+                            },
+                        )
                     }
                 }
                 RuntimeIconButton(
@@ -258,7 +297,9 @@ internal fun BotBrowserTakeoverSheet(
                                     if (finalUrl.isNotBlank()) {
                                         currentUrl = finalUrl
                                         urlInput = finalUrl
+                                        cookieTick++
                                         takeoverBus.onPageVisited(finalUrl, view?.title.orEmpty())
+                                        scope.launch { cookieSlotManager?.recordUiPageVisited(finalUrl) }
                                     }
                                 }
                             }
@@ -279,7 +320,7 @@ internal fun BotBrowserTakeoverSheet(
                     primary = false,
                     onClick = {
                         takeoverBus.bumpCookieVersion()
-                        onDismiss()
+                        closeAndRestore()
                     },
                     modifier = Modifier.weight(0.38f),
                 )
@@ -288,9 +329,12 @@ internal fun BotBrowserTakeoverSheet(
                     leadingIcon = RuntimeIconName.Check,
                     primary = true,
                     onClick = {
-                        takeoverBus.releaseControlToBot()
-                        onHandbackAndResume?.invoke(currentUrl)
-                        onDismiss()
+                        scope.launch {
+                            cookieSlotManager?.exitUiTakeover()
+                            takeoverBus.releaseControlToBot()
+                            onHandbackAndResume?.invoke(currentUrl)
+                            onDismiss()
+                        }
                     },
                     modifier = Modifier.weight(0.62f),
                 )

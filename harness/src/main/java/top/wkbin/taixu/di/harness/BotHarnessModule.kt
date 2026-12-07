@@ -12,9 +12,11 @@ import top.wkbin.taixu.harness.bot.BotAssignmentExecutor
 import top.wkbin.taixu.harness.bot.BotAssignmentRuntime
 import top.wkbin.taixu.harness.bot.BotAssignmentTracker
 import top.wkbin.taixu.harness.bot.BotChiefProvisioner
+import top.wkbin.taixu.harness.bot.BotCookieSlotManager
 import top.wkbin.taixu.harness.bot.BotModelManager
 import top.wkbin.taixu.harness.bot.BotOrchestrator
 import top.wkbin.taixu.harness.bot.ExternalAgentRuntimeService
+import top.wkbin.taixu.harness.bot.SecretManagerSlotCipher
 import top.wkbin.taixu.harness.bot.GroupGovernanceGuard
 import top.wkbin.taixu.harness.bot.GroupTaskUsage
 import top.wkbin.taixu.harness.bot.TaskBudgetGuard
@@ -91,6 +93,14 @@ val botHarnessModule = module {
     single { BotAssignmentTracker(repository = get()) }
     single { GroupTaskUsage(assignments = get(), runtime = get(), budgets = get()) }
     single {
+        BotCookieSlotManager(
+            filesDir = get<android.content.Context>().filesDir,
+            botRepository = get<PersonaBotRepository>(),
+            assignmentRepository = getOrNull(),
+            cipher = SecretManagerSlotCipher(get()),
+        )
+    }
+    single {
         BotOrchestrator(
             botRepository = get<PersonaBotRepository>(),
             groupRepository = get<GroupChatRepository>(),
@@ -103,6 +113,7 @@ val botHarnessModule = module {
             logger = get(), assignmentRepository = get(),
             modelManager = get(),
             inboxRepository = get(),
+            cookieSlotManager = getOrNull(),
         )
     }
     single {

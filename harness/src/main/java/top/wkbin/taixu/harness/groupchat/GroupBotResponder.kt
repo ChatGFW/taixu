@@ -209,6 +209,9 @@ internal class GroupBotResponder(
                 groupRepository.deleteMessage(placeholderId)
                 return GroupTurnOutcome("", failed = false, passed = true, messageId = placeholderId, observed = true)
             }
+            val hasRichViewStep = outcome.steps.any {
+                it.success == true && it.detail?.contains(top.wkbin.taixu.harness.plugins.TAIXU_VIEW_FENCE_OPEN) == true
+            }
             val finalText = when {
                 outcome.replyTimedOut -> "❌ 本轮超过 ${GroupReplyTimeoutPolicy.REPLY_TIMEOUT_MS / 60_000} 分钟，已请求停止；执行结果待核对，请检查已有工具结果"
                 outcome.noExecutionProgress -> "⛔ 连续${limits.stopAfterMs / 1_000}秒没有有效执行进展，本轮已停止；任务受阻，请原负责人核验原会话与已有产物后继续。"
@@ -218,6 +221,7 @@ internal class GroupBotResponder(
                 outcome.failed -> "❌ 本轮执行失败，请核对会话错误与已有产物" + content.takeIf { it.isNotBlank() }?.let { "\n最后输出：$it" }.orEmpty()
                 outcome.interrupted -> "⏹ 本轮已中断，执行结果待核对" + content.takeIf { it.isNotBlank() }?.let { "\n最后输出：$it" }.orEmpty()
                 content.isNotBlank() -> content
+                hasRichViewStep -> "📊 已生成视图卡片"
                 latest == null -> "❌ 本轮未产生回复，请稍后重试"
                 else -> "（无文本回复）"
             }
@@ -225,7 +229,7 @@ internal class GroupBotResponder(
             awaitSettledPlaceholder(group.id, placeholderId)
             return GroupTurnOutcome(
                 text = finalText,
-                failed = outcome.replyTimedOut || outcome.firstTokenTimedOut || outcome.stalled || outcome.failed || outcome.interrupted || outcome.noExecutionProgress || content.isBlank(),
+                failed = outcome.replyTimedOut || outcome.firstTokenTimedOut || outcome.stalled || outcome.failed || outcome.interrupted || outcome.noExecutionProgress || (content.isBlank() && !hasRichViewStep),
                 uncertain = outcome.replyTimedOut || outcome.firstTokenTimedOut || outcome.stalled || outcome.interrupted,
                 messageId = placeholderId,
                 blockedReason = finalText.takeIf { outcome.noExecutionProgress },

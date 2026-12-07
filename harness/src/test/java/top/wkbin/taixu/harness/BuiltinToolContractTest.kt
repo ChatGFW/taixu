@@ -60,7 +60,14 @@ class BuiltinToolContractTest {
     fun historyToolsExposeSearchAndReadContracts() {
         val search = ProviderClient.TOOLS.single { it.function.name == "history_search" }
         val read = ProviderClient.TOOLS.single { it.function.name == "history_read" }
-        assertTrue(search.function.parameters.toString().contains("query"))
+        val searchProps = search.function.parameters["properties"]!!.jsonObject
+        assertTrue(searchProps.containsKey("query"))
+        assertTrue(searchProps.containsKey("tool_name"))
+        assertTrue(searchProps.containsKey("role"))
+        assertTrue(searchProps.containsKey("only_errors"))
+        assertTrue(searchProps.containsKey("since_ms"))
+        assertTrue(searchProps.containsKey("until_ms"))
+        assertFalse(search.function.parameters.containsKey("anyOf"))
         val parameters = read.function.parameters
         assertEquals("object", parameters["type"]?.jsonPrimitive?.content)
         assertFalse(parameters.containsKey("anyOf"))

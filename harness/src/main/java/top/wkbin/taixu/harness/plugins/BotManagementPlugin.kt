@@ -284,7 +284,8 @@ fun botManagementPlugin(
             groupReviewTools(botRepository, groupRepository, runtime) +
             botProfileAndGroupTools(botRepository, groupRepository, orchestrator) +
             botPeerAndTodoTools(botRepository, groupRepository, orchestrator, todoRepository, memoryManager) +
-            botCapabilityAndSecretTools(botRepository, capabilityScope, mcpManager, secretRepository, inbox),
+            botCapabilityAndSecretTools(botRepository, capabilityScope, mcpManager, secretRepository, inbox) +
+            botRichViewTools(),
     )
 }
 

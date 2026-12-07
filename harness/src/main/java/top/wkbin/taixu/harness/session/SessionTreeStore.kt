@@ -213,29 +213,19 @@ class SessionTreeStore(
         searchIndexed(sessionId, query, limit).map { it.message }
 
     /** 返回活动分支中的原始索引，与 read(index) 使用同一套编号。 */
-    suspend fun searchIndexed(sessionId: String, query: String, limit: Int = 8): List<SearchHit> {
-        val needle = query.trim()
-        if (needle.isBlank()) return emptyList()
+    suspend fun searchIndexed(sessionId: String, query: String, limit: Int = 8): List<SearchHit> =
+        searchIndexed(sessionId, HistorySearchFilter(query = query), limit)
+
+    /** 支持关键词 + 结构化条件（tool_name / role / only_errors / 时间窗）联合检索活动分支。 */
+    suspend fun searchIndexed(
+        sessionId: String,
+        filter: HistorySearchFilter,
+        limit: Int = 8,
+    ): List<SearchHit> {
+        if (filter.isEmpty) return emptyList()
         val lane = repository.ensureLane(sessionId, MAIN_LANE)
         val messages = decodedBranch(sessionId, lane.leafId)
-        val resultsByCallId = messages.filterIsInstance<ToolResult>().groupBy { it.toolCallId }
-        val callsById = messages.filterIsInstance<ToolCall>().associateBy { it.id }
-        val terms = needle.split(SEARCH_TERM_SEPARATOR).filter { it.isNotBlank() }
-
-        return messages.withIndex().mapNotNull { (index, message) ->
-            val relatedText = when (message) {
-                is ToolCall -> resultsByCallId[message.id].orEmpty().joinToString("\n") { searchableText(it) }
-                is ToolResult -> callsById[message.toolCallId]?.let(::searchableText).orEmpty()
-                else -> ""
-            }
-            val haystack = searchableText(message) + "\n" + relatedText
-            val exactMatch = haystack.contains(needle, ignoreCase = true)
-            val matchedTerms = terms.count { haystack.contains(it, ignoreCase = true) }
-            if (!exactMatch && (terms.isEmpty() || matchedTerms != terms.size)) null
-            else SearchMatch(message, index, if (exactMatch) matchedTerms + 2 else matchedTerms)
-        }.sortedWith(compareByDescending<SearchMatch> { it.score }.thenByDescending { it.index })
-            .take(limit.coerceIn(1, 20))
-            .map { SearchHit(it.message, it.index) }
+        return SessionHistoryMatcher.filterAndScore(messages, filter, limit, ::searchableText)
     }
 
     suspend fun read(sessionId: String, messageId: String? = null, index: Int? = null): HarnessMessage? {
@@ -357,8 +347,5 @@ class SessionTreeStore(
         const val RECALL_ENTRY_TYPE = "recall_context"
         /** Maximum decoded messages retained per live UI/session projection. */
         const val MAX_LIVE_ENTRIES = 600
-        private val SEARCH_TERM_SEPARATOR = Regex("[\\s,，;；|]+")
     }
-
-    private data class SearchMatch(val message: HarnessMessage, val index: Int, val score: Int)
 }

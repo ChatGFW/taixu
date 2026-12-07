@@ -8,6 +8,7 @@ import top.wkbin.taixu.harness.compaction.CompactedContext
 import top.wkbin.taixu.harness.compaction.CompressAnchorResult
 import top.wkbin.taixu.harness.compaction.SummaryRequestContext
 import top.wkbin.taixu.harness.core.ToolBackend
+import top.wkbin.taixu.harness.session.HistorySearchFilter
 import top.wkbin.taixu.harness.session.SessionTreeStore
 
 data class ContextMemoryRequest(
@@ -39,10 +40,29 @@ class ContextMemoryToolBackend(
     }
 
     private suspend fun executeHistorySearch(args: JsonObject, sessionId: String, redact: (String) -> String): Pair<Boolean, String> {
-        val query = JsonArgs.requireString(args, "query")
+        val query = JsonArgs.optionalString(args, "query").orEmpty()
+        val toolName = JsonArgs.optionalString(args, "tool_name")
+        val role = JsonArgs.optionalString(args, "role")
+        val onlyErrors = args["only_errors"]?.jsonPrimitive?.content?.trim()?.lowercase() == "true"
+        val sinceMs = if ("since_ms" in args) JsonArgs.optionalLong(args, "since_ms", 0L, 0L, Long.MAX_VALUE) else null
+        val untilMs = if ("until_ms" in args) JsonArgs.optionalLong(args, "until_ms", 0L, 0L, Long.MAX_VALUE) else null
+        val filter = HistorySearchFilter(
+            query = query,
+            toolName = toolName,
+            role = role,
+            onlyErrors = onlyErrors,
+            sinceMs = sinceMs,
+            untilMs = untilMs,
+        )
+        require(!filter.isEmpty) {
+            "history_search 至少需要提供 query 或任一结构化过滤条件（tool_name / role / only_errors / since_ms / until_ms）"
+        }
+        if (sinceMs != null && untilMs != null) {
+            require(sinceMs <= untilMs) { "history_search 的 since_ms 不能大于 until_ms" }
+        }
         val limit = JsonArgs.optionalLong(args, "limit", 8L, 1L, 20L).toInt()
-        val matches = messageStore?.searchIndexed(sessionId, query, limit).orEmpty()
-        if (matches.isEmpty()) return true to "未找到匹配历史：$query"
+        val matches = messageStore?.searchIndexed(sessionId, filter, limit).orEmpty()
+        if (matches.isEmpty()) return true to "未找到匹配历史：${filter.summaryLabel()}"
         return true to matches.map { (message, index) ->
             // Preview through the hit's whole call/result group: the label of an echoed secret can
             // live in a sibling message, which a per-message redaction pass would never learn.

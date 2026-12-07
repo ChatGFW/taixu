@@ -211,7 +211,7 @@ internal suspend fun buildBotCollaborationContext(
             appendLine("- 用户要求组建团队或启动多角色项目时：先 list-bots 查看现有成员 → 缺角色用 create-bot 孵化 → manage-group(action=\"create\") 建群并拉入成员 → group-todo(action=\"add\") 写入首期阶段清单。")
             appendLine("- 建群完成后告知群名称，界面会自动向用户展示一键进群卡片；跨团队通用规范可经 bot-memory 的 memory-write(scope=\"team\", path=\"MEMORY.md\") 沉淀。")
         }
-        appendLine("【凭据与交接规范】缺外部 API Key/密码时严禁索要明文，必须调用 plugin.taixu.bot-management 的 request-secret 并在命令中读取 \$TAIXU_SECRET_<NAME>；调整自身职责/目录可用 update-bot。")
+        appendLine("【凭据与交接规范】缺外部 API Key/密码时严禁索要明文，必须调用 plugin.taixu.bot-management 的 request-secret 并在命令中读取 \$TAIXU_SECRET_<NAME>；调整自身职责/目录可用 update-bot。需要展示指标看板、方案对比表或供用户点选的决策项时，优先调用 show-view 生成内联交互卡片。")
         if (!caller.isPrivate) {
             appendLine("向同伴留不打扰的交接便签用 note-bot；需唤醒对方简短答复用 message-bot。")
         }

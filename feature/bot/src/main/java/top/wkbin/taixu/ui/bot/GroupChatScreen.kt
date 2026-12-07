@@ -287,6 +287,7 @@ fun GroupChatScreen(
                                     firstInGroup = entry.firstInGroup,
                                     lastInGroup = entry.lastInGroup,
                                     onOpenBot = onOpenBot,
+                                    onQuickReply = { following = true; anchorId = null; viewModel.send(it, emptyList()) },
                                 )
                             }
                         }

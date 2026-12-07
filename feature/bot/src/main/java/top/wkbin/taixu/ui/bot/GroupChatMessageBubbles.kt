@@ -49,11 +49,12 @@ internal fun GroupMessageRow(
     firstInGroup: Boolean,
     lastInGroup: Boolean,
     onOpenBot: (String) -> Unit,
+    onQuickReply: ((String) -> Unit)? = null,
 ) {
     when (message.senderType) {
         GroupSenderType.USER -> UserMessageBubble(message, firstInGroup, lastInGroup)
         GroupSenderType.BOT ->
-            BotMessageBubble(message, bot, firstInGroup, lastInGroup, onOpenBot)
+            BotMessageBubble(message, bot, firstInGroup, lastInGroup, onOpenBot, onQuickReply)
         GroupSenderType.SYSTEM -> SystemNotice(message)
     }
 }
@@ -79,6 +80,7 @@ private fun BotMessageBubble(
     firstInGroup: Boolean,
     lastInGroup: Boolean,
     onOpenBot: (String) -> Unit,
+    onQuickReply: ((String) -> Unit)? = null,
 ) {
     val role = bot?.role.orEmpty()
     val botId = bot?.id
@@ -104,8 +106,18 @@ private fun BotMessageBubble(
                     waiting = message.reasoning.isBlank(), startedAtMs = message.timestamp)
             }
             GroupToolCallPanel(message.id, message.steps, message.isStreaming)
-            if (message.contentText.hasText || (!message.isStreaming && message.steps.isEmpty())) {
-                MessageBubble(message, botShape(firstInGroup, lastInGroup))
+            val richViews = androidx.compose.runtime.remember(message.id, message.content, message.steps) {
+                extractBotRichViews(message)
+            }
+            richViews.views.forEach { viewPayload ->
+                BotRichViewCard(
+                    payload = viewPayload,
+                    onQuickReply = onQuickReply,
+                    modifier = Modifier.padding(vertical = 2.dp),
+                )
+            }
+            if (richViews.cleanedText.isNotBlank() || (!message.isStreaming && message.steps.isEmpty() && richViews.views.isEmpty())) {
+                MessageBubble(message, botShape(firstInGroup, lastInGroup), cleanedTextOverride = richViews.cleanedText)
             }
         }
     }
@@ -124,8 +136,9 @@ private fun MainBadge() {
 }
 
 @Composable
-private fun MessageBubble(message: GroupMessage, shape: Shape) {
+private fun MessageBubble(message: GroupMessage, shape: Shape, cleanedTextOverride: String? = null) {
     val content = message.contentText
+    val displayStr = cleanedTextOverride ?: content.toString()
     when {
         content.startsWith("❌") -> Surface(
             color = RuntimeTheme.colorScheme.errorContainer,
@@ -158,10 +171,14 @@ private fun MessageBubble(message: GroupMessage, shape: Shape) {
             message.id, content.toString().removePrefix("💭").trim(), message.isStreaming,
         )
         else -> Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            ExpandableGroupText(message.id, content, message.isStreaming)
+            if (cleanedTextOverride != null) {
+                if (displayStr.isNotBlank()) ExpandableGroupText(message.id, displayStr, message.isStreaming)
+            } else {
+                ExpandableGroupText(message.id, content, message.isStreaming)
+            }
             AttachmentChips(message.attachments, RuntimeTheme.colorScheme.onSurfaceVariant)
             if (message.isStreaming) TypingDots(RuntimeTheme.colorScheme.onSurfaceVariant)
-            else if (content.hasText) GroupMessageActions(message)
+            else if (displayStr.isNotBlank()) GroupMessageActions(message)
         }
     }
 }

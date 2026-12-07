@@ -4,6 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.bot.BotCapabilityScope
+import top.wkbin.taixu.harness.bot.BotCookieSlotManager
 import top.wkbin.taixu.harness.mcp.McpManager
 import top.wkbin.taixu.harness.mcp.McpToolCallPolicy
 import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
@@ -26,10 +27,13 @@ class CapabilityToolGateway(
     private val toolPolicy: McpToolCallPolicy? = null,
     /** Bot 级能力白名单：非 Bot 会话为 null（不限制）。 */
     private val capabilityScope: BotCapabilityScope? = null,
+    private val cookieSlotManager: BotCookieSlotManager? = null,
     /** 宿主执行通道：与直接 host 调用共用同一 host 后端（含输出上限与截图 metadata 附带）。 */
     hostExecutor: suspend (JsonObject, String?, String, MutableMap<String, String>) -> Pair<Boolean, String>,
 ) {
-    private val router = CapabilityToolRouter(mcpManager, argRedactor, plugins, toolPolicy, capabilityScope, hostExecutor)
+    private val router = CapabilityToolRouter(
+        mcpManager, argRedactor, plugins, toolPolicy, capabilityScope, cookieSlotManager, hostExecutor,
+    )
 
     suspend fun execute(
         args: JsonObject,
@@ -46,9 +50,16 @@ class CapabilityToolGateway(
             // 兼容路径：对话历史/模型习惯中仍可能出现直接 mcp__ 调用（schema 已不再宣告）
             toolPolicy?.resolve(args, rawToolName)?.takeIf { !it.enabled }?.let { return false to it.disabledMessage() }
             val allowed = capabilityScope?.allowedMcpServers(sessionId)
-            return mcpManager?.executeTool(rawToolName ?: "mcp", args, workspace, allowedServers = allowed) { tool ->
-                capabilityScope?.allowsTool(sessionId, tool.serverId, tool.name) != false
-            } ?: (false to "未初始化 MCP 管理器")
+            val runLegacy: suspend () -> Pair<Boolean, String> = {
+                mcpManager?.executeTool(rawToolName ?: "mcp", args, workspace, allowedServers = allowed) { tool ->
+                    capabilityScope?.allowsTool(sessionId, tool.serverId, tool.name) != false
+                } ?: (false to "未初始化 MCP 管理器")
+            }
+            return if (cookieSlotManager != null && rawToolName?.lowercase()?.contains("browser") == true) {
+                cookieSlotManager.withSessionBrowserSlot(sessionId, "browser", args, runLegacy)
+            } else {
+                runLegacy()
+            }
         }
         val dispatch = ScriptCapabilityDispatcher(parentToolCallId, metadata, mcpManager, argRedactor, plugins,
             capabilityScope = capabilityScope, sessionId = sessionId, execute = reenter)
