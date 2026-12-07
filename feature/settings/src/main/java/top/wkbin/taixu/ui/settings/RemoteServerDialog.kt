@@ -88,7 +88,7 @@ internal fun RemoteServerDialog(viewModel: RemoteServerViewModel, existing: Remo
                 Spacer(Modifier.height(12.dp))
                 Text(state.fingerprint.orEmpty(), style = RuntimeTheme.typography.bodySmall)
             } },
-            confirmButton = { RuntimeTextButton(onClick = viewModel::confirmFingerprint) { Text("指纹一致，连接") } },
+            confirmButton = { RuntimeTextButton(onClick = viewModel::confirmFingerprint) { Text("信任并连接") } },
             dismissButton = { RuntimeTextButton(onClick = viewModel::clear) { Text("取消") } },
         )
         return

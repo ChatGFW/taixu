@@ -23,6 +23,6 @@
     <string name="workspace_editor_redo">重做</string>
     <string name="workspace_editor_retry">重新加载</string>
     <string name="workspace_editor_unsaved_tabs">有文件尚未保存。退出前要保存这些修改吗？</string>
-    <string name="workspace_editor_save_all_exit">全部保存并退出</string>
+    <string name="workspace_editor_save_all_exit">保存并退出</string>
     <string name="workspace_editor_save_close">保存并关闭</string>
 </resources>

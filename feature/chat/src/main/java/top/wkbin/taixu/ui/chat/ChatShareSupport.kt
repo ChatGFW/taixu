@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.AssistChip
-import top.wkbin.taixu.ui.miuix.IconButton
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
@@ -22,6 +21,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.ui.components.RuntimeIcon
+import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 
 /** 系统分享快捷指令：对预填文本的一键包装动作。 */
@@ -86,7 +86,11 @@ fun ShareQuickActionsRow(
                     label = { Text(stringResource(action.labelRes), style = RuntimeTheme.typography.bodySmall) },
                 )
             }
-            IconButton(onClick = state.onDismiss, modifier = Modifier.size(28.dp)) {
+            RuntimeIconButton(
+                onClick = state.onDismiss,
+                modifier = Modifier.size(32.dp),
+                contentDescription = stringResource(R.string.chat_close),
+            ) {
                 RuntimeIcon(
                     name = RuntimeIconName.Close,
                     modifier = Modifier.size(15.dp),

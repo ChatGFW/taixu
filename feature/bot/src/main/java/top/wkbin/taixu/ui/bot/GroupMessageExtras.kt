@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.model.bot.GroupAttachment
@@ -107,7 +108,7 @@ private fun openAttachment(context: Context, attachment: GroupAttachment) {
 @Composable
 internal fun TypingDots(color: Color) {
     val transition = rememberInfiniteTransition(label = "group_typing")
-    val phase by transition.animateFloat(
+    val phaseState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 3f,
         animationSpec = infiniteRepeatable(
@@ -118,12 +119,14 @@ internal fun TypingDots(color: Color) {
     )
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { index ->
-            val lit = phase.toInt().coerceAtMost(2) == index
             Box(
                 Modifier
                     .size(5.dp)
+                    .graphicsLayer {
+                        alpha = if (phaseState.value.toInt().coerceAtMost(2) == index) 1f else 0.28f
+                    }
                     .clip(CircleShape)
-                    .background(color.copy(alpha = if (lit) 1f else 0.28f)),
+                    .background(color),
             )
         }
     }

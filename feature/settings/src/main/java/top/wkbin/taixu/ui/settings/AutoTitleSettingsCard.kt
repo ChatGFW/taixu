@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import top.wkbin.taixu.ui.miuix.OutlinedTextField
+import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -36,7 +36,7 @@ internal fun AutoTitleSettingsCard(
         )
 
         if (enabled) {
-            OutlinedTextField(
+            RuntimeFilledTextField(
                 value = prompt,
                 onValueChange = onPromptChange,
                 modifier = Modifier.fillMaxWidth(),

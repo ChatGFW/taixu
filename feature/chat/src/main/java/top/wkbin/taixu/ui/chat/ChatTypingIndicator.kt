@@ -1,9 +1,5 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.runtime.setValue
-
-import androidx.compose.runtime.getValue
-
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -49,7 +45,7 @@ internal fun ChatTypingIndicator(id: String = "first_output", startedAtMs: Long?
         liveRegion = LiveRegionMode.Polite
     }, horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
         repeat(3) { index ->
-            val bounce by transition.animateFloat(0f, 0f,
+            val bounceState = transition.animateFloat(0f, 0f,
                 animationSpec = infiniteRepeatable(keyframes {
                     durationMillis = 1000
                     0f at index * 120
@@ -57,6 +53,7 @@ internal fun ChatTypingIndicator(id: String = "first_output", startedAtMs: Long?
                     0f at index * 120 + 300
                 }), label = "typingDot$index")
             Box(Modifier.graphicsLayer {
+                val bounce = bounceState.value
                 translationY = bounce * density
                 alpha = 0.45f + (-bounce / 3f) * 0.55f
             }.size(5.dp).background(RuntimeTheme.colorScheme.onSurfaceVariant, CircleShape))

@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -163,13 +165,19 @@ internal fun BotDirectSessionsDialog(
             onDismissRequest = { renameTarget = null },
             title = { Text(stringResource(R.string.fbot_dm_rename_session)) },
             text = {
-                RuntimeFilledTextField(
-                    value = renameText,
-                    onValueChange = { renameText = it },
-                    placeholder = { Text(stringResource(R.string.fbot_dm_rename_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    RuntimeFilledTextField(
+                        value = renameText,
+                        onValueChange = { renameText = it },
+                        placeholder = { Text(stringResource(R.string.fbot_dm_rename_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             },
             confirmButton = {
                 RuntimeTextButton(

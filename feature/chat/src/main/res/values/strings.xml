@@ -188,7 +188,7 @@
     <string name="chat_project_type_manual">Agent 工程类型（需要手动选择）</string>
     <string name="chat_project_type_detected">Agent 工程类型（已自动识别，可修改）</string>
     <string name="chat_select">选择</string>
-    <string name="chat_create_session">创建并开启会话</string>
+    <string name="chat_create_session">创建会话</string>
     <string name="chat_no_arguments">(无参数)</string>
     <string name="chat_capabilities">技能与 MCP 能力挂载</string>
     <string name="chat_capabilities_description">默认仅在输入框输入 @ 提及生效；点击 📌 可钉选为当前会话常驻生效</string>
@@ -349,7 +349,7 @@
     <string name="chat_create_and_switch">创建并切换</string>
     <string name="chat_branch_default_name">新分支</string>
     <!-- 工具重试 -->
-    <string name="chat_retry_from_tool">从此工具重试</string>
+    <string name="chat_retry_from_tool">重试此步</string>
     <string name="chat_regenerate">重新生成</string>
     <string name="chat_branch_from_here">从这条消息创建分支</string>
     <!-- 撤回到此轮（Checkpoint Rewind） -->

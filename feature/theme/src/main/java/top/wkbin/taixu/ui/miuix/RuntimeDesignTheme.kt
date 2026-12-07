@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
@@ -89,6 +90,7 @@ fun RuntimeDesignTheme(
             LocalRuntimeColors provides semanticColors,
             LocalRuntimeShapes provides shapes,
             LocalRuntimeTypography provides typography,
+            LocalContentColor provides semanticColors.onSurface,
             LocalTextStyle provides MiuixTheme.textStyles.main,
             content = content,
         )

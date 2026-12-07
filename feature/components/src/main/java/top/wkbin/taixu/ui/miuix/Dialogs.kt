@@ -56,7 +56,11 @@ fun AlertDialog(
     val imeHeight = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val maxHeight = ((windowHeight - imeHeight) * 0.8f).coerceAtLeast(240.dp)
     val body: @Composable () -> Unit = {
-        CompositionLocalProvider(LocalRaisedSurface provides true) {
+        val dialogContentColor = RuntimeTheme.colorScheme.onSurface
+        CompositionLocalProvider(
+            LocalRaisedSurface provides true,
+            LocalContentColor provides dialogContentColor,
+        ) {
         Column(Modifier.heightIn(max = maxHeight)) {
             if (icon != null) {
                 Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) { icon() }
@@ -65,7 +69,10 @@ fun AlertDialog(
                 val styles = MiuixTheme.textStyles
                 val titleStyle = styles.title4.copy(fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
                 MiuixTheme(colors = MiuixTheme.colorScheme, textStyles = styles.copy(main = titleStyle)) {
-                    CompositionLocalProvider(LocalTextStyle provides titleStyle) {
+                    CompositionLocalProvider(
+                        LocalTextStyle provides titleStyle,
+                        LocalContentColor provides dialogContentColor,
+                    ) {
                         Box(Modifier.fillMaxWidth().padding(bottom = 12.dp), contentAlignment = Alignment.Center) { title() }
                     }
                 }
@@ -90,6 +97,7 @@ fun RuntimeDialog(
     content: @Composable () -> Unit,
 ) {
     val backdrop = runtimeOverlayBackdrop()
+    val contentColor = RuntimeTheme.colorScheme.onSurface
     if (backdrop != null) {
         GlassDialog(
             show = true,
@@ -98,10 +106,16 @@ fun RuntimeDialog(
             onDismissRequest = onDismissRequest,
             modifier = modifier,
         ) {
-            CompositionLocalProvider(LocalRuntimeBackdrop provides null, content = content)
+            CompositionLocalProvider(
+                LocalContentColor provides contentColor,
+                LocalRuntimeBackdrop provides null,
+                content = content,
+            )
         }
     } else {
-        WindowDialog(show = true, onDismissRequest = onDismissRequest, modifier = modifier, content = content)
+        WindowDialog(show = true, onDismissRequest = onDismissRequest, modifier = modifier) {
+            CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+        }
     }
 }
 

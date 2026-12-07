@@ -42,10 +42,15 @@ fun DropdownMenu(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val backdrop = runtimeOverlayBackdrop()
+    val contentColor = RuntimeTheme.colorScheme.onSurface
     val popupModifier = modifier.offset(offset.x, offset.y)
     if (backdrop == null) {
         WindowListPopup(show = expanded, onDismissRequest = onDismissRequest, popupModifier = popupModifier) {
-            top.yukonga.miuix.kmp.basic.ListPopupColumn { Column(content = content) }
+            top.yukonga.miuix.kmp.basic.ListPopupColumn {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    Column(content = content)
+                }
+            }
         }
         return
     }
@@ -72,8 +77,11 @@ fun DropdownMenu(
                 backdrop = backdrop,
                 modifier = popupModifier,
                 cornerRadius = cornerRadius,
-                content = content,
-            )
+            ) {
+                CompositionLocalProvider(LocalContentColor provides contentColor) {
+                    content()
+                }
+            }
         }
     }
 }

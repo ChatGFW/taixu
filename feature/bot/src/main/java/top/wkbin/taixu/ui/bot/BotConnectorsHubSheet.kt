@@ -32,6 +32,8 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeSectionTitle
 import top.wkbin.taixu.ui.components.RuntimeSwitch
+import top.wkbin.taixu.ui.components.RuntimeWidthClass
+import top.wkbin.taixu.ui.components.widthClassOf
 import top.wkbin.taixu.ui.miuix.ModalBottomSheet
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.rememberModalBottomSheetState
@@ -80,7 +82,7 @@ internal fun BotConnectorsHubSheet(
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp),
         ) {
-            val useTwoColumns = maxWidth >= 560.dp
+            val useTwoColumns = widthClassOf(maxWidth.value) != RuntimeWidthClass.Compact
 
             Column(
                 modifier = Modifier.fillMaxWidth(),

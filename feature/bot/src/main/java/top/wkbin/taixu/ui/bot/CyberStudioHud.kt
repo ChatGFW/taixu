@@ -2,15 +2,15 @@ package top.wkbin.taixu.ui.bot
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,16 +61,16 @@ internal fun CyberStudioHud(
     Row(
         modifier = modifier
             .statusBarsPadding()
-            .padding(top = 8.dp, start = 62.dp)
+            .horizontalScroll(rememberScrollState())
+            .padding(top = 8.dp, start = 62.dp, end = 12.dp)
             .testTag("cyber-studio-hud"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(enabled = actors.isNotEmpty(), onClick = onFocusNextActive),
-            shape = RoundedCornerShape(14.dp),
+            onClick = onFocusNextActive,
+            enabled = actors.isNotEmpty(),
+            shape = RuntimeTheme.shapes.small,
             color = palette.hudSurface,
             border = BorderStroke(1.dp, palette.deckBorder),
         ) {
@@ -95,11 +95,9 @@ internal fun CyberStudioHud(
         }
 
         Surface(
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onCycleAtmosphere)
-                .testTag("cyber-studio-atmosphere"),
-            shape = RoundedCornerShape(14.dp),
+            onClick = onCycleAtmosphere,
+            modifier = Modifier.testTag("cyber-studio-atmosphere"),
+            shape = RuntimeTheme.shapes.small,
             color = palette.hudSurface,
             border = BorderStroke(1.dp, palette.accentSecondary.copy(alpha = 0.45f)),
         ) {
@@ -113,11 +111,9 @@ internal fun CyberStudioHud(
 
         if (actors.isNotEmpty()) {
             Surface(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(onClick = onBoostTeam)
-                    .testTag("cyber-studio-boost"),
-                shape = RoundedCornerShape(14.dp),
+                onClick = onBoostTeam,
+                modifier = Modifier.testTag("cyber-studio-boost"),
+                shape = RuntimeTheme.shapes.small,
                 color = palette.hudSurface,
                 border = BorderStroke(1.dp, palette.accentWarm.copy(alpha = 0.55f)),
             ) {
@@ -132,11 +128,9 @@ internal fun CyberStudioHud(
         }
 
         Surface(
-            modifier = Modifier
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenAchievements)
-                .testTag("cyber-studio-achievements"),
-            shape = RoundedCornerShape(14.dp),
+            onClick = onOpenAchievements,
+            modifier = Modifier.testTag("cyber-studio-achievements"),
+            shape = RuntimeTheme.shapes.small,
             color = palette.hudSurface,
             border = BorderStroke(1.dp, palette.accentPrimary.copy(alpha = 0.45f)),
         ) {

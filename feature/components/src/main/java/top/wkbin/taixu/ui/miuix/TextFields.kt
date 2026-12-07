@@ -123,6 +123,14 @@ private fun Modifier.errorOutline(isError: Boolean, focused: Boolean, radius: Dp
     if (isError && !focused) squircleBorder(1.dp, RuntimeTheme.colorScheme.error, radius) else this
 
 @Composable
+private fun resolveFieldTextStyle(textStyle: TextStyle, enabled: Boolean): TextStyle =
+    if (textStyle.color != Color.Unspecified) textStyle
+    else textStyle.copy(
+        color = if (enabled) MiuixTheme.colorScheme.onBackground
+        else MiuixTheme.colorScheme.disabledOnSecondaryVariant,
+    )
+
+@Composable
 fun OutlinedTextField(
     value: String,
     onValueChange: (String) -> Unit,
@@ -159,7 +167,7 @@ fun OutlinedTextField(
             value = value, onValueChange = onValueChange, label = labelText.orEmpty(),
             modifier = Modifier.fillMaxWidth().errorOutline(isError, focused, radius),
             cornerRadius = radius,
-            enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+            enabled = enabled, readOnly = readOnly, textStyle = resolveFieldTextStyle(textStyle, enabled),
             colors = fieldColors(colors, focused, isError),
             cursorBrush = cursorBrush,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,
@@ -239,7 +247,7 @@ fun OutlinedTextField(
             value = value, onValueChange = onValueChange, label = labelText.orEmpty(),
             modifier = Modifier.fillMaxWidth().errorOutline(isError, focused, radius),
             cornerRadius = radius,
-            enabled = enabled, readOnly = readOnly, textStyle = textStyle,
+            enabled = enabled, readOnly = readOnly, textStyle = resolveFieldTextStyle(textStyle, enabled),
             colors = fieldColors(colors, focused, isError),
             cursorBrush = cursorBrush,
             keyboardOptions = keyboardOptions, keyboardActions = keyboardActions,

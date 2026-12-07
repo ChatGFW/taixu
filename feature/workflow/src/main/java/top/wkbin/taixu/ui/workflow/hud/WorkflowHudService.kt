@@ -13,8 +13,8 @@ import android.os.IBinder
 import android.provider.Settings
 import android.view.Gravity
 import android.view.WindowManager
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import kotlinx.coroutines.CoroutineScope
@@ -120,7 +120,7 @@ class WorkflowHudService : Service() {
             owner.attach(this)
             setContent {
                 TaiXuTheme {
-                    val session by hud.session.collectAsState()
+                    val session by hud.session.collectAsStateWithLifecycle()
                     val current = session
                     if (current != null) {
                         WorkflowHudOverlay(

@@ -1,5 +1,5 @@
 <resources>
-    <string name="fbot_team_import">导入团队模板</string>
+    <string name="fbot_team_import">导入模板</string>
     <string name="fbot_template_hint">导入后创建独立团队组，包含成员、上下级和审议规则。可以继续创作调整，再让群聊引用此团队。</string>
     <string name="fbot_template_existing_hint">保留当前群主控，新增模板成员与组织、审议规则。已有成员不变，导入后可微调。</string>
     <string name="fbot_template_members">成员与直属上级</string>

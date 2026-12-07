@@ -23,9 +23,11 @@ import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.Dispatchers
@@ -62,7 +64,7 @@ fun BotAvatar(
     val isDynamic = state != BotAvatarState.IDLE
     val frame = if (isDynamic) {
         val transition = rememberInfiniteTransition(label = "bot_avatar_frame")
-        val frameFloat by transition.animateFloat(
+        val frameFloatState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 2f,
             animationSpec = infiniteRepeatable(
@@ -71,7 +73,10 @@ fun BotAvatar(
             ),
             label = "bot_avatar_frame_float",
         )
-        frameFloat.toInt().coerceIn(0, 1)
+        val discreteFrame by remember(frameFloatState) {
+            derivedStateOf { frameFloatState.value.toInt().coerceIn(0, 1) }
+        }
+        discreteFrame
     } else {
         0
     }
@@ -126,7 +131,7 @@ fun BotAvatar(
                 else -> base
             }
             val transition = rememberInfiniteTransition(label = "bot_avatar_pulse")
-            val alpha by transition.animateFloat(
+            val alphaState = transition.animateFloat(
                 initialValue = 1f,
                 targetValue = 0.25f,
                 animationSpec = infiniteRepeatable(
@@ -138,7 +143,8 @@ fun BotAvatar(
             Box(
                 Modifier
                     .matchParentSize()
-                    .squircleBorder(2.dp, pulseColor.copy(alpha = alpha), size * 0.30f),
+                    .graphicsLayer { alpha = alphaState.value }
+                    .squircleBorder(2.dp, pulseColor, size * 0.30f),
             )
         }
     }

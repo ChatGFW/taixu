@@ -27,6 +27,7 @@ object ButtonDefaults {
     val shape @Composable get() = RuntimeTheme.shapes.medium
     val textShape @Composable get() = RuntimeTheme.shapes.medium
     val ContentPadding = top.yukonga.miuix.kmp.basic.ButtonDefaults.InsideMargin
+    internal val DialogActionContentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
 
     @Composable
     fun buttonColors(
@@ -94,7 +95,7 @@ fun Button(
         minHeight = RuntimeSpacing.buttonMinHeight,
         cornerRadius = radius ?: top.yukonga.miuix.kmp.basic.ButtonDefaults.CornerRadius,
         colors = colors,
-        insideMargin = if (dialogChrome) ButtonDefaults.ContentPadding else contentPadding,
+        insideMargin = if (dialogChrome) ButtonDefaults.DialogActionContentPadding else contentPadding,
         content = content)
 }
 

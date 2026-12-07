@@ -9,13 +9,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import top.wkbin.taixu.ui.miuix.AlertDialog
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.components.RuntimeAlertDialog
+import top.wkbin.taixu.ui.components.RuntimeIconButton
+import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.miuix.FilterChip
-import top.wkbin.taixu.ui.miuix.IconButton
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.yukonga.miuix.kmp.basic.Text
-import top.wkbin.taixu.ui.miuix.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -61,13 +63,14 @@ internal fun MessageFeedbackAction(messageId: String) {
         }
     }
 
-    IconButton(
+    RuntimeIconButton(
         onClick = { showDialog = true },
-        modifier = Modifier.size(24.dp),
+        modifier = Modifier.size(32.dp),
+        contentDescription = stringResource(R.string.chat_message_feedback_title),
     ) {
         RuntimeIcon(
             RuntimeIconName.Edit,
-            Modifier.size(18.dp),
+            Modifier.size(16.dp),
             tint = RuntimeTheme.colorScheme.onSurfaceVariant,
         )
     }
@@ -111,11 +114,16 @@ private fun MessageFeedbackDialog(
         mutableStateOf(existing?.rating ?: AgentMessageFeedbackEntity.RATING_UP)
     }
     var note by remember(existing?.note) { mutableStateOf(existing?.note.orEmpty()) }
-    AlertDialog(
+    RuntimeAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.chat_message_feedback_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = rating == AgentMessageFeedbackEntity.RATING_UP,
@@ -138,12 +146,12 @@ private fun MessageFeedbackDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onSubmit(rating, note.takeIf { it.isNotBlank() }) }) {
+            RuntimeTextButton(onClick = { onSubmit(rating, note.takeIf { it.isNotBlank() }) }) {
                 Text(stringResource(R.string.chat_message_feedback_submit))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_close)) }
+            RuntimeTextButton(onClick = onDismiss) { Text(stringResource(R.string.chat_close)) }
         },
     )
 }

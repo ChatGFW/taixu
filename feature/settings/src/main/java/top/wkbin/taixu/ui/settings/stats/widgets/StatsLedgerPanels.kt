@@ -50,7 +50,11 @@ fun LedgerUsagePanel(
         title = "用量",
         modifier = modifier,
         trailing = {
-            IconButton(onClick = onOpenDetail, modifier = Modifier.size(24.dp)) {
+            IconButton(
+                onClick = onOpenDetail,
+                modifier = Modifier.size(32.dp),
+                contentDescription = "查看用量明细",
+            ) {
                 RuntimeIcon(
                     name = RuntimeIconName.OpenInNew,
                     modifier = Modifier.size(15.dp),

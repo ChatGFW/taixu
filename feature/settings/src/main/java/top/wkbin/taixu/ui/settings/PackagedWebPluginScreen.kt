@@ -1,8 +1,11 @@
 package top.wkbin.taixu.ui.settings
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.miuix.RuntimeSpacing
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
-import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -25,7 +28,12 @@ import top.wkbin.taixu.plugin.ui.web.WebPluginHost
 import top.wkbin.taixu.plugin.ui.web.WebPluginAssetLease
 import top.wkbin.taixu.plugin.ui.web.WebPluginServiceCapabilities
 import java.util.concurrent.atomic.AtomicReference
+import top.wkbin.taixu.ui.components.EmptyPanel
+import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeTopBar
+import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollViewport
 import top.wkbin.taixu.runtime.bridge.HostBridge
 import top.wkbin.taixu.runtime.bridge.PluginHostScope
 
@@ -37,8 +45,28 @@ fun PackagedWebPluginScreen(toolId: String, version: String, pluginId: String, o
     val packages by model.packages.collectAsStateWithLifecycle()
     val expected = packages.find { it.id == toolId && it.version == version && it.plugin?.id == pluginId }
     if (expected == null) {
-        Scaffold(topBar = { RuntimeTopBar(stringResource(R.string.web_packages_title), onBack) }) { padding ->
-            Text(stringResource(R.string.web_packages_unavailable), Modifier.padding(padding).padding(16.dp))
+        Scaffold(
+            containerColor = RuntimeTheme.colorScheme.surface,
+            topBar = { RuntimeTopBar(stringResource(R.string.web_packages_title), onBack) },
+        ) { padding ->
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(runtimeScrollViewport(padding))
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        runtimeScrollContentPadding(
+                            padding,
+                            runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+                        ),
+                    ),
+            ) {
+                EmptyPanel(
+                    icon = RuntimeIconName.Extension,
+                    title = stringResource(R.string.web_packages_title),
+                    description = stringResource(R.string.web_packages_unavailable),
+                )
+            }
         }
     } else {
         val plugin = remember(expected, model.repository, bridge, sources) {

@@ -5,6 +5,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
@@ -18,6 +21,8 @@ import top.wkbin.taixu.core.datastore.RemoteServerRepository
 import top.wkbin.taixu.ui.components.*
 import top.wkbin.taixu.feature.settings.R
 import top.wkbin.taixu.ui.components.runtimeContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollContentPadding
+import top.wkbin.taixu.ui.components.runtimeScrollViewport
 
 /** Gate before constructing local ViewModels, including navigation/search/deep-link entry points. */
 @Composable
@@ -25,8 +30,23 @@ internal fun LocalSettingsGate(title: String, onBack: () -> Unit, unavailableCon
     val repository = koinInject<RemoteServerRepository>()
     val active by repository.activeId.collectAsStateWithLifecycle()
     if (active == null) content()
-    else Scaffold(topBar = { RuntimeTopBar(title = title, onBack = onBack) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).padding(runtimeContentPadding(top = 12.dp, bottom = 24.dp)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    else Scaffold(
+        containerColor = RuntimeTheme.colorScheme.surface,
+        topBar = { RuntimeTopBar(title = title, onBack = onBack) },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(runtimeScrollViewport(padding))
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    runtimeScrollContentPadding(
+                        padding,
+                        runtimeContentPadding(top = RuntimeSpacing.pageTop, bottom = RuntimeSpacing.pageBottom),
+                    ),
+                ),
+            verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap),
+        ) {
             NoticeBanner(text = "此功能管理手机上的 Linux、插件和配置，当前主系统无法使用。请先在「Linux 系统管理」中切回本地系统。")
             Text("服务器工具链可通过智枢命令管理；手机目录不会自动挂载或同步到服务器。", style = RuntimeTheme.typography.bodyMedium)
             unavailableContent()

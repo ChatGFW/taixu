@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -125,24 +126,23 @@ fun ToolActivityPill(
         }
     }
 
-    // 脉冲与呼吸光效
-    val transition = rememberInfiniteTransition(label = "toolPillPulse")
-    val pulseAlpha by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "pillPulseAlpha",
-    )
-
     AnimatedVisibility(
         visible = running,
         enter = fadeIn() + expandVertically(),
         exit = fadeOut() + shrinkVertically(),
         modifier = modifier,
     ) {
+        // 脉冲与呼吸光效（仅在运行态可见时启动，且 alpha 在绘制阶段读取）
+        val transition = rememberInfiniteTransition(label = "toolPillPulse")
+        val pulseAlphaState = transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(800, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "pillPulseAlpha",
+        )
         val toolKind = activeToolCall?.tool
         // 与消息流 ToolCard 共用同一套工具语义图标映射
         val iconName = toolKind?.let { toolIcon(it) } ?: RuntimeIconName.Speed
@@ -185,8 +185,9 @@ fun ToolActivityPill(
                     Box(
                         modifier = Modifier
                             .size(5.dp)
+                            .graphicsLayer { alpha = pulseAlphaState.value }
                             .clip(CircleShape)
-                            .background(pillAccent.copy(alpha = pulseAlpha))
+                            .background(pillAccent)
                             .semantics { contentDescription = runningDotLabel },
                     )
 

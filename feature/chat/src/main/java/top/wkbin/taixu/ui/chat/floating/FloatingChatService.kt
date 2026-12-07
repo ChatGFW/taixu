@@ -14,10 +14,10 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import kotlinx.coroutines.CoroutineScope
@@ -108,11 +108,11 @@ class FloatingChatService : Service() {
             owner.attach(this)
             setContent {
                 TaiXuTheme {
-                    val messages by harnessLoop.messages.collectAsState()
-                    val running by harnessLoop.running.collectAsState()
-                    val thinkingLive by harnessLoop.thinkingLive.collectAsState()
-                    val currentSessionId by harnessLoop.currentSessionId.collectAsState()
-                    val sessions: List<HarnessSessionEntity> by sessionDao.observeAll().collectAsState(initial = emptyList())
+                    val messages by harnessLoop.messages.collectAsStateWithLifecycle()
+                    val running by harnessLoop.running.collectAsStateWithLifecycle()
+                    val thinkingLive by harnessLoop.thinkingLive.collectAsStateWithLifecycle()
+                    val currentSessionId by harnessLoop.currentSessionId.collectAsStateWithLifecycle()
+                    val sessions: List<HarnessSessionEntity> by sessionDao.observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
                     val currentSessionTitle = sessions.firstOrNull { it.id == currentSessionId }?.title
 
                     FloatingChatView(
