@@ -214,6 +214,8 @@ class RootfsInstaller(
         onProgress: suspend (DownloadProgress) -> Unit = {},
     ): AppResult<File> = withContext(Dispatchers.IO) {
         val distroId = distribution.id.lowercase().trim()
+        runCatching { OciImageReference.parse(distribution.imageReference) }
+            .onFailure { return@withContext failure("重置沙箱 ($distroId) 失败", it) }
         val distroTargetDir = pathManager.rootfsDir(distroId)
         val staging = prepareStaging(distroId)
         upgradeTx.recoverIfInterrupted(distroId)
@@ -260,9 +262,11 @@ class RootfsInstaller(
                     val type = parts[0]
                     val fileName = parts[1]
                     val mediaType = parts[2]
+                    if ('/' in fileName || '\\' in fileName || ".." in fileName) return@mapNotNull null
                     val folder = if (type == "lxc") File(pathManager.cacheDir, "lxc_images") else File(pathManager.cacheDir, "oci_layers")
                     val file = File(folder, fileName)
-                    if (file.isFile && file.length() > 0) Pair(file, mediaType) else null
+                    val verified = if (type == "lxc") file.isFile && file.length() > 0 else OciLayerStore.verifyCachedLayerFile(file)
+                    if (verified) Pair(file, mediaType) else null
                 } else null
             }
             if (cachedLayers.size == lines.size && cachedLayers.isNotEmpty()) {

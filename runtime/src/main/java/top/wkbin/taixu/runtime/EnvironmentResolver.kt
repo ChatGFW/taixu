@@ -18,7 +18,8 @@ class EnvironmentResolver() {
         put("HOME", "/root")
         put("LANG", "C.UTF-8")
         put("TMPDIR", "/tmp")
-        // proot-distro v5.10.3: Firefox shared-memory seals are incompatible with PRoot.
+        // proot-distro v5.10.3+: Firefox sandbox & shared-memory seals are incompatible with PRoot.
+        put("MOZ_FAKE_NO_SANDBOX", "1")
         put("MOZ_SHM_NO_SEALS", "1")
         put("PATH", runtimePath())
         // HostBridge — 沙箱通过 localhost HTTP 桥接触发宿主侧操作（APK 安装、Shell 执行）

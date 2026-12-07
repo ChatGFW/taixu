@@ -104,6 +104,143 @@ class OciLayerStoreTest {
         }
     }
 
+    @Test fun corruptLayerCacheIsNotUnlinkedWhenDownloadFails() = runBlocking {
+        MockWebServer().use { server ->
+            val bytes = "verified-layer".toByteArray()
+            val digest = digest(bytes)
+            val cache = temporary.newFolder()
+            val target = File(cache, "sha256-${digest.substringAfter(':')}.layer").apply { writeText("corrupt-blob") }
+            server.enqueue(MockResponse().setResponseCode(404))
+            val store = OciLayerStore(OkHttpClient(), OciHttpRetryPolicy(maxAttempts = 1))
+            try {
+                store.download(server.url("/layer").toString(), digest, { "" }, cache) {}
+                fail("Expected failure on 404")
+            } catch (_: IllegalStateException) {
+            }
+            assertTrue("Corrupt cache should not be unlinked on failed download", target.isFile)
+            assertEquals("corrupt-blob", target.readText())
+            server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+            val downloaded = store.download(server.url("/layer").toString(), digest, { "" }, cache) {}
+            assertEquals(target, downloaded)
+            assertArrayEquals(bytes, target.readBytes())
+        }
+    }
+
+    @Test fun rateLimitedSpentQuotaFailsFastWithoutRetry() {
+        MockWebServer().use { server ->
+            val digest = digest("layer".toByteArray())
+            val cache = temporary.newFolder()
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(429)
+                    .setHeader("RateLimit-Remaining", "0;w=3600"),
+            )
+            val sleeps = mutableListOf<Long>()
+            val policy = OciHttpRetryPolicy(maxAttempts = 5, sleepSuspend = { sleeps.add(it) })
+            val err = assertThrows(OciRegistryRateLimitException::class.java) {
+                runBlocking {
+                    OciLayerStore(OkHttpClient(), policy).download(
+                        server.url("/layer").toString(),
+                        digest,
+                        { "" },
+                        cache,
+                        imageRef = "ubuntu:24.04",
+                        endpointHost = "docker.io",
+                    ) {}
+                }
+            }
+            assertEquals(1, server.requestCount)
+            assertTrue(sleeps.isEmpty())
+            assertTrue(err.message!!.contains("Docker Hub"))
+        }
+    }
+
+    @Test fun rateLimitedWithShortRetryAfterRetriesAndSucceeds() = runBlocking {
+        MockWebServer().use { server ->
+            val bytes = "retried-layer".toByteArray()
+            val digest = digest(bytes)
+            val cache = temporary.newFolder()
+            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "2"))
+            server.enqueue(MockResponse().setBody(Buffer().write(bytes)))
+            val sleeps = mutableListOf<Long>()
+            val policy = OciHttpRetryPolicy(maxAttempts = 3, baseRetryDelayMillis = 1_000L, sleepSuspend = { sleeps.add(it) })
+            val file = OciLayerStore(OkHttpClient(), policy).download(server.url("/layer").toString(), digest, { "" }, cache) {}
+            assertArrayEquals(bytes, file.readBytes())
+            assertEquals(2, server.requestCount)
+            assertEquals(listOf(2_000L), sleeps)
+        }
+    }
+
+    @Test fun rateLimitedLongRetryAfterFailsFastWithoutRetry() {
+        MockWebServer().use { server ->
+            val digest = digest("layer".toByteArray())
+            val cache = temporary.newFolder()
+            server.enqueue(MockResponse().setResponseCode(429).setHeader("Retry-After", "120"))
+            val sleeps = mutableListOf<Long>()
+            val policy = OciHttpRetryPolicy(maxAttempts = 3, sleepSuspend = { sleeps.add(it) })
+            val err = assertThrows(OciRegistryRateLimitException::class.java) {
+                runBlocking {
+                    OciLayerStore(OkHttpClient(), policy).download(
+                        server.url("/layer").toString(),
+                        digest,
+                        { "" },
+                        cache,
+                        imageRef = "n8nio/n8n:latest",
+                        endpointHost = "docker.io",
+                    ) {}
+                }
+            }
+            assertEquals(1, server.requestCount)
+            assertTrue(sleeps.isEmpty())
+            assertTrue(err.message!!.contains("2 分钟"))
+        }
+    }
+
+    @Test fun rateLimitedRelayReportsDockerHubWorkaround() {
+        MockWebServer().use { server ->
+            val digest = digest("layer".toByteArray())
+            val cache = temporary.newFolder()
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(429)
+                    .setHeader("RateLimit-Remaining", "0;w=3600")
+                    .setHeader("Docker-RateLimit-Source", "1.2.3.4"),
+            )
+            val policy = OciHttpRetryPolicy(maxAttempts = 3, sleepSuspend = {})
+            val err = assertThrows(OciRegistryRateLimitException::class.java) {
+                runBlocking {
+                    OciLayerStore(OkHttpClient(), policy).download(
+                        server.url("/layer").toString(),
+                        digest,
+                        { "" },
+                        cache,
+                        imageRef = "n8nio/n8n:latest",
+                        endpointHost = server.hostName,
+                    ) {}
+                }
+            }
+            assertTrue(err.message!!.contains("中继至 Docker Hub"))
+            assertTrue(err.message!!.contains("官方 Docker Hub"))
+        }
+    }
+
+    @Test fun unauthorizedLayerFailsFastWithoutRetry() {
+        MockWebServer().use { server ->
+            val digest = digest("layer".toByteArray())
+            val cache = temporary.newFolder()
+            server.enqueue(MockResponse().setResponseCode(401))
+            val sleeps = mutableListOf<Long>()
+            val policy = OciHttpRetryPolicy(maxAttempts = 3, sleepSuspend = { sleeps.add(it) })
+            assertThrows(OciRegistryAuthException::class.java) {
+                runBlocking {
+                    OciLayerStore(OkHttpClient(), policy).download(server.url("/layer").toString(), digest, { "" }, cache) {}
+                }
+            }
+            assertEquals(1, server.requestCount)
+            assertTrue(sleeps.isEmpty())
+        }
+    }
+
     private fun digest(bytes: ByteArray) = "sha256:" + MessageDigest.getInstance("SHA-256")
         .digest(bytes).joinToString("") { "%02x".format(it) }
 }

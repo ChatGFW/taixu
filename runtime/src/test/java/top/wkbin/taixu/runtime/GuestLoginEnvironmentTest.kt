@@ -40,6 +40,11 @@ class GuestLoginEnvironmentTest {
             assertEquals(GuestLoginEnvironment.profileScript(), early.readText())
             assertEquals(early.readText(), legacy.readText())
             assertTrue(early.readText().contains("export PATH=${EnvironmentResolver().runtimePath()}"))
+            assertTrue(early.readText().contains("export MOZ_FAKE_NO_SANDBOX=1"))
+            assertTrue(early.readText().contains("export MOZ_SHM_NO_SEALS=1"))
+            val baseEnv = EnvironmentResolver().baseEnvironment(interactive = false)
+            assertEquals("1", baseEnv["MOZ_FAKE_NO_SANDBOX"])
+            assertEquals("1", baseEnv["MOZ_SHM_NO_SEALS"])
             val names = listOf("debuginfod.sh", GuestLoginEnvironment.PROFILE, GuestLoginEnvironment.EARLY_PROFILE).sorted()
             assertEquals(GuestLoginEnvironment.EARLY_PROFILE, names.first())
 

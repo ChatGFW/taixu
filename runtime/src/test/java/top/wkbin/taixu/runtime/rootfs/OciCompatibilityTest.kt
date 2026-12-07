@@ -112,6 +112,115 @@ class OciCompatibilityTest {
         }
     }
 
+    @Test fun manifestMediaTypeValidation() {
+        val store = OciManifestStore(OciHttpRetryPolicy(maxAttempts = 1))
+        val invalidPayloads = listOf(
+            """{"schemaVersion":2,"mediaType":null,"layers":[]}""",
+            """{"schemaVersion":2,"mediaType":"","layers":[]}""",
+            """{"schemaVersion":2,"mediaType":5,"layers":[]}""",
+            """{"schemaVersion":2,"mediaType":["a"],"layers":[]}""",
+            """{"schemaVersion":2,"mediaType":"text/plain","layers":[]}""",
+            """{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json\r\nX-Inject: 1","layers":[]}""",
+        )
+        MockWebServer().use { server ->
+            invalidPayloads.forEach { payload ->
+                server.enqueue(MockResponse().setBody(payload))
+                assertThrows("Should reject invalid mediaType: $payload", IllegalStateException::class.java) {
+                    store.get(server.url("/manifest").toString(), { "" }, "application/json", OkHttpClient())
+                }
+            }
+            val validPayloads = listOf(
+                """{"schemaVersion":2,"layers":[]}""",
+                """{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","layers":[]}""",
+                """{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.v2+json","layers":[]}""",
+                """{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}""",
+                """{"schemaVersion":2,"mediaType":"application/vnd.docker.distribution.manifest.list.v2+json","manifests":[]}""",
+            )
+            validPayloads.forEach { payload ->
+                server.enqueue(MockResponse().setBody(payload))
+                val manifest = store.get(server.url("/manifest").toString(), { "" }, "application/json", OkHttpClient())
+                assertEquals(sha256(payload), manifest.digest)
+            }
+        }
+    }
+
+    @Test fun digestWithTrailingOrEmbeddedNewlineIsRejected() {
+        val validHex = "a".repeat(64)
+        val newlineDigest = "sha256:$validHex\n"
+        val embeddedDigest = "sha256:${"a".repeat(32)}\n${"a".repeat(32)}"
+        val store = OciManifestStore()
+        listOf(newlineDigest, embeddedDigest).forEach { bad ->
+            assertThrows(IllegalArgumentException::class.java) {
+                OciImageReference.parse("ubuntu@$bad")
+            }
+            assertThrows(IllegalArgumentException::class.java) {
+                store.get("https://example.invalid/m", { "" }, "application/json", OkHttpClient(), bad, temporary.newFolder())
+            }
+            assertThrows(SecurityException::class.java) {
+                kotlinx.coroutines.runBlocking {
+                    OciLayerStore(OkHttpClient()).download("https://example.invalid/l", bad, { "" }, temporary.newFolder()) {}
+                }
+            }
+        }
+    }
+
+    @Test fun manifestTruncationByContentLengthIsRejected() {
+        MockWebServer().use { server ->
+            val truncated = """{"schemaVersion":2"""
+            // Set Content-Length larger than the sent bytes and close the connection cleanly.
+            server.enqueue(
+                MockResponse()
+                    .setBody(truncated)
+                    .setHeader("Content-Length", "1024"),
+            )
+            val store = OciManifestStore(OciHttpRetryPolicy(maxAttempts = 1))
+            assertThrows(java.io.IOException::class.java) {
+                store.get(server.url("/manifest").toString(), { "" }, "application/json", OkHttpClient())
+            }
+        }
+    }
+
+    @Test fun crossOriginRedirectStripsAuthorizationHeader() {
+        MockWebServer().use { originA ->
+            MockWebServer().use { originB ->
+                val raw = """{"schemaVersion":2,"layers":[]}"""
+                originA.enqueue(MockResponse().setResponseCode(302).setHeader("Location", originB.url("/target").toString()))
+                originB.enqueue(MockResponse().setBody(raw))
+                val store = OciManifestStore(OciHttpRetryPolicy(maxAttempts = 1))
+                val manifest = store.get(
+                    originA.url("/manifest").toString(),
+                    { "Basic dXNlcjpzZWNyZXQ=" },
+                    "application/json",
+                    OkHttpClient(),
+                )
+                assertEquals(sha256(raw), manifest.digest)
+                assertEquals("Basic dXNlcjpzZWNyZXQ=", originA.takeRequest().getHeader("Authorization"))
+                assertNull(originB.takeRequest().getHeader("Authorization"))
+            }
+        }
+    }
+
+    @Test fun corruptManifestCacheIsNotUnlinkedWhenRefetchFails() {
+        MockWebServer().use { server ->
+            val raw = """{"schemaVersion":2,"layers":[]}"""
+            val digest = sha256(raw)
+            val cache = temporary.newFolder()
+            val cachedFile = File(cache, "sha256-${digest.substringAfter(':')}.manifest.json")
+            cachedFile.writeText("corrupt-manifest")
+            server.enqueue(MockResponse().setResponseCode(500))
+            val store = OciManifestStore(OciHttpRetryPolicy(maxAttempts = 1))
+            assertThrows(IllegalStateException::class.java) {
+                store.get(server.url("/manifest").toString(), { "" }, "application/json", OkHttpClient(), digest, cache)
+            }
+            assertTrue("Corrupt cache should remain instead of being unlinked on failed refetch", cachedFile.isFile)
+            assertEquals("corrupt-manifest", cachedFile.readText())
+            server.enqueue(MockResponse().setBody(raw))
+            val fetched = store.get(server.url("/manifest").toString(), { "" }, "application/json", OkHttpClient(), digest, cache)
+            assertEquals(digest, fetched.digest)
+            assertEquals(raw, cachedFile.readText())
+        }
+    }
+
     private fun sha256(value: String) = "sha256:" + MessageDigest.getInstance("SHA-256")
         .digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
 }

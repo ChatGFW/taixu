@@ -46,7 +46,7 @@ class LxcImagesClient(
                 val expectedSha = fetchExpectedSha256(base, lxcPath, buildDir)
                 val blob = downloadRootfs(base, lxcPath, buildDir, expectedSha, cacheDir, onProgress)
                 applyLayer(blob, MEDIA_TYPE_ROOTFS_TAR_XZ)
-                return@withContext "lxc-5.10.0-${distribution.id}-$buildDir"
+                return@withContext "lxc-$PROOT_DISTRO_VERSION-${distribution.id}-$buildDir"
             } catch (failure: Throwable) {
                 lastFailure = failure
                 logger.w("lxc-images 镜像源 $base 不可用（${distribution.id}）", failure)
@@ -101,7 +101,7 @@ class LxcImagesClient(
         val url = buildUrl(mirrorBase, lxcPath, buildDir, "rootfs.tar.xz")
         // 断点续传：中断残留的 .part 通过 Range 续传，避免大文件整包重下
         val existing = if (partial.isFile) partial.length() else 0L
-        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT)
+        val request = Request.Builder().url(url).header("User-Agent", PROOT_DISTRO_USER_AGENT)
             .apply { if (existing > 0) header("Range", "bytes=$existing-") }
             .build()
         http.newCall(request).execute().use { response ->
@@ -134,7 +134,7 @@ class LxcImagesClient(
             val actual = md.digest().joinToString("") { "%02x".format(it) }
             check(actual == expectedSha) { "lxc-images rootfs 摘要校验失败：期望 $expectedSha，实际 $actual" }
         }
-        check(partial.renameTo(target)) { "无法提交 lxc-images rootfs 缓存" }
+        atomicReplaceFile(partial, target)
         return target
     }
 
@@ -152,10 +152,10 @@ class LxcImagesClient(
         "$mirrorBase/$lxcPath/arm64/default/${buildDir.replace(":", "%3A")}/$fileName"
 
     private fun fetchText(url: String, client: OkHttpClient): String {
-        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        val request = Request.Builder().url(url).header("User-Agent", PROOT_DISTRO_USER_AGENT).build()
         client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "lxc-images 元数据请求失败 HTTP ${response.code}: $url" }
-            return response.body.string()
+            return readMetadataBody(response.body, url).toString(Charsets.UTF_8)
         }
     }
 
@@ -185,7 +185,6 @@ class LxcImagesClient(
             "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/images",
             "https://images.linuxcontainers.org/images",
         )
-        const val USER_AGENT = "TaiXu/proot-distro-5.10.0"
         const val MEDIA_TYPE_ROOTFS_TAR_XZ = "application/x-tar.xz"
 
         /**

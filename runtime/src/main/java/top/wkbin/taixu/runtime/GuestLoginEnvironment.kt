@@ -36,6 +36,9 @@ object GuestLoginEnvironment {
             export LANG=C.UTF-8
             export PATH=$path
             export HOME=/root
+            # proot-distro v5.10.3+: Firefox PRoot 兼容环境变量
+            export MOZ_FAKE_NO_SANDBOX=1
+            export MOZ_SHM_NO_SEALS=1
             # HostBridge — 沙箱通过 localhost HTTP 桥接触发宿主侧操作
             export TAIXU_BRIDGE_URL="http://127.0.0.1:7980"
             export TAIXU_BRIDGE_PORT=7980

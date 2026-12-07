@@ -5,7 +5,6 @@ import top.wkbin.taixu.runtime.DistributionSpec
 import top.wkbin.taixu.runtime.DownloadProgress
 import top.wkbin.taixu.runtime.RegistryRoute
 import java.io.File
-import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -20,32 +19,40 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-import okhttp3.Request
-class OciRegistryClient(
+
+class OciRegistryClient private constructor(
     http: OkHttpClient,
     private val logger: AppLogger,
+    private val retryPolicy: OciHttpRetryPolicy,
 ) {
+    constructor(http: OkHttpClient, logger: AppLogger) : this(http, logger, OciHttpRetryPolicy())
+
+    internal constructor(
+        http: OkHttpClient,
+        logger: AppLogger,
+        retryPolicy: OciHttpRetryPolicy,
+        @Suppress("UNUSED_PARAMETER") forTest: Unit,
+    ) : this(http, logger, retryPolicy)
+
     private val http = http.forRootfsDownloads()
-    private val layerStore = OciLayerStore(this.http)
-    private val manifests = OciManifestStore()
     private val json = Json { ignoreUnknownKeys = true }
+    private val auth = OciRegistryAuth(retryPolicy, json)
+    private val layerStore = OciLayerStore(this.http, retryPolicy)
+    private val manifests = OciManifestStore(retryPolicy)
 
     data class ImageInfo(val version: String, val digest: String)
 
     suspend fun resolve(
         distribution: DistributionSpec,
         route: RegistryRoute,
+        credentials: OciRegistryCredentials? = null,
     ): ImageInfo = withContext(Dispatchers.IO) {
         OciImageReference.parse(distribution.imageReference)
-        val endpoints = when (route) {
-            RegistryRoute.OFFICIAL -> listOf(Endpoint.dockerHub())
-            RegistryRoute.CHINA_ACCELERATED -> listOf(Endpoint.daoCloud())
-            RegistryRoute.AUTO -> listOf(Endpoint.daoCloud(), Endpoint.dockerHub())
-        }
+        val endpoints = endpointsFor(route)
         var lastFailure: Throwable? = null
         for (endpoint in endpoints) {
             try {
-                return@withContext resolveFrom(endpoint, distribution)
+                return@withContext resolveFrom(endpoint, distribution, credentials)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Throwable) {
@@ -63,13 +70,10 @@ class OciRegistryClient(
         onProgress: suspend (DownloadProgress) -> Unit,
         resetDestination: suspend () -> Unit,
         applyLayer: suspend (File, String) -> Unit,
+        credentials: OciRegistryCredentials? = null,
     ): ImageInfo = withContext(Dispatchers.IO) {
         OciImageReference.parse(distribution.imageReference)
-        val endpoints = when (route) {
-            RegistryRoute.OFFICIAL -> listOf(Endpoint.dockerHub())
-            RegistryRoute.CHINA_ACCELERATED -> listOf(Endpoint.daoCloud())
-            RegistryRoute.AUTO -> listOf(Endpoint.daoCloud(), Endpoint.dockerHub())
-        }
+        val endpoints = endpointsFor(route)
         var lastFailure: Throwable? = null
         for ((index, endpoint) in endpoints.withIndex()) {
             try {
@@ -90,6 +94,7 @@ class OciRegistryClient(
                     onProgress,
                     applyLayer,
                     metadataClient,
+                    credentials,
                 )
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -101,6 +106,12 @@ class OciRegistryClient(
         throw lastFailure ?: IllegalStateException("没有可用的 OCI Registry 下载线路")
     }
 
+    private fun endpointsFor(route: RegistryRoute): List<Endpoint> = when (route) {
+        RegistryRoute.OFFICIAL -> listOf(Endpoint.dockerHub())
+        RegistryRoute.CHINA_ACCELERATED -> listOf(Endpoint.daoCloud())
+        RegistryRoute.AUTO -> listOf(Endpoint.daoCloud(), Endpoint.dockerHub())
+    }
+
     private suspend fun pullFrom(
         endpoint: Endpoint,
         distribution: DistributionSpec,
@@ -108,15 +119,25 @@ class OciRegistryClient(
         onProgress: suspend (DownloadProgress) -> Unit,
         applyLayer: suspend (File, String) -> Unit,
         metadataClient: OkHttpClient,
+        credentials: OciRegistryCredentials?,
     ): ImageInfo {
         cacheDir.mkdirs()
         val parsed = OciImageReference.parse(distribution.imageReference)
         val repo = endpoint.rewriteRepo(parsed.repo)
-        val token by lazy { endpoint.token(repo, metadataClient, json) }
+        val hasCreds = credentials?.matchesRegistry(endpoint.host) == true
+        val authorization by lazy {
+            endpoint.authorization(repo, metadataClient, distribution.imageReference, credentials, auth)
+        }
         var response = manifests.get(
-            "${endpoint.registryBase}/v2/$repo/manifests/${parsed.manifestRef}", { token },
-            ACCEPT_MANIFESTS,
-            metadataClient, parsed.digest, cacheDir,
+            url = "${endpoint.registryBase}/v2/$repo/manifests/${parsed.manifestRef}",
+            authorization = { authorization },
+            accept = ACCEPT_MANIFESTS,
+            client = metadataClient,
+            expectedDigest = parsed.digest,
+            cacheDir = cacheDir,
+            imageRef = distribution.imageReference,
+            endpointHost = endpoint.host,
+            hasCredentials = hasCreds,
         )
         var manifest = response.body
         var digest = response.digest
@@ -128,9 +149,15 @@ class OciRegistryClient(
             }?.jsonObject ?: error("镜像 ${distribution.imageReference} 不提供 linux/arm64")
             digest = target.getValue("digest").jsonPrimitive.content
             response = manifests.get(
-                "${endpoint.registryBase}/v2/$repo/manifests/$digest", { token },
-                ACCEPT_MANIFESTS,
-                metadataClient, digest, cacheDir,
+                url = "${endpoint.registryBase}/v2/$repo/manifests/$digest",
+                authorization = { authorization },
+                accept = ACCEPT_MANIFESTS,
+                client = metadataClient,
+                expectedDigest = digest,
+                cacheDir = cacheDir,
+                imageRef = distribution.imageReference,
+                endpointHost = endpoint.host,
+                hasCredentials = hasCreds,
             )
             manifest = response.body
         }
@@ -149,7 +176,15 @@ class OciRegistryClient(
                         val layer = element.jsonObject
                         val layerDigest = layer.getValue("digest").jsonPrimitive.content
                         val mediaType = layer["mediaType"]?.jsonPrimitive?.content.orEmpty()
-                        val blob = layerStore.download("${endpoint.registryBase}/v2/$repo/blobs/$layerDigest", layerDigest, { token }, cacheDir) { current ->
+                        val blob = layerStore.download(
+                            url = "${endpoint.registryBase}/v2/$repo/blobs/$layerDigest",
+                            digest = layerDigest,
+                            token = { authorization },
+                            cacheDir = cacheDir,
+                            imageRef = distribution.imageReference,
+                            endpointHost = endpoint.host,
+                            hasCredentials = hasCreds,
+                        ) { current ->
                             downloaded[index] = current
                             onProgress(DownloadProgress(downloaded.sum(), total.takeIf { it > 0 }))
                         }
@@ -165,17 +200,29 @@ class OciRegistryClient(
             onProgress(DownloadProgress(total, total.takeIf { it > 0 }))
             logger.i("Applied OCI layer ${index + 1}/${layers.size}: ${blob.file.name.takeLast(16)}")
         }
-        return ImageInfo("oci-5.10.0-${distribution.id}-${parsed.manifestRef}", digest)
+        return ImageInfo("oci-$PROOT_DISTRO_VERSION-${distribution.id}-${parsed.manifestRef}", digest)
     }
 
-    private fun resolveFrom(endpoint: Endpoint, distribution: DistributionSpec): ImageInfo {
+    private fun resolveFrom(
+        endpoint: Endpoint,
+        distribution: DistributionSpec,
+        credentials: OciRegistryCredentials?,
+    ): ImageInfo {
         val parsed = OciImageReference.parse(distribution.imageReference)
         val repo = endpoint.rewriteRepo(parsed.repo)
-        val token = endpoint.token(repo, http, json)
+        val hasCreds = credentials?.matchesRegistry(endpoint.host) == true
+        val authorization by lazy {
+            endpoint.authorization(repo, http, distribution.imageReference, credentials, auth)
+        }
         var response = manifests.get(
-            "${endpoint.registryBase}/v2/$repo/manifests/${parsed.manifestRef}", { token },
-            ACCEPT_MANIFESTS,
-            http, parsed.digest,
+            url = "${endpoint.registryBase}/v2/$repo/manifests/${parsed.manifestRef}",
+            authorization = { authorization },
+            accept = ACCEPT_MANIFESTS,
+            client = http,
+            expectedDigest = parsed.digest,
+            imageRef = distribution.imageReference,
+            endpointHost = endpoint.host,
+            hasCredentials = hasCreds,
         )
         var digest = response.digest
         if (response.body["manifests"] != null) {
@@ -186,59 +233,67 @@ class OciRegistryClient(
             }?.jsonObject ?: error("镜像 ${distribution.imageReference} 不提供 linux/arm64")
             digest = target.getValue("digest").jsonPrimitive.content
             response = manifests.get(
-                "${endpoint.registryBase}/v2/$repo/manifests/$digest", { token },
-                ACCEPT_MANIFESTS,
-                http, digest,
+                url = "${endpoint.registryBase}/v2/$repo/manifests/$digest",
+                authorization = { authorization },
+                accept = ACCEPT_MANIFESTS,
+                client = http,
+                expectedDigest = digest,
+                imageRef = distribution.imageReference,
+                endpointHost = endpoint.host,
+                hasCredentials = hasCreds,
             )
         }
         check(response.body["layers"]?.jsonArray != null) { "OCI manifest 没有文件系统层" }
-        return ImageInfo("oci-5.10.0-${distribution.id}-${parsed.manifestRef}", digest)
+        return ImageInfo("oci-$PROOT_DISTRO_VERSION-${distribution.id}-${parsed.manifestRef}", digest)
     }
 
     private data class Endpoint(
         val name: String,
+        val host: String,
         val registryBase: String,
+        val tokenUrl: String,
+        val tokenService: String,
         val rewriteRepo: (String) -> String,
-        val tokenProvider: (String, OkHttpClient, Json) -> String,
     ) {
-        fun token(repo: String, http: OkHttpClient, json: Json) = tokenProvider(repo, http, json)
+        fun authorization(
+            repo: String,
+            http: OkHttpClient,
+            imageRef: String,
+            credentials: OciRegistryCredentials?,
+            auth: OciRegistryAuth,
+        ): String = auth.resolveAuthorization(
+            registryBase = registryBase,
+            registryHost = host,
+            repo = repo,
+            client = http,
+            imageRef = imageRef,
+            credentials = credentials,
+            knownTokenUrl = tokenUrl,
+            knownService = tokenService,
+        )
 
         companion object {
-            fun dockerHub() = Endpoint("Docker Hub", "https://registry-1.docker.io", { it }) { repo, http, json ->
-                val scope = URLEncoder.encode("repository:$repo:pull", Charsets.UTF_8.name())
-                val request = Request.Builder().url("https://auth.docker.io/token?service=registry.docker.io&scope=$scope")
-                    .header("User-Agent", USER_AGENT).build()
-                http.newCall(request).execute().use { response ->
-                    check(response.isSuccessful) { "Docker Hub 鉴权失败 HTTP ${response.code}" }
-                    val body = json.parseToJsonElement(response.body.string()).jsonObject
-                    body["token"]?.jsonPrimitive?.content ?: body["access_token"]?.jsonPrimitive?.content.orEmpty()
-                }
-            }
+            fun dockerHub() = Endpoint(
+                name = "Docker Hub",
+                host = OciRegistryCredentials.DEFAULT_REGISTRY,
+                registryBase = "https://registry-1.docker.io",
+                tokenUrl = "https://auth.docker.io/token",
+                tokenService = "registry.docker.io",
+                rewriteRepo = { it },
+            )
 
             fun daoCloud() = Endpoint(
-                "DaoCloud public mirror",
-                "https://docker.m.daocloud.io",
-                { it },
-                { repo, http, json ->
-                    val scope = URLEncoder.encode("repository:$repo:pull", Charsets.UTF_8.name())
-                    val request = Request.Builder()
-                        .url("https://m.daocloud.io/auth/token?service=docker.m.daocloud.io&scope=$scope")
-                        .header("User-Agent", USER_AGENT)
-                        .build()
-                    http.newCall(request).execute().use { response ->
-                        check(response.isSuccessful) { "DaoCloud 鉴权失败 HTTP ${response.code}" }
-                        json.parseToJsonElement(response.body.string()).jsonObject["token"]
-                            ?.jsonPrimitive
-                            ?.content
-                            .orEmpty()
-                    }
-                },
+                name = "DaoCloud public mirror",
+                host = "docker.m.daocloud.io",
+                registryBase = "https://docker.m.daocloud.io",
+                tokenUrl = "https://m.daocloud.io/auth/token",
+                tokenService = "docker.m.daocloud.io",
+                rewriteRepo = { it },
             )
         }
     }
 
     private companion object {
-        const val USER_AGENT = "TaiXu/proot-distro-5.10.0"
         const val ACCEPT_MANIFESTS =
             "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json"
         /** OCI layer 并行下载并发数（移动网络单连接限速时多路并发可显著提速）。 */
