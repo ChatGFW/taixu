@@ -240,6 +240,11 @@ fun RuntimeModalBottomSheet(
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
     dragHandle: (@Composable () -> Unit)? = null,
+    title: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
+    scrollState: androidx.compose.foundation.ScrollState? = null,
+    consumeHeaderPaddingInContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -247,11 +252,16 @@ fun RuntimeModalBottomSheet(
         modifier = modifier,
         sheetState = sheetState,
         shape = shape,
-        containerColor = if (containerColor != Color.Unspecified) containerColor else RuntimeTheme.colorScheme.surfaceContainerLow,
+        containerColor = containerColor,
         contentColor = contentColor,
         tonalElevation = tonalElevation,
         scrimColor = scrimColor,
         dragHandle = dragHandle ?: { BottomSheetDefaults.DragHandle() },
+        title = title,
+        startAction = startAction,
+        endAction = endAction,
+        scrollState = scrollState,
+        consumeHeaderPaddingInContent = consumeHeaderPaddingInContent,
         content = content,
     )
 }

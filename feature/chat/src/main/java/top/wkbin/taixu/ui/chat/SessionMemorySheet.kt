@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import top.wkbin.taixu.ui.miuix.ButtonDefaults
+import top.wkbin.taixu.ui.miuix.LocalSheetHeaderPadding
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.ModalBottomSheet
 import top.wkbin.taixu.ui.miuix.rememberModalBottomSheetState
@@ -70,23 +72,19 @@ internal fun SessionMemorySheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = stringResource(R.string.chat_memory_sheet_title),
+        consumeHeaderPaddingInContent = true,
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = LocalSheetHeaderPadding.current.calculateTopPadding() + 4.dp,
+                end = 16.dp,
+                bottom = 4.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RuntimeIcon(RuntimeIconName.Brain, Modifier.size(20.dp), RuntimeTheme.colorScheme.onSurface)
-                Text(
-                    stringResource(R.string.chat_memory_sheet_title),
-                    style = RuntimeTheme.typography.titleMedium,
-                )
-            }
-
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
                 if (failureMemoryAccess != null) {
                     item(key = "failure_memories:$sessionId") { FailureMemoryPanel(sessionId, failureMemoryAccess) }
                 }
@@ -163,9 +161,8 @@ internal fun SessionMemorySheet(
                     }
                 }
 
-                item(key = "sheet_bottom_spacer") {
-                    Spacer(Modifier.size(24.dp))
-                }
+            item(key = "sheet_bottom_spacer") {
+                Spacer(Modifier.size(24.dp))
             }
         }
     }

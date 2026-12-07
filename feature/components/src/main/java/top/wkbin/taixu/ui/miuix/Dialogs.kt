@@ -8,6 +8,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -20,9 +21,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import kotlinx.coroutines.delay
 import top.wkbin.taixu.ui.components.LocalRuntimeBackdrop
+import top.wkbin.taixu.ui.components.LocalRuntimeGlassTopBar
 import top.wkbin.taixu.ui.components.runtimeOverlayBackdrop
 import top.yukonga.miuix.kmp.glass.GlassBottomSheet
+import top.yukonga.miuix.kmp.glass.GlassBottomSheetDefaults
 import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.window.WindowBottomSheet
@@ -39,7 +43,9 @@ internal val LocalDialogAction = staticCompositionLocalOf { false }
  * swap to the miuix inset fill instead of vanishing white-on-white.
  */
 internal val LocalRaisedSurface = staticCompositionLocalOf { false }
+internal val LocalInsetCardSurface = staticCompositionLocalOf { false }
 internal val LocalGlassSheet = staticCompositionLocalOf { false }
+val LocalSheetHeaderPadding = staticCompositionLocalOf { PaddingValues(0.dp) }
 
 @Composable
 fun AlertDialog(
@@ -59,6 +65,7 @@ fun AlertDialog(
         val dialogContentColor = RuntimeTheme.colorScheme.onSurface
         CompositionLocalProvider(
             LocalRaisedSurface provides true,
+            LocalInsetCardSurface provides true,
             LocalContentColor provides dialogContentColor,
         ) {
         Column(Modifier.heightIn(max = maxHeight)) {
@@ -107,6 +114,8 @@ fun RuntimeDialog(
             modifier = modifier,
         ) {
             CompositionLocalProvider(
+                LocalRaisedSurface provides true,
+                LocalInsetCardSurface provides true,
                 LocalContentColor provides contentColor,
                 LocalRuntimeBackdrop provides null,
                 content = content,
@@ -114,7 +123,12 @@ fun RuntimeDialog(
         }
     } else {
         WindowDialog(show = true, onDismissRequest = onDismissRequest, modifier = modifier) {
-            CompositionLocalProvider(LocalContentColor provides contentColor, content = content)
+            CompositionLocalProvider(
+                LocalRaisedSurface provides true,
+                LocalInsetCardSurface provides true,
+                LocalContentColor provides contentColor,
+                content = content,
+            )
         }
     }
 }
@@ -169,7 +183,7 @@ fun ModalBottomSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
     shape: Shape = RuntimeTheme.shapes.extraLarge,
-    containerColor: Color = RuntimeTheme.colorScheme.surface,
+    containerColor: Color = Color.Unspecified,
     contentColor: Color = RuntimeTheme.colorScheme.onSurface,
     tonalElevation: Dp = 0.dp,
     scrimColor: Color = BottomSheetDefaults.ScrimColor,
@@ -179,8 +193,10 @@ fun ModalBottomSheet(
         WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Bottom)
     },
     title: String? = null,
+    startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
     scrollState: ScrollState? = null,
+    consumeHeaderPaddingInContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     LaunchedEffect(sheetState) { sheetState.show() }
@@ -189,11 +205,18 @@ fun ModalBottomSheet(
     // Compose WindowInsets 在 Scaffold 消费后常为 0；独立 sheet 窗口里同样不可靠。
     // 用 Activity 根窗口原始 inset 兜底，保证「新增自定义技能」等高表单不贴导航栏。
     val bottomInset = rememberSheetBottomInset(contentWindowInsets)
+    val insetCards = if (containerColor != Color.Unspecified) {
+        containerColor == RuntimeTheme.colorScheme.surfaceContainer
+    } else {
+        MiuixTheme.colorScheme.background.luminance() < 0.5f
+    }
     val body: @Composable (PaddingValues, Boolean) -> Unit = { headerPadding, glass ->
         CompositionLocalProvider(
             LocalContentColor provides contentColor,
             LocalRaisedSurface provides true,
+            LocalInsetCardSurface provides insetCards,
             LocalGlassSheet provides glass,
+            LocalSheetHeaderPadding provides if (consumeHeaderPaddingInContent) headerPadding else PaddingValues(0.dp),
             LocalRuntimeBackdrop provides null,
         ) {
             Column(
@@ -202,7 +225,7 @@ fun ModalBottomSheet(
                     .padding(bottom = bottomInset)
                     .imePadding()
                     .then(if (scrollState != null) Modifier.verticalScroll(scrollState) else Modifier)
-                    .padding(headerPadding),
+                    .then(if (consumeHeaderPaddingInContent) Modifier else Modifier.padding(headerPadding)),
                 content = content,
             )
         }
@@ -211,8 +234,14 @@ fun ModalBottomSheet(
     val dismiss = { if (sheetState.canDismiss()) closing = true }
     val dismissFinished = { if (closing) latestDismiss() }
     val insideMargin = androidx.compose.ui.unit.DpSize.Zero
+    val hasHeader = title != null || startAction != null || endAction != null
     val backdrop = runtimeOverlayBackdrop()
     if (backdrop != null) {
+        val resolvedContainerColor = when {
+            containerColor != Color.Unspecified -> containerColor
+            isRuntimeShaderSupported() -> MiuixTheme.colorScheme.background
+            else -> GlassBottomSheetDefaults.containerColor()
+        }
         GlassBottomSheet(
             show = show,
             backdrop = backdrop,
@@ -220,23 +249,35 @@ fun ModalBottomSheet(
             modifier = modifier,
             allowDismiss = sheetState.canDismiss(),
             title = title,
-            endAction = endAction,
-            progressiveBlur = scrollState != null,
+            startAction = startAction?.let { action ->
+                { CompositionLocalProvider(LocalRuntimeGlassTopBar provides true, content = action) }
+            },
+            endAction = endAction?.let { action ->
+                { CompositionLocalProvider(LocalRuntimeGlassTopBar provides true, content = action) }
+            },
+            progressiveBlur = hasHeader,
             scrollOffset = scrollState?.let { state -> { state.value.toFloat() } },
             onDismissRequest = dismiss,
             onDismissFinished = dismissFinished,
             insideMargin = insideMargin,
-            containerColor = containerColor,
+            containerColor = resolvedContainerColor,
             dimColor = scrimColor,
             content = { body(it, true) },
         )
     } else {
+        val resolvedBackgroundColor = if (containerColor != Color.Unspecified) {
+            containerColor
+        } else {
+            top.yukonga.miuix.kmp.layout.BottomSheetDefaults.backgroundColor()
+        }
         WindowBottomSheet(
             show = show,
             modifier = modifier,
             allowDismiss = sheetState.canDismiss(),
             title = title,
+            startAction = startAction,
             endAction = endAction,
+            backgroundColor = resolvedBackgroundColor,
             onDismissRequest = dismiss,
             onDismissFinished = dismissFinished,
             insideMargin = insideMargin,

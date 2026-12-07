@@ -31,15 +31,15 @@ internal fun Shape.uniformRadius(): Dp? {
     } else null
 }
 
-/** Card fill for custom-drawn groups: the card colour on pages, the inset fill on dialogs and sheets. */
+/** Card fill for custom-drawn groups: the card colour on pages/light sheets, the inset fill when the host surface already uses card fill. */
 @Composable
 fun runtimeCardColor(): androidx.compose.ui.graphics.Color =
-    if (LocalRaisedSurface.current) RuntimeTheme.colorScheme.surfaceContainerHigh else RuntimeTheme.colorScheme.surfaceContainer
+    if (LocalInsetCardSurface.current) RuntimeTheme.colorScheme.surfaceContainerHigh else RuntimeTheme.colorScheme.surfaceContainer
 
-/** On a dialog or sheet body a card-coloured card would vanish; it takes the inset fill instead. */
+/** When a dialog or dark sheet body sits on the card colour, nested cards step to the inset fill instead of vanishing. */
 @Composable
 internal fun top.yukonga.miuix.kmp.basic.CardColors.onRaised(): top.yukonga.miuix.kmp.basic.CardColors =
-    if (LocalRaisedSurface.current && color == RuntimeTheme.colorScheme.surfaceContainer) {
+    if (LocalInsetCardSurface.current && color == RuntimeTheme.colorScheme.surfaceContainer) {
         copy(color = RuntimeTheme.colorScheme.surfaceContainerHigh)
     } else this
 

@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -33,6 +34,7 @@ import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.ModalBottomSheet
 import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.miuix.SwitchDefaults
+import top.wkbin.taixu.ui.miuix.runtimeCardColor
 import top.yukonga.miuix.kmp.basic.Text
 import top.wkbin.taixu.ui.components.RuntimeSwitch as Switch
 import top.wkbin.taixu.ui.miuix.rememberModalBottomSheetState
@@ -83,7 +85,6 @@ internal fun SkillsAndMcpSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
             modifier = Modifier
@@ -494,7 +495,13 @@ internal fun ApprovalModeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        title = stringResource(R.string.chat_menu_approval_mode),
+        endAction = {
+            IconButton(onClick = onDismiss, contentDescription = stringResource(R.string.chat_close)) {
+                RuntimeIcon(RuntimeIconName.Close, Modifier.size(20.dp))
+            }
+        },
+        scrollState = rememberScrollState(),
     ) {
         Column(
             modifier = Modifier
@@ -503,24 +510,6 @@ internal fun ApprovalModeSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_menu_approval_mode),
-                    style = RuntimeTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    contentDescription = stringResource(R.string.chat_close),
-                ) {
-                    RuntimeIcon(RuntimeIconName.Close, Modifier.size(20.dp))
-                }
-            }
-
             Text(
                 text = stringResource(R.string.chat_approval_mode_hint),
                 style = RuntimeTheme.typography.bodySmall,
@@ -536,8 +525,7 @@ internal fun ApprovalModeSheet(
                 Surface(
                     onClick = { onSelect(mode) },
                     shape = RuntimeTheme.shapes.medium,
-                    color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                    else RuntimeTheme.colorScheme.surfaceContainerHigh,
+                    color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer else runtimeCardColor(),
                     border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -584,7 +572,13 @@ internal fun RunModeSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        title = stringResource(R.string.chat_menu_run_mode),
+        endAction = {
+            IconButton(onClick = onDismiss, contentDescription = stringResource(R.string.chat_close)) {
+                RuntimeIcon(RuntimeIconName.Close, Modifier.size(20.dp))
+            }
+        },
+        scrollState = rememberScrollState(),
     ) {
         Column(
             modifier = Modifier
@@ -593,24 +587,6 @@ internal fun RunModeSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_menu_run_mode),
-                    style = RuntimeTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium,
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    contentDescription = stringResource(R.string.chat_close),
-                ) {
-                    RuntimeIcon(RuntimeIconName.Close, Modifier.size(20.dp))
-                }
-            }
-
             Text(
                 text = stringResource(R.string.chat_run_mode_hint),
                 style = RuntimeTheme.typography.bodySmall,
@@ -625,8 +601,7 @@ internal fun RunModeSheet(
                 Surface(
                     onClick = { onSelect(mode) },
                     shape = RuntimeTheme.shapes.medium,
-                    color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-                    else RuntimeTheme.colorScheme.surfaceContainerHigh,
+                    color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer else runtimeCardColor(),
                     border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
                     modifier = Modifier.fillMaxWidth(),
                 ) {

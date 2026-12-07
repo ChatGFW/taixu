@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -246,8 +247,8 @@ internal fun BotConnectorsHubSheet(
                 if (selectedCategory == null || selectedCategory == "PHONE_SKILLS") {
                     RuntimeSectionTitle("本机应用操控技能")
                     if (snapshot.phoneSkills.isEmpty()) {
-                        RuntimeCard(
-                            containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+                        top.wkbin.taixu.ui.components.RuntimeSheetCard(
+                            contentPadding = PaddingValues(16.dp),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(

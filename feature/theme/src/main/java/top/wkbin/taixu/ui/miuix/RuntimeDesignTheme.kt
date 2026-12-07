@@ -11,8 +11,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.defaultTextStyles
 
 /** miuix has one container radius (16dp, cards, fields, buttons); the M3 large steps collapse onto it. */
@@ -85,7 +87,14 @@ fun RuntimeDesignTheme(
 ) {
     val semanticColors = remember(colorScheme, dark) { colorScheme.withMiuixSurfaces(dark) }
     val nativeColors = remember(semanticColors, dark) { semanticColors.toMiuixColors(dark) }
-    MiuixTheme(colors = nativeColors, textStyles = RuntimeTextStyles) {
+    val themeController = remember(nativeColors, dark) {
+        ThemeController(
+            colorSchemeMode = if (dark) ColorSchemeMode.Dark else ColorSchemeMode.Light,
+            lightColors = nativeColors,
+            darkColors = nativeColors,
+        )
+    }
+    MiuixTheme(controller = themeController, textStyles = RuntimeTextStyles) {
         CompositionLocalProvider(
             LocalRuntimeColors provides semanticColors,
             LocalRuntimeShapes provides shapes,

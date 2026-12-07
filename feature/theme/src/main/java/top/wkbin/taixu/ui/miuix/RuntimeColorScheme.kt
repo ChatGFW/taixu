@@ -274,8 +274,8 @@ internal fun ColorScheme.withMiuixSurfaces(dark: Boolean): ColorScheme {
     val page = base.surface
     val card = base.surfaceContainer
     val fg = base.onSurface
-    val high = lerp(card, fg, if (dark) 0.07f else 0.05f)
-    val highest = lerp(card, fg, if (dark) 0.12f else 0.09f)
+    val high = base.surfaceContainerHigh
+    val highest = base.surfaceContainerHighest
     val accentFill = lerp(card, primary, if (dark) 0.22f else 0.10f)
     return copy(
         primaryContainer = accentFill,
@@ -306,24 +306,34 @@ internal fun ColorScheme.withMiuixSurfaces(dark: Boolean): ColorScheme {
 
 /** Maps an already neutralized scheme onto miuix; neutral roles stay on miuix's own defaults. */
 internal fun ColorScheme.toMiuixColors(dark: Boolean): Colors {
-    val base = if (dark) top.yukonga.miuix.kmp.theme.darkColorScheme() else top.yukonga.miuix.kmp.theme.lightColorScheme()
+    val base = if (dark) defaultDarkColors else defaultLightColors
+    val isBaseAccent = primary == base.primary && onPrimary == base.onPrimary
+    val disabledFill = if (isBaseAccent) base.disabledPrimary else lerp(base.surfaceContainer, primary, if (dark) 0.28f else 0.26f)
+    val disabledInk = if (isBaseAccent) base.disabledOnPrimary else lerp(disabledFill, onPrimary, if (dark) 0.32f else 0.88f)
+    val disabledButtonFill = if (isBaseAccent) base.disabledPrimaryButton else disabledFill
+    val disabledButtonInk = if (isBaseAccent) base.disabledOnPrimaryButton else if (dark) disabledInk else onPrimary
+    val disabledSliderFill = if (isBaseAccent) base.disabledPrimarySlider else lerp(base.surfaceContainer, primary, if (dark) 0.36f else 0.32f)
+    val keyPointFg = if (isBaseAccent) base.sliderKeyPointForeground else lerp(primary, Color.White, if (dark) 0.25f else 0.32f)
     return base.copy(
         primary = primary,
         onPrimary = onPrimary,
-        primaryVariant = primary,
-        onPrimaryVariant = onPrimary,
-        primaryContainer = primary,
-        onPrimaryContainer = onPrimary,
+        primaryVariant = if (isBaseAccent) base.primaryVariant else primary,
+        onPrimaryVariant = if (isBaseAccent) base.onPrimaryVariant else onPrimary,
+        primaryContainer = primaryContainer,
+        onPrimaryContainer = onPrimaryContainer,
         tertiaryContainer = tertiaryContainer,
         onTertiaryContainer = onTertiaryContainer,
-        onBackgroundVariant = onSurfaceVariant,
+        onBackgroundVariant = if (isBaseAccent) base.onBackgroundVariant else primary,
         error = error,
         onError = onError,
         errorContainer = errorContainer,
         onErrorContainer = onErrorContainer,
-        disabledPrimary = primary.copy(alpha = 0.38f),
-        disabledPrimaryButton = primary.copy(alpha = 0.38f),
-        disabledPrimarySlider = primary.copy(alpha = 0.38f),
+        disabledPrimary = disabledFill,
+        disabledOnPrimary = disabledInk,
+        disabledPrimaryButton = disabledButtonFill,
+        disabledOnPrimaryButton = disabledButtonInk,
+        disabledPrimarySlider = disabledSliderFill,
+        sliderKeyPointForeground = keyPointFg,
     )
 }
 

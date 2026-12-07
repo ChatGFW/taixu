@@ -8,8 +8,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.wkbin.taixu.core.model.ThemePaletteStyle
 import top.wkbin.taixu.core.model.ThemePalette
+import top.wkbin.taixu.ui.miuix.toMiuixColors
+import top.wkbin.taixu.ui.miuix.withMiuixSurfaces
 
 class ThemePaletteColorsTest {
+    @Test fun miuixColorMappingKeepsOpaqueDisabledAndContainerRoles() {
+        ThemePaletteColors.forEach { preset ->
+            listOf(false, true).forEach { dark ->
+                val semantic = themePaletteColorScheme(ThemePalette(preset.id), dark).withMiuixSurfaces(dark)
+                val miuix = semantic.toMiuixColors(dark)
+                assertEquals(semantic.primaryContainer, miuix.primaryContainer)
+                assertEquals(semantic.onPrimaryContainer, miuix.onPrimaryContainer)
+                assertEquals(1f, miuix.disabledPrimary.alpha, 0.001f)
+                assertEquals(1f, miuix.disabledPrimaryButton.alpha, 0.001f)
+                assertEquals(1f, miuix.disabledOnPrimaryButton.alpha, 0.001f)
+                assertEquals(1f, miuix.disabledPrimarySlider.alpha, 0.001f)
+            }
+        }
+    }
     @Test fun everyPresetAndStyleKeepsReadableTextInBothModes() {
         ThemePaletteColors.forEach { preset ->
             ThemePaletteStyle.entries.forEach { style ->

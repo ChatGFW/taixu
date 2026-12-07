@@ -151,7 +151,6 @@ fun ArtifactPreviewSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = RuntimeTheme.colorScheme.surface,
         dragHandle = null,
         modifier = modifier,
     ) {

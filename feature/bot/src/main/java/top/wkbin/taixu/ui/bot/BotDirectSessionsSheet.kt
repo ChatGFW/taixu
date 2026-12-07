@@ -2,11 +2,11 @@ package top.wkbin.taixu.ui.bot
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -91,16 +91,13 @@ internal fun BotDirectSessionsDialog(
 
             filtered.forEach { session ->
                 val active = session.id == activeSessionId
-                RuntimeCard(
+                top.wkbin.taixu.ui.components.RuntimeSheetCard(
                     onClick = {
                         onSelect(session.id)
                         onDismiss()
                     },
-                    containerColor = if (active) {
-                        RuntimeTheme.colorScheme.primary.copy(alpha = 0.09f)
-                    } else {
-                        RuntimeTheme.colorScheme.surfaceContainerLow
-                    },
+                    containerColor = if (active) RuntimeTheme.colorScheme.primaryContainer else null,
+                    contentPadding = PaddingValues(16.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(

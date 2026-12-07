@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.ui.miuix.LocalGlassSheet
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.miuix.runtimeCardColor
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.glass.GlassCard
 
@@ -43,7 +43,7 @@ fun RuntimeSheetCard(
     } else {
         RuntimeCard(
             modifier = modifier,
-            containerColor = containerColor ?: RuntimeTheme.colorScheme.surfaceContainerHigh,
+            containerColor = containerColor ?: runtimeCardColor(),
             contentPadding = contentPadding,
             onClick = onClick,
             content = content,

@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.miuix.HorizontalDivider
+import top.wkbin.taixu.ui.miuix.LocalSheetHeaderPadding
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.rememberModalBottomSheetState
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
@@ -153,25 +154,20 @@ internal fun BranchBrowserSheet(
     PlainBackdropModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = stringResource(R.string.chat_branches_title),
+        consumeHeaderPaddingInContent = true,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(16.dp, LocalSheetHeaderPadding.current.calculateTopPadding(), 16.dp, 16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            item(key = "branch_sheet_title") {
-                Text(
-                    stringResource(R.string.chat_branches_title),
-                    style = RuntimeTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
             item(key = "branch_sheet_description") {
                 Text(
                     stringResource(R.string.chat_branches_description),
                     style = RuntimeTheme.typography.bodySmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+                    modifier = Modifier.padding(bottom = 6.dp),
                 )
             }
             if (branches.isEmpty()) {
@@ -511,6 +507,8 @@ internal fun RuntimeTimelineSheet(
     PlainBackdropModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        title = stringResource(R.string.chat_runtime_title),
+        consumeHeaderPaddingInContent = true,
     ) {
         val (rounds, lifecycle) = remember(events, messages) { buildRoundGroups(events, messages) }
         var memoriesExpanded by rememberSaveable { mutableStateOf(false) }
@@ -518,23 +516,16 @@ internal fun RuntimeTimelineSheet(
 
         LazyColumn(
             modifier = Modifier.fillMaxWidth().runtimeListScrollEffects(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(16.dp, LocalSheetHeaderPadding.current.calculateTopPadding(), 16.dp, 32.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             item {
-                Column {
-                    Text(
-                        stringResource(R.string.chat_runtime_title),
-                        style = RuntimeTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Text(
-                        stringResource(R.string.chat_runtime_description),
-                        style = RuntimeTheme.typography.bodySmall,
-                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
-                    )
-                }
+                Text(
+                    stringResource(R.string.chat_runtime_description),
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 4.dp),
+                )
             }
 
             // 1. 长期工作记忆折叠卡片 (Collapsible Long-term Memory Section)
