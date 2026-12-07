@@ -2,9 +2,12 @@ package top.wkbin.taixu.harness
 
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import top.wkbin.taixu.core.network.InFlightLlmCallTracker
@@ -77,6 +80,7 @@ internal class ProviderTransport(
         }
         val trackedToolProgress: (ToolCallStreamProgress) -> Unit = { progress ->
             emittedAny.set(true)
+            timing.onContentChunk()
             onToolProgress(progress)
         }
         val timedDelta: (String) -> Unit = { chunk ->
@@ -113,7 +117,9 @@ internal class ProviderTransport(
     private suspend fun budgeted(session: String?, model: ModelConfig, client: OkHttpClient,
         send: suspend (ModelConfig, OkHttpClient) -> ChatResult): ChatResult {
         val scopedClient = client.withOpenCodeSession(model, session)
-        return budgetGuard?.run(session, model, scopedClient, send) ?: send(model, scopedClient)
+        return budgetGuard?.run(session, model, scopedClient) { capped, managed ->
+            withContext(BudgetedHttpClientContext(managed)) { send(capped, managed) }
+        } ?: send(model, scopedClient)
     }
 
     private suspend fun request(
@@ -132,4 +138,9 @@ internal class ProviderTransport(
     companion object {
         private const val NETWORK_SWITCH_SETTLE_MS = 250L
     }
+}
+
+/** 将携带 TaskBudgetGuard 网络拦截器的 OkHttpClient 透传给非 HTTP 外部插件 Provider。 */
+internal class BudgetedHttpClientContext(val client: OkHttpClient) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<BudgetedHttpClientContext>
 }

@@ -114,7 +114,8 @@ class WorkflowSchedulerTest {
         )
 
         val result = scheduler.execute(workflow, emptyMap(), "/workspace/test", this).state.first { it.status in TERMINAL }
-        assertEquals(WorkflowRunStatus.FAILED, result.status)
+        assertEquals(WorkflowRunStatus.SUCCESS, result.status)
+        assertEquals(NodeRunStatus.FAILED, result.nodeStates.getValue("source").status)
         assertEquals(NodeRunStatus.SUCCESS, result.nodeStates.getValue("recover").status)
         assertEquals(NodeRunStatus.SKIPPED, result.nodeStates.getValue("normal").status)
     }
@@ -128,9 +129,26 @@ class WorkflowSchedulerTest {
         val workflow = definition(listOf(node("slow").copy(timeoutSeconds = 1, failurePolicy = FailurePolicy.CONTINUE), node("recover")),
             listOf(WorkflowEdge("e", "slow", "failure", "recover")))
         val result = WorkflowScheduler(setOf(executor), WorkflowApprovalBroker()).execute(workflow, emptyMap(), "/workspace/test", this).state.first { it.status in TERMINAL }
-        assertEquals(WorkflowRunStatus.FAILED, result.status)
+        assertEquals(WorkflowRunStatus.SUCCESS, result.status)
+        assertEquals(NodeRunStatus.FAILED, result.nodeStates.getValue("slow").status)
         assertEquals(124, result.nodeStates.getValue("slow").output?.exitCode)
         assertEquals(NodeRunStatus.SUCCESS, result.nodeStates.getValue("recover").status)
+    }
+
+    @Test
+    fun continueFailureFollowedByAbortingRecoveryFailureMarksWorkflowFailed() = runBlocking {
+        val executor = fakeExecutor { node, _ ->
+            NodeExecutionOutput(NodeRunStatus.FAILED, exitCode = 1, error = "${node.id}-boom")
+        }
+        val workflow = definition(
+            listOf(node("source").copy(failurePolicy = FailurePolicy.CONTINUE), node("recover")),
+            listOf(WorkflowEdge("e", "source", "failure", "recover")),
+        )
+        val result = WorkflowScheduler(setOf(executor), WorkflowApprovalBroker())
+            .execute(workflow, emptyMap(), "/workspace/test", this)
+            .state.first { it.status in TERMINAL }
+        assertEquals(WorkflowRunStatus.FAILED, result.status)
+        assertEquals("recover-boom", result.error)
     }
 
     @Test

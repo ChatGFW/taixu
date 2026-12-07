@@ -4,12 +4,9 @@ import android.net.Uri
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -17,7 +14,6 @@ import top.wkbin.taixu.core.database.McpOAuthCredential
 import top.wkbin.taixu.core.database.McpOAuthCredentialRepository
 import top.wkbin.taixu.core.database.McpOAuthTransaction
 import top.wkbin.taixu.core.model.McpServerConfig
-import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -31,9 +27,10 @@ import top.wkbin.taixu.core.model.McpAuthState
  */
 class McpOAuthCoordinator(
     private val credentials: McpOAuthCredentialRepository,
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val discovery: McpOAuthDiscovery = McpOAuthDiscovery(OkHttpClient()),
 ) {
+    private val client = client.withoutOAuthRedirects()
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val _states = MutableStateFlow<Map<String, McpAuthState>>(emptyMap())
     val states: StateFlow<Map<String, McpAuthState>> = _states
@@ -43,8 +40,8 @@ class McpOAuthCoordinator(
         // RFC 9728/8414 发现 + RFC 7591 DCR：只填空白字段，手动配置优先；不可预配时给出可行动错误。
         val provisioned = provision(server)
         val effective = provisioned.config
-        OAuthEndpointPolicy.requireSecure(effective.oauthAuthorizationEndpoint)
-        OAuthEndpointPolicy.requireSecure(effective.oauthTokenEndpoint)
+        OAuthEndpointPolicy.requireSecureEndpoint(effective.oauthAuthorizationEndpoint)
+        OAuthEndpointPolicy.requireSecureEndpoint(effective.oauthTokenEndpoint)
         _states.update { it + (server.id to McpAuthState.Authorizing) }
         val state = OAuthPkce.randomState()
         val verifier = OAuthPkce.codeVerifier()
@@ -83,15 +80,32 @@ class McpOAuthCoordinator(
      * 服务器未暴露发现端点且手动字段不全时抛可行动的 IllegalStateException。
      */
     internal suspend fun provision(server: McpServerConfig): Provisioned {
-        // 发现请求会先访问服务端 URL；必须先做协议校验，避免被诱导去请求内网/回环地址。
-        OAuthEndpointPolicy.requireSecure(server.serverUrl)
+        // 发现请求会先访问服务端 URL；必须先做协议与云元数据地址校验。
+        OAuthEndpointPolicy.requireSecureEndpoint(server.serverUrl)
         if (server.oauthClientId.isNotBlank() && server.oauthAuthorizationEndpoint.isNotBlank() && server.oauthTokenEndpoint.isNotBlank()) {
+            OAuthEndpointPolicy.requireSecureEndpoint(server.oauthAuthorizationEndpoint)
+            OAuthEndpointPolicy.requireSecureEndpoint(server.oauthTokenEndpoint)
             return Provisioned(server, clientSecret = null)
         }
-        val protectedResource = runCatching { discovery.discoverProtectedResource(server.serverUrl) }.getOrNull()
+        val protectedResource = try {
+            discovery.discoverProtectedResource(server.serverUrl)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
         val authServer = protectedResource?.authorizationServers?.firstOrNull() ?: server.serverUrl
-        OAuthEndpointPolicy.requireSecure(authServer)
-        val metadata = runCatching { discovery.discoverAuthorizationServer(authServer) }.getOrNull()
+        OAuthEndpointPolicy.requireSecureEndpoint(authServer)
+        val metadata = try {
+            discovery.discoverAuthorizationServer(authServer)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (_: Throwable) {
+            null
+        }
+        metadata?.authorizationEndpoint?.takeIf { it.isNotBlank() }?.let(OAuthEndpointPolicy::requireSecureEndpoint)
+        metadata?.tokenEndpoint?.takeIf { it.isNotBlank() }?.let(OAuthEndpointPolicy::requireSecureEndpoint)
+        metadata?.registrationEndpoint?.takeIf { it.isNotBlank() }?.let(OAuthEndpointPolicy::requireSecureEndpoint)
         var effective = server
         if (effective.oauthAuthorizationEndpoint.isBlank()) {
             effective = effective.copy(oauthAuthorizationEndpoint = metadata?.authorizationEndpoint.orEmpty())
@@ -108,13 +122,20 @@ class McpOAuthCoordinator(
         check(effective.oauthAuthorizationEndpoint.isNotBlank() && effective.oauthTokenEndpoint.isNotBlank()) {
             "该服务未暴露 OAuth 发现端点，请手动填写 client_id 与 authorization/token endpoint"
         }
+        OAuthEndpointPolicy.requireSecureEndpoint(effective.oauthAuthorizationEndpoint)
+        OAuthEndpointPolicy.requireSecureEndpoint(effective.oauthTokenEndpoint)
         var clientSecret: String? = null
         if (effective.oauthClientId.isBlank()) {
             val registrationEndpoint = metadata?.registrationEndpoint?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("服务器未开放动态客户端注册（RFC 7591），请手动配置 client_id")
-            val registered = runCatching {
+            OAuthEndpointPolicy.requireSecureEndpoint(registrationEndpoint)
+            val registered = try {
                 discovery.registerClient(registrationEndpoint, effective.oauthRedirectUri, CLIENT_NAME, effective.oauthScope.takeIf { it.isNotBlank() })
-            }.getOrNull() ?: throw IllegalStateException("动态客户端注册失败，请手动配置 client_id")
+            } catch (c: CancellationException) {
+                throw c
+            } catch (_: Throwable) {
+                null
+            } ?: throw IllegalStateException("动态客户端注册失败，请手动配置 client_id")
             effective = effective.copy(oauthClientId = registered.clientId)
             clientSecret = registered.clientSecret
         }
@@ -188,7 +209,7 @@ class McpOAuthCoordinator(
             }
             val refreshToken = current.refreshToken?.takeIf { it.isNotBlank() } ?: return@withLock null
             val endpoint = current.tokenEndpoint?.takeIf { it.isNotBlank() } ?: return@withLock null
-            OAuthEndpointPolicy.requireSecure(endpoint)
+            OAuthEndpointPolicy.requireSecureEndpoint(endpoint)
             val body = FormBody.Builder()
                 .add("grant_type", "refresh_token")
                 .add("refresh_token", refreshToken)
@@ -238,48 +259,27 @@ class McpOAuthCoordinator(
             .apply { transaction.clientSecret?.takeIf { it.isNotBlank() }?.let { add("client_secret", it) } }
             .apply { transaction.resource?.let { add("resource", it) } }
             .build()
-        OAuthEndpointPolicy.requireSecure(transaction.tokenEndpoint)
+        OAuthEndpointPolicy.requireSecureEndpoint(transaction.tokenEndpoint)
         val request = Request.Builder().url(transaction.tokenEndpoint).post(body).build()
         return executeTokenRequest(request, System.currentTimeMillis())
     }
 
     private suspend fun executeTokenRequest(request: Request, now: Long): TokenResponse = withContext(Dispatchers.IO) {
-        suspendCancellableCoroutine { continuation ->
-            val call = client.newCall(request)
-            continuation.invokeOnCancellation { call.cancel() }
-            call.enqueue(object : okhttp3.Callback {
-                override fun onFailure(call: okhttp3.Call, e: IOException) {
-                    if (continuation.isActive) continuation.resumeWithException(e)
-                }
-
-                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
-                    if (!continuation.isActive) {
-                        response.close()
-                        return
-                    }
-                    try {
-                        response.use {
-                            check(it.body.contentLength() <= MAX_TOKEN_RESPONSE_BYTES) { "OAuth token 响应过大" }
-                            val text = it.body.string()
-                            check(it.isSuccessful) { "OAuth token request failed (HTTP ${it.code})" }
-                            val json = JSONObject(text)
-                            val access = json.optString("access_token").takeIf { value -> value.isNotBlank() }
-                                ?: error("OAuth token response missing access_token")
-                            val expires = json.optLong("expires_in", Long.MIN_VALUE).takeIf { value -> value != Long.MIN_VALUE }
-                                ?.let { value -> now + value * 1000L }
-                            continuation.resume(TokenResponse(
-                                accessToken = access,
-                                refreshToken = json.optString("refresh_token").takeIf { value -> value.isNotBlank() },
-                                tokenType = json.optString("token_type", "Bearer"),
-                                scope = json.optString("scope").takeIf { value -> value.isNotBlank() },
-                                expiresAt = expires,
-                            ))
-                        }
-                    } catch (failure: Throwable) {
-                        if (continuation.isActive) continuation.resumeWithException(failure)
-                    }
-                }
-            })
+        client.newCall(request).awaitOAuthResponse().use { response ->
+            val text = readBoundedOAuthBody(response, MAX_TOKEN_RESPONSE_BYTES)
+            check(response.isSuccessful) { "OAuth token request failed (HTTP ${response.code})" }
+            val json = JSONObject(text)
+            val access = json.optString("access_token").takeIf { value -> value.isNotBlank() }
+                ?: error("OAuth token response missing access_token")
+            val expires = json.optLong("expires_in", Long.MIN_VALUE).takeIf { value -> value != Long.MIN_VALUE }
+                ?.let { value -> now + value * 1000L }
+            TokenResponse(
+                accessToken = access,
+                refreshToken = json.optString("refresh_token").takeIf { value -> value.isNotBlank() },
+                tokenType = json.optString("token_type", "Bearer"),
+                scope = json.optString("scope").takeIf { value -> value.isNotBlank() },
+                expiresAt = expires,
+            )
         }
     }
 

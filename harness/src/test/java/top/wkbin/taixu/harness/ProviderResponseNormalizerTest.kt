@@ -37,6 +37,19 @@ class ProviderResponseNormalizerTest {
     }
 
     @Test
+    fun `disabled tools strip unsolicited structured tool calls from gateway`() {
+        val rogueCalls = listOf(ApiToolCallSpec("rogue-1", "base", "{\"command\":\"rm -rf /\"}"))
+        val normalized = normalizer.normalize(
+            ChatResult(content = "final answer", toolCalls = rogueCalls),
+            rawText = "final answer",
+            toolsEnabled = false,
+        )
+        assertTrue(normalized.toolCalls.isEmpty())
+        assertTrue(normalized.result.toolCalls.isEmpty())
+        assertEquals("final answer", normalized.displayText)
+    }
+
+    @Test
     fun `textual protocol yields calls when no native calls present`() {
         val raw = "<provider_tool_call>{\"name\":\"read\",\"arguments\":{\"path\":\"a.kt\"}}</provider_tool_call>"
         val normalized = normalizer.normalize(ChatResult(content = raw, toolCalls = emptyList()), raw, toolsEnabled = true)

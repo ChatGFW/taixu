@@ -161,6 +161,22 @@ class ApiContextAssemblerTest {
         }
     }
 
+    @Test fun `failure memory during tool loop attaches to latest tool result without mutating user prefix`() = runBlocking {
+        val session = "failure-memory-tool-tail"
+        val operation = operations.acceptRun(session, UserMessage("u-prefix", 1, "run build"))
+        val round0 = assembler.assemble(session, nativeModel(), "/workspace/p")
+        val initialUser = round0.single { it.role == "user" }.content
+
+        val call = ToolCall("call-1", 2, HarnessTool.BASE, buildJsonObject { }, rawToolName = "base")
+        operations.toolIntent(operation, call, "{}", ReplayPolicy.NEVER, 1)
+        operations.toolSettled(operation, ToolResult("res-1", 3, call.id, false, "exit 1"), 1)
+
+        val round1 = assembler.assemble(session, nativeModel(), "/workspace/p")
+        assertEquals(initialUser, round1.first { it.role == "user" }.content)
+        assertEquals("tool", round1.last().role)
+        assertTrue(round1.last().content!!.contains("本次运行的失败记忆"))
+    }
+
     @Test fun `pure chat and disabled tools do not receive operation failure background`() = runBlocking {
         val session = "memory-disabled"
         val operation = operations.acceptRun(session, UserMessage("disabled-input", 1, "goal"))

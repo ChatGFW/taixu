@@ -83,7 +83,7 @@ internal class SubagentToolRoundRunner(
             val executionArgs = ToolSchemaValidator.normalizeArgs(
                 args, applyAliases = tool != HarnessTool.MCP, isMcpTool = tool == HarnessTool.MCP,
             )
-            val writeRejection = writePaths?.let { subagentWriteScopeRejection(tool, executionArgs, it) }
+            val writeRejection = writePaths?.let { subagentWriteScopeRejection(tool, executionArgs, it, workspace, rawName) }
             dispatcher.withToolLock(tool, workspace) { DurableToolRunner.run(
                 commitIntent = {
                     operations.toolIntent(operationId, call, spec.argumentsJson, ToolReplayPolicy.forTool(tool, rawName), round)

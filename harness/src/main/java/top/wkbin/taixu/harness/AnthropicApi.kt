@@ -46,8 +46,8 @@ internal class AnthropicApi(
             val cancelHandle = coroutineContext[Job]?.invokeOnCompletion(onCancelling = true) { call.cancel() }
             try {
                 call.execute().use { response ->
-                    val body = response.body.string()
                     if (!response.isSuccessful) {
+                        val body = ProviderStreamIo.readUtf8Bounded(response.body.source(), 16_384).first
                         if (response.code in setOf(401, 402, 403, 429)) {
                             throw ProviderClient.rateLimitException(response.code, body, response.header("Retry-After"))
                         }
@@ -56,7 +56,7 @@ internal class AnthropicApi(
                         }
                         throw httpError(response.code, body)
                     }
-                    parseAnthropicResponse(json, model, body)
+                    parseAnthropicResponse(json, model, response.body.string())
                 }
             } finally {
                 cancelHandle?.dispose()
@@ -152,7 +152,7 @@ internal class AnthropicApi(
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val errorBody = response.body.string()
+                    val errorBody = ProviderStreamIo.readUtf8Bounded(response.body.source(), 16_384).first
                     if (response.code in setOf(401, 402, 403, 429)) {
                         throw ProviderClient.rateLimitException(response.code, errorBody, response.header("Retry-After"))
                     }
@@ -255,7 +255,8 @@ internal class AnthropicApi(
                 }
                 "assistant" -> {
                     val content = buildJsonArray {
-                        message.anthropicThinking?.takeIf { it.matches(model) }?.blocks?.forEach { add(it) }
+                        message.anthropicThinking?.takeIf { it.matches(model) && model.reasoningMode != ReasoningMode.DISABLED }
+                            ?.blocks?.forEach { add(it) }
                         if (!message.content.isNullOrBlank()) {
                             add(buildJsonObject {
                                 put("type", "text")
@@ -278,9 +279,11 @@ internal class AnthropicApi(
                             )
                         }
                     }
-                    anthropicMessages += buildJsonObject {
-                        put("role", "assistant")
-                        put("content", content)
+                    if (content.isNotEmpty()) {
+                        anthropicMessages += buildJsonObject {
+                            put("role", "assistant")
+                            put("content", content)
+                        }
                     }
                     index++
                 }
@@ -386,18 +389,26 @@ internal class AnthropicApi(
             }
         }
 
+        val customHeaders = ProviderClient.parseCustomHeaders(model.customHeaders)
+        val betaTokens = linkedSetOf<String>().apply {
+            if (model.capabilities.promptCaching && model.promptCacheTtl1h) add(EXTENDED_CACHE_TTL_BETA)
+            customHeaders.filter { it.first.equals("anthropic-beta", ignoreCase = true) }
+                .flatMap { it.second.split(',') }
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .forEach(::add)
+        }
         return Request.Builder()
             .url("${model.baseUrl.trimEnd('/')}/messages")
             .header("Content-Type", "application/json")
             .header("anthropic-version", ANTHROPIC_VERSION)
             .apply {
-                if (model.capabilities.promptCaching && model.promptCacheTtl1h) {
-                    header("anthropic-beta", EXTENDED_CACHE_TTL_BETA)
+                if (betaTokens.isNotEmpty()) {
+                    header("anthropic-beta", betaTokens.joinToString(","))
                 }
                 model.apiKey?.let { header("x-api-key", it) }
-                ProviderClient.parseCustomHeaders(model.customHeaders).forEach { (name, value) ->
-                    header(name, value)
-                }
+                customHeaders.filterNot { it.first.equals("anthropic-beta", ignoreCase = true) }
+                    .forEach { (name, value) -> header(name, value) }
             }
             // 直接流式序列化为 UTF-8 字节，省去 JsonObject->String->ByteArray 中间的 String 副本，
             // 高峰时减少一份完整请求体大小的临时堆驻留。

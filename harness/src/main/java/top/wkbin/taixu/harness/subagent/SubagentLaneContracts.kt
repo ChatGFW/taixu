@@ -173,9 +173,12 @@ internal fun subagentWriteScopeRejection(
     tool: HarnessTool,
     args: JsonObject,
     writePaths: List<String>,
+    workspace: String = "",
+    rawToolName: String? = null,
 ): String? {
     val action = args.stringOrNull("action")?.lowercase()
-    if ((tool == HarnessTool.MCP && action !in setOf("list", "inspect", "decline")) ||
+    val isDirectMcp = rawToolName?.trim()?.startsWith("mcp__") == true
+    if (isDirectMcp || (tool == HarnessTool.MCP && action !in setOf("list", "inspect", "decline")) ||
         (tool == HarnessTool.HOST && (action == null || action !in top.wkbin.taixu.harness.directory.HostCapabilityDirectory.READ_ONLY_ACTIONS))) {
         return if (writePaths.isEmpty()) {
             "本子任务未声明 write_paths，按只读任务执行，禁止调用可能改变外部状态的能力。请改为只读能力，或让主智能体在重新派发时声明具体写租约。"
@@ -189,9 +192,8 @@ internal fun subagentWriteScopeRejection(
     if ((tool == HarnessTool.BASE || tool == HarnessTool.PROCESS) && writePaths.isEmpty()) {
         val command = args.stringOrNull("command").orEmpty()
         if (command.isNotBlank() && looksLikeShellWrite(command)) {
-            return "本子任务未声明 write_paths，按只读任务执行，禁止通过 shell 写入" +
-                "（重定向、sed -i、mv/rm/cp/tee 等）。请把需要落盘的内容作为结论返回，" +
-                "或让主智能体重新派发并声明 write_paths。"
+            return "本子任务未声明 write_paths，按只读任务执行，禁止通过 shell 写入（重定向、sed -i、mv/rm/cp/tee 等）。" +
+                "请把需要落盘的内容作为结论返回，或让主智能体重新派发并声明 write_paths。"
         }
         return null
     }
@@ -202,15 +204,12 @@ internal fun subagentWriteScopeRejection(
     }
     if (writePaths.isEmpty()) {
         return "本子任务未声明 write_paths，按只读任务执行，禁止写入工作区。" +
-            "请把需要落盘的完整内容作为结论正文返回，由主智能体写入，" +
-            "或让主智能体在重新派发时声明 write_paths。"
+            "请把需要落盘的完整内容作为结论正文返回，由主智能体写入，或让主智能体在重新派发时声明 write_paths。"
     }
-    val scopes = writePaths.map(::normalizeWritePath)
-    // 不能当作"未声明"而降级为只读。
+    val scopes = writePaths.map { normalizeWritePath(it, workspace) }
     if (scopes.any { it == "*" || it.isBlank() }) return null
     val rawTarget = args.stringOrNull(pathKey).orEmpty()
-    val target = normalizeWritePath(rawTarget)
-    // 参数缺失或为空交由执行层按 schema 报错，这里不抢先拦截。
+    val target = normalizeWritePath(rawTarget, workspace)
     if (target.isBlank()) return null
     if (target.startsWith("../")) {
         return "路径 $rawTarget 经 ../ 消解后逃出工作区顶层，已拦截。请使用工作区内的相对路径。"
@@ -464,9 +463,9 @@ private const val PROTECTED_RESULT_MAX_CHARS = 16_000
 internal fun detectSuspectedShellWrites(
     transcript: List<HarnessMessage>,
     writePaths: List<String>,
+    workspace: String = "",
 ): List<String> {
-    // 整工作区租约的 lane，shell 写本来就在租约范围内，无需检测
-    if (writePaths.any(::isWholeWorkspaceWritePath)) return emptyList()
+    if (writePaths.any { isWholeWorkspaceWritePath(it, workspace) }) return emptyList()
     val succeededCallIds = transcript.filterIsInstance<ToolResult>()
         .filter { it.success }
         .mapTo(mutableSetOf()) { it.toolCallId }

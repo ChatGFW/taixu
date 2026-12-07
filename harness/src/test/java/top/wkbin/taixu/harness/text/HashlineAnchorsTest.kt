@@ -197,4 +197,56 @@ class HashlineAnchorsTest {
         assertEquals("done", edited.updated)
         assertFalse(edited.updated.endsWith("\n"))
     }
+
+    @Test
+    fun `insert after empty string inserts single blank line while replace empty deletes`() {
+        val a = HashlineAnchors.anchorOf(1, "a")
+        val insertedMid = HashlineAnchors.apply(
+            "a\nb\n",
+            listOf(Op(Kind.INSERT_AFTER, after = a, content = "")),
+        )
+        assertEquals("a\n\nb\n", insertedMid.updated)
+        assertEquals(1, insertedMid.linesAdded)
+        assertEquals(0, insertedMid.linesRemoved)
+
+        val insertedHead = HashlineAnchors.apply(
+            "a\n",
+            listOf(Op(Kind.INSERT_AFTER, after = HashlineAnchors.FILE_HEAD, content = "")),
+        )
+        assertEquals("\na\n", insertedHead.updated)
+        assertEquals(1, insertedHead.linesAdded)
+
+        val insertedIntoEmpty = HashlineAnchors.apply(
+            "",
+            listOf(Op(Kind.INSERT_AFTER, after = HashlineAnchors.FILE_HEAD, content = "")),
+        )
+        assertEquals("\n", insertedIntoEmpty.updated)
+        assertEquals(listOf(""), HashlineAnchors.logicalLines(insertedIntoEmpty.updated))
+
+        // replace(content="") 仍保持协议规定的区间删除语义
+        val replacedEmpty = HashlineAnchors.apply(
+            "a\nb\n",
+            listOf(Op(Kind.REPLACE, start = a, content = "")),
+        )
+        assertEquals("b\n", replacedEmpty.updated)
+        assertEquals(0, replacedEmpty.linesAdded)
+        assertEquals(1, replacedEmpty.linesRemoved)
+    }
+
+    @Test
+    fun `deleting all lines leaves truly empty file without residual newline`() {
+        val a = HashlineAnchors.anchorOf(1, "a")
+        val b = HashlineAnchors.anchorOf(2, "b")
+        val clearedLf = HashlineAnchors.apply(
+            "a\nb\n",
+            listOf(Op(Kind.DELETE, start = a, end = b)),
+        )
+        assertEquals("", clearedLf.updated)
+
+        val clearedCrlf = HashlineAnchors.apply(
+            "a\r\nb\r\n",
+            listOf(Op(Kind.DELETE, start = a, end = b)),
+        )
+        assertEquals("", clearedCrlf.updated)
+    }
 }

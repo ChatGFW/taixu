@@ -139,9 +139,9 @@ object HashlineAnchors {
                 }
             }
         }
-        // 空原文件无「尾换行」可继承；若任一 content 以换行结束，则新文件带尾换行（常见于 0:00 写入）。
+        // 空原文件无「尾换行」可继承；若任一 content 以换行结束，或插入后末行为空行，则新文件带尾换行。
         val trailingNewline = content.endsWith('\n') ||
-            (content.isEmpty() && lines.isNotEmpty() && ops.any { contentEndsWithNewline(it.content) })
+            (content.isEmpty() && lines.isNotEmpty() && (ops.any { contentEndsWithNewline(it.content) } || lines.last().isEmpty()))
         return ApplyResult(joinLines(lines, usesCrlf, trailingNewline), ops.size, removed, added)
     }
 
@@ -183,11 +183,12 @@ object HashlineAnchors {
                 throw ApplyException.Invalid("insert_after 不能带 start/end")
             }
             if (op.content == null) throw ApplyException.Invalid("insert_after 需要 content")
+            val insertion = if (op.content.isEmpty()) listOf("") else splitContent(op.content)
             if (after == FILE_HEAD) {
-                Planned.Insert(0, splitContent(op.content))
+                Planned.Insert(0, insertion)
             } else {
                 verify(after, lines)
-                Planned.Insert(after.line, splitContent(op.content))
+                Planned.Insert(after.line, insertion)
             }
         }
     }
@@ -248,7 +249,7 @@ object HashlineAnchors {
     }
 
     private fun joinLines(lines: List<String>, crlf: Boolean, trailingNewline: Boolean): String {
-        if (lines.isEmpty()) return if (trailingNewline) if (crlf) "\r\n" else "\n" else ""
+        if (lines.isEmpty()) return ""
         val sep = if (crlf) "\r\n" else "\n"
         val body = lines.joinToString(sep)
         return if (trailingNewline) body + sep else body

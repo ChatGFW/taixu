@@ -100,7 +100,7 @@ class WorkspaceFileAccess(
                         "请用 base 执行 grep -n 定位关键行号，再用 read(path, offset, limit) 分段精读。"
                 }
                 if (pagedSpillRead) {
-                    AppResult.Success(readPagedLines(file, path, offset ?: 1, limit ?: DEFAULT_READ_LINES, anchors))
+                    AppResult.Success(readWorkspacePagedLines(file, display(path), offset ?: 1, limit ?: DEFAULT_READ_LINES, DEFAULT_READ_LINES, anchors))
                 } else {
                     val content = file.readText(Charsets.UTF_8)
                     val lines = HashlineAnchors.logicalLines(content)
@@ -312,11 +312,17 @@ class WorkspaceFileAccess(
     internal fun workspaceLockKey(): String = rootCanonical.absolutePath
 
     fun withBase(workspaceBase: String): WorkspaceFileAccess {
-        val clean = workspaceBase.trim().removePrefix("/workspace/").removePrefix("/workspace").removePrefix("/")
-        if (clean.isBlank()) return this
-        val target = File(root, clean)
-        val canonical = target.canonicalFile
-        return if (isInside(rootCanonical, canonical)) WorkspaceFileAccess(canonical, rootCanonical) else this
+        val trimmed = workspaceBase.trim().replace('\\', '/').trimEnd('/')
+        val clean = when {
+            trimmed.isEmpty() || trimmed == "/workspace" -> ""
+            trimmed.startsWith("/workspace/") -> trimmed.removePrefix("/workspace/")
+            trimmed.startsWith("/") -> return this
+            else -> trimmed
+        }
+        if (clean.isBlank() || clean.split('/').any { it == ".." }) return this
+        val base = globalRootCanonical ?: rootCanonical
+        val canonical = File(base, clean).canonicalFile
+        return if (isInside(base, canonical)) WorkspaceFileAccess(canonical, base) else this
     }
 
     private fun resolve(path: String): File? {
@@ -340,26 +346,6 @@ class WorkspaceFileAccess(
         val canonical = candidate.canonicalFile
         val allowedRoot = globalRootCanonical ?: rootCanonical
         return canonical.takeIf { isInside(allowedRoot, it) }
-    }
-
-    private fun readPagedLines(file: File, path: String, offset: Int, limit: Int, anchors: Boolean): String {
-        val effectiveLimit = limit.coerceIn(1, DEFAULT_READ_LINES)
-        val requestedStart = (offset - 1).coerceAtLeast(0)
-        val selected = ArrayList<String>(effectiveLimit)
-        var totalLines = 0
-        file.bufferedReader(Charsets.UTF_8).useLines { lines ->
-            lines.forEach { line ->
-                if (totalLines >= requestedStart && selected.size < effectiveLimit) {
-                    selected += HashlineAnchors.normalizeLine(line)
-                }
-                totalLines++
-            }
-        }
-        val start = requestedStart.coerceAtMost(totalLines)
-        val end = start + selected.size
-        val header = HashlineAnchors.rangeHeader(display(path), totalLines, start + 1, end, end < totalLines)
-        val body = if (anchors) HashlineAnchors.formatBody(selected, start + 1) else selected.joinToString("\n")
-        return header + body
     }
 
     private fun plainPage(path: String, lines: List<String>, start: Int, end: Int): String {

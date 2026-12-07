@@ -451,43 +451,24 @@ class HarnessProviderRunner(
         return TurnProviderOutcome.Success(streamed, streamText.toString(), usedModel = requestModel)
     }
 
-    /** 落库助手回复或原生输出锚点；两者都没有时只结算 usage。 */
+    /** 落库助手回复或原生输出锚点；两者都没有时清理流式临时思考气泡并只结算 usage。 */
     suspend fun persistAssistantOutput(
-        sessId: String,
-        assistantId: String,
-        assistantAt: Long,
-        round: Int,
-        startedAt: Long,
-        operationId: String,
-        result: ChatResult,
-        effectiveModel: ModelConfig,
-        displayText: String,
-        hasToolCalls: Boolean,
+        sessId: String, assistantId: String, assistantAt: Long, round: Int, startedAt: Long,
+        operationId: String, result: ChatResult, effectiveModel: ModelConfig, displayText: String, hasToolCalls: Boolean,
     ) {
         if (displayText.isNotEmpty() || result.responsesTurn != null || result.anthropicThinking != null || (!hasToolCalls && !result.reasoningContent.isNullOrEmpty())) {
             persistAssistant(
-                sessId,
-                assistantId,
-                assistantAt,
-                displayText,
-                result.reasoningContent,
+                sessId, assistantId, assistantAt, displayText, result.reasoningContent,
                 totalMs = if (!hasToolCalls) System.currentTimeMillis() - startedAt else null,
-                reasoningMs = result.reasoningMs,
-                responsesTurn = result.responsesTurn, anthropicThinking = result.anthropicThinking,
-                operationId = operationId,
-                round = round,
-                usage = result.usage,
-                model = effectiveModel,
+                reasoningMs = result.reasoningMs, responsesTurn = result.responsesTurn, anthropicThinking = result.anthropicThinking,
+                operationId = operationId, round = round, usage = result.usage, model = effectiveModel,
             )
         } else {
+            messageProjector.remove(sessId, assistantId)
             val usageEntity = result.usage.takeIf { it.hasData }?.let {
                 operationCoordinator.usageEntity(
-                    sessionId = sessId,
-                    operationId = operationId,
-                    entryId = null,
-                    provider = effectiveModel.provider,
-                    modelId = effectiveModel.model,
-                    usage = it,
+                    sessionId = sessId, operationId = operationId, entryId = null,
+                    provider = effectiveModel.provider, modelId = effectiveModel.model, usage = it,
                 )
             }
             operationCoordinator.providerSettled(operationId, null, usage = usageEntity, round = round)

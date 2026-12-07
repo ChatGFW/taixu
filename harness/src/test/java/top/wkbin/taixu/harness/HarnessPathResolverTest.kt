@@ -75,4 +75,17 @@ class HarnessPathResolverTest {
         val hostile = StringBuilder("/workspace/project/").append(0.toChar()).append("evil").toString()
         assertFalse(resolver.isWithinWorkspace(hostile, workspace))
     }
+
+    @Test
+    fun `dot and parent segments are resolved before workspace boundary check`() {
+        val projA = "/workspace/projA"
+        assertFalse(resolver.isWithinWorkspace("/workspace/projA/../projB/target.kt", projA))
+        assertFalse(resolver.isWithinWorkspace("../projB/target.kt", projA))
+        assertFalse(resolver.isWithinWorkspace("sub/../../projB/target.kt", projA))
+        assertTrue(resolver.isWithinWorkspace("./src/Main.kt", projA))
+        assertTrue(resolver.isWithinWorkspace("/workspace/projA/./sub/../src/Main.kt", projA))
+        assertFalse(resolver.isWithinWorkspace("/etc/hosts", "/workspace/.."))
+        assertEquals("/workspace/projA/sub", resolver.resolveWorkingDirectory("./sub", projA))
+        assertEquals("/workspace/projB", resolver.resolveWorkingDirectory("/workspace/projA/../projB", projA))
+    }
 }

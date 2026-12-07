@@ -162,4 +162,60 @@ class ApiKeySchedulerTest {
         // 上层重试会按冷却窗口退避，而不是连续打同一个未冷却的 429 Key。
         assertNull(scheduler.select(listOf("key-a", "key-b"), rpmLimit = 0).key)
     }
+
+    @Test
+    fun `failed request evicts sticky session key so next attempt rotates to healthy key`() = runBlocking {
+        val scheduler = ApiKeyScheduler { 1_000L }
+        val model = ModelConfig(
+            name = "test",
+            provider = "test",
+            model = "test-model",
+            baseUrl = "https://example.com/v1",
+            apiKey = "key-a",
+            apiKeys = listOf("key-a", "key-b"),
+        )
+        // 先让 s1 粘性绑定到 key-a，且让 s2 把轮询游标绕回 0（指向 key-a）
+        assertEquals("key-a", executeWithRotatedApiKey(model, scheduler, sessionKey = "s1") { it.apiKey!! })
+        assertEquals("key-b", executeWithRotatedApiKey(model, scheduler, sessionKey = "s2") { it.apiKey!! })
+
+        // s1 再次调用时 key-a 发生非 429 故障（如网关 502 / IO 断连）
+        val failed = runCatching {
+            executeWithRotatedApiKey(model, scheduler, sessionKey = "s1") { selected ->
+                if (selected.apiKey == "key-a") throw java.io.IOException("upstream node dead")
+                "ok"
+            }
+        }
+        assertTrue(failed.isFailure)
+
+        // 下一次重试不得死锁在坏粘性 key-a 上，应直接切到健康的 key-b 并重新绑定
+        val recovered = executeWithRotatedApiKey(model, scheduler, sessionKey = "s1") { selected ->
+            requireNotNull(selected.apiKey)
+        }
+        assertEquals("key-b", recovered)
+    }
+
+    @Test
+    fun `http 401 402 403 immediately rotate to next key in multi-key pool`() = runBlocking {
+        for (code in listOf(401, 402, 403)) {
+            val scheduler = ApiKeyScheduler { 1_000L }
+            val attempted = mutableListOf<String>()
+            val model = ModelConfig(
+                name = "test",
+                provider = "test",
+                model = "test-model",
+                baseUrl = "https://example.com/v1",
+                apiKey = "dead-key",
+                apiKeys = listOf("dead-key", "good-key"),
+            )
+            val answer = executeWithRotatedApiKey(model, scheduler, sessionKey = "s-$code") { selected ->
+                attempted += requireNotNull(selected.apiKey)
+                if (selected.apiKey == "dead-key") {
+                    throw ProviderClient.rateLimitException(code, """{"error":{"message":"invalid or exhausted"}}""", null)
+                }
+                "ok-$code"
+            }
+            assertEquals("ok-$code", answer)
+            assertEquals(listOf("dead-key", "good-key"), attempted)
+        }
+    }
 }

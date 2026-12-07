@@ -75,7 +75,19 @@ class BotAssignmentTracker(
         val task = repository.get(taskId)
         val descendants = task?.groupId?.let { listForGroup(it) }.orEmpty()
         val ids = mutableSetOf(taskId)
-        repeat(3) { descendants.filter { it.parentAssignmentId in ids }.forEach { ids += it.id } }
+        while (true) {
+            val nextLevel = descendants.filter { it.parentAssignmentId in ids && it.id !in ids }
+            if (nextLevel.isEmpty()) break
+            nextLevel.forEach { ids += it.id }
+        }
+        (ids - taskId).forEach { childId ->
+            try {
+                repository.cancelAssignment(childId)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
+        }
         ids.forEach { jobs[it]?.cancel() }
         _active.update { current -> current.filterNot { it.taskId in ids } }
     }

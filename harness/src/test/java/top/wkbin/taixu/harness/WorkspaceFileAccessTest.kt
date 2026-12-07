@@ -106,4 +106,21 @@ class WorkspaceFileAccessTest {
         assertTrue(result.isSuccess)
         assertTrue(result.getOrNull()!!.contentEquals(bytes))
     }
+
+    @Test
+    fun `paged spill read keeps standalone carriage return on same logical line as hashline`() = runBlocking {
+        val root = temporaryFolder.newFolder("workspace")
+        val spillDir = root.resolve(".taixu-outputs").also { it.mkdirs() }
+        val rawContent = "first\rinline\nsecond\r\n"
+        spillDir.resolve("cr-spill.txt").writeBytes(rawContent.toByteArray(Charsets.UTF_8))
+
+        val paged = WorkspaceFileAccess(root).read(".taixu-outputs/cr-spill.txt", offset = 1, limit = 10)
+        assertTrue(paged.isSuccess)
+        val text = paged.getOrNull().orEmpty()
+        assertTrue("应识别为 2 行而非 3 行：$text", text.contains("共 2 行"))
+        val line1 = top.wkbin.taixu.runtime.environment.HashlineAnchors.formatLine(1, "first\rinline")
+        val line2 = top.wkbin.taixu.runtime.environment.HashlineAnchors.formatLine(2, "second\r")
+        assertTrue(text.contains(line1))
+        assertTrue(text.contains(line2))
+    }
 }

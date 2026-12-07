@@ -106,7 +106,7 @@ internal class ChatApi(
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val rawBody = response.body.string().take(512)
+                    val rawBody = ProviderStreamIo.readUtf8Bounded(response.body.source(), 16_384).first
                     if (response.code in setOf(401, 402, 403, 429)) {
                         throw ProviderClient.rateLimitException(response.code, rawBody, response.header("Retry-After"))
                     }
@@ -709,7 +709,7 @@ class ProviderClient internal constructor(
                     ZonedDateTime.parse(retryAfter?.trim().orEmpty(), DateTimeFormatter.RFC_1123_DATE_TIME)
                         .toEpochSecond() - System.currentTimeMillis() / 1000L
                 }.getOrNull()?.takeIf { it > 0 }?.coerceAtMost(300L)
-            return LlmRateLimitException(message, retrySeconds, quotaExhausted)
+            return LlmRateLimitException(message, retrySeconds, quotaExhausted, allowImmediateKeyRotation = true)
         }
 
         /** 5xx 上游临时故障（如 Cloudflare 524 origin timeout）：包装为可退避重试的 IOException。 */
@@ -969,41 +969,11 @@ class ProviderClient internal constructor(
             }
         }
 
-        /**
-         * 从模型回复内容中提取 <think>...</think> 标签内容并与正文分离。
-         */
-        fun extractThinkTags(content: String?, explicitReasoning: String?): Pair<String?, String?> {
-            if (content.isNullOrBlank()) return Pair(content, explicitReasoning)
-            val thinkPattern = Regex("""(?s)<think>(.*?)</think>""")
-            val match = thinkPattern.find(content)
-            return if (match != null) {
-                val extractedReasoning = match.groupValues[1].trim()
-                val strippedContent = thinkPattern.replace(content, "").trim().ifEmpty { null }
-                val finalReasoning = explicitReasoning?.takeIf { it.isNotBlank() } ?: extractedReasoning.ifEmpty { null }
-                Pair(strippedContent, finalReasoning)
-            } else {
-                val unclosedPattern = Regex("""(?s)<think>(.*)""")
-                val unclosedMatch = unclosedPattern.find(content)
-                if (unclosedMatch != null) {
-                    val extractedReasoning = unclosedMatch.groupValues[1].trim()
-                    val strippedContent = unclosedPattern.replace(content, "").trim().ifEmpty { null }
-                    val finalReasoning = explicitReasoning?.takeIf { it.isNotBlank() } ?: extractedReasoning.ifEmpty { null }
-                    Pair(strippedContent, finalReasoning)
-                } else {
-                    Pair(content, explicitReasoning)
-                }
-            }
-        }
+        /** 从模型回复内容中提取代码块之外的 <think>...</think> 标签内容并与正文分离。 */
+        fun extractThinkTags(content: String?, explicitReasoning: String?): Pair<String?, String?> =
+            extractThinkTagsOutsideCode(content, explicitReasoning)
 
-        /**
-         * 剥离文本中的 <think>...</think> 标签残余。
-         */
-        fun stripThinkTags(content: String?): String? {
-            if (content == null || "<think>" !in content) return content
-            val thinkPattern = Regex("""(?s)<think>(.*?)</think>""")
-            val unclosedPattern = Regex("""(?s)<think>(.*)""")
-            val stripped = unclosedPattern.replace(thinkPattern.replace(content, ""), "").trim()
-            return stripped.ifEmpty { null }
-        }
+        /** 剥离代码块之外的 <think>...</think> 标签残余，保留代码块/行内反引号内的字面量。 */
+        fun stripThinkTags(content: String?): String? = stripThinkTagsOutsideCode(content)
     }
 }

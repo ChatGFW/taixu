@@ -18,6 +18,15 @@ internal suspend fun subagentChatWithRetry(
     messages: suspend (ModelConfig) -> List<ApiMessage>,
     tracker: ModelFailoverTracker,
     text: StringBuilder, sessionKey: String? = null,
+): Pair<ModelConfig, ChatResult> = subagentChatWithRetry(model, tracker, text) { selected, onDelta ->
+    providerClient.chatStream(selected, messages(selected), onReasoning = {}, sessionKey = sessionKey, onDelta = onDelta)
+}
+
+internal suspend fun subagentChatWithRetry(
+    model: ModelConfig,
+    tracker: ModelFailoverTracker,
+    text: StringBuilder,
+    callStream: suspend (ModelConfig, (String) -> Unit) -> ChatResult,
 ): Pair<ModelConfig, ChatResult> {
     val fallbacks = ArrayDeque(tracker.orderCandidates(listOf(model) + model.fallbackCandidates))
     var requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
@@ -25,7 +34,7 @@ internal suspend fun subagentChatWithRetry(
     var outputRecoveries = 0
     while (true) {
         try {
-            val result = providerClient.chatStream(requestModel, messages(requestModel), onReasoning = {}, sessionKey = sessionKey) { text.append(it) }
+            val result = callStream(requestModel) { text.append(it) }
             tracker.recordSuccess(requestModel)
             return requestModel to result
         } catch (cancellation: CancellationException) {
@@ -63,6 +72,15 @@ internal suspend fun subagentChatWithRetry(
                 throw failure
             }
             delay(NETWORK_RETRY_DELAY_MS)
+        } catch (failure: Exception) {
+            text.clear()
+            if (fallbacks.isNotEmpty() && tracker.shouldFailover(failure, requestModel.fallbackPolicy)) {
+                tracker.recordFailure(requestModel, failure)
+                requestModel = fallbacks.removeFirst().copy(pureChatMode = model.pureChatMode)
+                networkAttempts = 0; outputRecoveries = 0
+                continue
+            }
+            throw failure
         }
     }
 }

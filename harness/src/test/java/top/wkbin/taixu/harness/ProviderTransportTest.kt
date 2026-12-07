@@ -196,6 +196,14 @@ class ProviderTransportTest(private val api: LlmApi) {
         assertTrue(body.contains("历史顺序异常"))
     }
 
+    @Test fun `stream context overflow error beyond 512 bytes is still classified as recoverable`() = runBlocking {
+        val padding = "x".repeat(900)
+        val longErrorJson = """{"error":{"request_id":"$padding","message":"This model's maximum context length is 8192 tokens"}}"""
+        server.enqueue(MockResponse().setResponseCode(400).setBody(longErrorJson))
+        val error = runCatching { transport.chatStream(model(), messages) {} }.exceptionOrNull()
+        assertTrue("Long JSON overflow must not be truncated at 512 chars: $error", error is LlmContextOverflowException)
+    }
+
     companion object {
         @JvmStatic @Parameterized.Parameters(name = "{0}")
         fun protocols(): List<Array<Any>> = LlmApi.entries.map { arrayOf<Any>(it) }

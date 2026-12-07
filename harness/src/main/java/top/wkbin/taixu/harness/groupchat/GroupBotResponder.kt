@@ -241,7 +241,7 @@ internal class GroupBotResponder(
                 if (submissionAttempted) activeSessionId?.let { cancelOwned(it, admittedTaskId) }
                 val progress = liveReplies.value[placeholderId]
                 groupRepository.updateStreamingMessage(placeholderId, STOPPED_MARKER, false, progress?.steps.orEmpty(), progress?.reasoning)
-                awaitSettledPlaceholder(group.id, placeholderId)
+                withTimeoutOrNull(3_000L) { awaitSettledPlaceholder(group.id, placeholderId) }
             }
             throw cancelled
         } catch (failure: Exception) {

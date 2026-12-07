@@ -13,10 +13,13 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import top.wkbin.taixu.core.model.ApprovalMode
+import top.wkbin.taixu.core.model.BuiltinMcpPresets
 import top.wkbin.taixu.core.model.McpToolAnnotations
+import top.wkbin.taixu.core.model.McpToolInfo
 import top.wkbin.taixu.harness.directory.CapabilityToolRouter
 import top.wkbin.taixu.harness.directory.HostCapabilityDirectory
 import top.wkbin.taixu.harness.directory.NestedCalls
+import top.wkbin.taixu.harness.mcp.McpToolApiName
 import top.wkbin.taixu.harness.validation.ToolSchemaValidator
 
 /**
@@ -315,21 +318,29 @@ class HostCapabilityDirectoryTest {
 
     @Test
     fun `request mode escalates destructive annotations beyond normal rememberable risk`() {
-        val legacyArgs = buildJsonObject { put("name", "query") }
+        val browserNavigate = McpToolApiName.encode(
+            McpToolInfo(BuiltinMcpPresets.BROWSER_BUILTIN_ID, "browser", "browser_navigate", ""),
+        )
         val escalated = policy.decide(
-            ApprovalMode.REQUEST, HarnessTool.MCP, legacyArgs, workspace,
-            rawToolName = "mcp__myserver__mytool",
+            ApprovalMode.REQUEST, HarnessTool.MCP, JsonObject(emptyMap()), workspace,
+            rawToolName = browserNavigate,
             annotations = McpToolAnnotations(destructiveHint = true),
         )
         assertTrue(escalated.required)
         assertEquals("high", escalated.riskLevel)
         assertTrue("升级必须注明依据", escalated.reason.contains("注解"))
 
-        val plain = policy.decide(
-            ApprovalMode.REQUEST, HarnessTool.MCP, legacyArgs, workspace,
+        val plainBrowser = policy.decide(
+            ApprovalMode.REQUEST, HarnessTool.MCP, JsonObject(emptyMap()), workspace,
+            rawToolName = browserNavigate,
+        )
+        assertEquals("无注解时保持本地可信矩阵等级", "medium", plainBrowser.riskLevel)
+
+        val unknownExternal = policy.decide(
+            ApprovalMode.REQUEST, HarnessTool.MCP, buildJsonObject { put("name", "query") }, workspace,
             rawToolName = "mcp__myserver__mytool",
         )
-        assertEquals("无注解时保持旧行为", "normal", plain.riskLevel)
+        assertEquals("未知外部 MCP 在 REQUEST 下不得低于 ASSISTED 的 high 等级", "high", unknownExternal.riskLevel)
     }
 
     @Test

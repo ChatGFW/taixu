@@ -11,11 +11,23 @@ class WorkspaceMutationSnapshots(
     private val store: CheckpointStore? = null,
     private val events: HarnessEventBus? = null,
 ) {
-    private fun checkpointPath(path: String, workspace: String): String {
+    internal fun checkpointPath(path: String, workspace: String): String {
         val segments = path.trim().replace('\\', '/')
-        val base = HarnessPathResolver().resolveWorkingDirectory(null, workspace.ifBlank { "/workspace" })
-        val cleaned = segments.split('/').filter { it.isNotEmpty() && it != "." }.joinToString("/")
-        return if (segments.startsWith('/')) "/$cleaned".removePrefix("$base/") else cleaned
+        val resolver = HarnessPathResolver()
+        val base = resolver.resolveWorkingDirectory(null, workspace.ifBlank { "/workspace" })
+        if (segments.startsWith('/')) {
+            val resolved = resolver.resolveAbsolutePath(segments, base)
+            return if (resolved.startsWith("$base/")) resolved.removePrefix("$base/") else resolved
+        }
+        val stack = ArrayDeque<String>()
+        for (segment in segments.split('/')) {
+            when (segment) {
+                "", "." -> Unit
+                ".." -> if (stack.isNotEmpty() && stack.last() != "..") stack.removeLast() else stack.addLast("..")
+                else -> stack.addLast(segment)
+            }
+        }
+        return stack.joinToString("/")
     }
 
     suspend fun before(sessionId: String, operations: WorkspaceToolOperations, path: String, workspace: String = "") {

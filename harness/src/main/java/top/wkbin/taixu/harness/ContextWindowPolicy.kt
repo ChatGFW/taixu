@@ -276,7 +276,7 @@ object ContextWindowPolicy {
         toolSchemaTokens.coerceAtLeast(0) + messages.sumOf { message ->
             // Keep a small per-message framing allowance; provider tokenizers count role and
             // content-part markers too, while our fallback tokenizer cannot see them.
-            4 + (message.responsesTurn?.payloadBytes?.div(3) ?: 0) + estimateTokens(message.content.orEmpty()) +
+            4 + ((message.responsesTurn?.payloadBytes ?: 0) + (message.anthropicThinking?.blocks?.sumOf { it.toString().length } ?: 0)) / 3 + estimateTokens(message.content.orEmpty()) +
                 estimateTokens(message.reasoning_content.orEmpty()) +
                 message.imageUrls.sumOf { image ->
                     if (image.startsWith("data:image/", ignoreCase = true)) {
@@ -411,7 +411,7 @@ object ContextWindowPolicy {
                 }
                 is AssistantText -> {
                     conversationTokens += estimateTokens(assistantTextForContext(message.text)) +
-                        estimateTokens(message.reasoning.orEmpty()) + (message.responsesTurn?.payloadBytes?.div(3) ?: 0)
+                        estimateTokens(message.reasoning.orEmpty()) + ((message.responsesTurn?.payloadBytes ?: 0) + (message.anthropicThinking?.blocks?.sumOf { it.toString().length } ?: 0)) / 3
                 }
                 is ToolCall -> {
                     toolTokens += estimateTokens(message.args.toString()) + estimateTokens(message.reasoning.orEmpty())
@@ -542,7 +542,7 @@ object ContextWindowPolicy {
         is CapabilityEvent, is ModelSwitchEvent, is SkillSuggestion, is TaskDelivery, is TurnChangesEvent -> 0
         is UserMessage -> estimateTokens(message.text) + message.imageUrls.size * ESTIMATED_IMAGE_TOKENS
         is AssistantText -> estimateTokens(assistantTextForContext(message.text)) +
-            estimateTokens(message.reasoning.orEmpty()) + (message.responsesTurn?.payloadBytes?.div(3) ?: 0)
+            estimateTokens(message.reasoning.orEmpty()) + ((message.responsesTurn?.payloadBytes ?: 0) + (message.anthropicThinking?.blocks?.sumOf { it.toString().length } ?: 0)) / 3
         is ToolResult -> estimateTokens(message.modelOutput())
         is ToolCall -> estimateTokens(message.args.toString()) + estimateTokens(message.reasoning.orEmpty())
     }
@@ -747,8 +747,8 @@ object ContextWindowPolicy {
         for (index in out.indices) {
             if (bytes <= maxBytes) break
             val message = out[index]
-            if (message.responsesTurn == null) continue
-            val updated = message.copy(responsesTurn = null)
+            if (message.responsesTurn == null && message.anthropicThinking == null) continue
+            val updated = message.copy(responsesTurn = null, anthropicThinking = null)
             bytes += apiMessagePayloadBytes(updated) - apiMessagePayloadBytes(message)
             out[index] = updated
             changed = true
@@ -768,7 +768,7 @@ object ContextWindowPolicy {
                     jsonTextBytes(message.text) + message.imageUrls.sumOf { it.length }
                 }
                 is AssistantText -> {
-                    jsonTextBytes(assistantTextForContext(message.text)) + jsonTextBytes(message.reasoning.orEmpty()) + (message.responsesTurn?.payloadBytes ?: 0)
+                    jsonTextBytes(assistantTextForContext(message.text)) + jsonTextBytes(message.reasoning.orEmpty()) + (message.responsesTurn?.payloadBytes ?: 0) + (message.anthropicThinking?.blocks?.sumOf { it.toString().length } ?: 0)
                 }
                 is ToolCall -> {
                     jsonTextBytes(message.args.toString()) + jsonTextBytes(message.reasoning.orEmpty())
@@ -784,7 +784,7 @@ object ContextWindowPolicy {
     }
 
     private fun apiMessagePayloadBytes(message: ApiMessage): Int =
-        JSON_FRAMING_PER_MESSAGE + (message.responsesTurn?.payloadBytes ?: 0) + jsonTextBytes(message.content.orEmpty()) +
+        JSON_FRAMING_PER_MESSAGE + (message.responsesTurn?.payloadBytes ?: 0) + (message.anthropicThinking?.blocks?.sumOf { it.toString().length } ?: 0) + jsonTextBytes(message.content.orEmpty()) +
             jsonTextBytes(message.reasoning_content.orEmpty()) + message.imageUrls.sumOf { it.length } +
             message.tool_calls.orEmpty().sumOf { call ->
                 jsonTextBytes(call.function.name) + jsonTextBytes(call.function.arguments) + JSON_FRAMING_PER_MESSAGE

@@ -35,8 +35,8 @@ class SessionExecutionEnvironments(private val factory: ExecutionEnvironmentFact
     }
     private val mutex = Mutex()
     private val entries = mutableMapOf<BindingKey, Entry>()
-    private val closedSessions = mutableSetOf<String>()
-    private val closedOwners = mutableSetOf<Pair<String, String>>()
+    private val closedSessions = LinkedHashSet<String>()
+    private val closedOwners = LinkedHashSet<Pair<String, String>>()
 
     suspend fun environment(session: String, workspace: String): ExecutionEnvironment = entry(session, workspace).environment
 
@@ -151,7 +151,15 @@ class SessionExecutionEnvironments(private val factory: ExecutionEnvironmentFact
         withContext(NonCancellable) {
             val normalized = session.ifBlank { "" }
             val roots = mutex.withLock {
+                closedSessions.remove(normalized)
                 closedSessions.add(normalized)
+                while (closedSessions.size > MAX_CLOSED_OWNERS) {
+                    val iterator = closedSessions.iterator()
+                    if (!iterator.hasNext()) break
+                    iterator.next()
+                    iterator.remove()
+                }
+                closedOwners.removeAll { it.first == normalized }
                 entries.values.filter { it.key.session == normalized && it.parent == null }
             }
             val failures = mutableListOf<Throwable>()
@@ -171,7 +179,15 @@ class SessionExecutionEnvironments(private val factory: ExecutionEnvironmentFact
         withContext(NonCancellable) {
             val normalized = session.ifBlank { "" }
             val owners = mutex.withLock {
-                closedOwners.add(normalized to owner)
+                val key = normalized to owner
+                closedOwners.remove(key)
+                closedOwners.add(key)
+                while (closedOwners.size > MAX_CLOSED_OWNERS) {
+                    val iterator = closedOwners.iterator()
+                    if (!iterator.hasNext()) break
+                    iterator.next()
+                    iterator.remove()
+                }
                 entries.values.filter { it.key.session == normalized && it.key.owner == owner }
             }
             val failures = mutableListOf<Throwable>()
@@ -182,6 +198,10 @@ class SessionExecutionEnvironments(private val factory: ExecutionEnvironmentFact
             }
             if (failures.isNotEmpty()) throw ResourceCleanupException(failures)
         }
+    }
+
+    companion object {
+        internal const val MAX_CLOSED_OWNERS = 1024
     }
 }
 

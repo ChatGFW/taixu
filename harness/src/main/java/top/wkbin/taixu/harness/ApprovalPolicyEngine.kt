@@ -132,7 +132,7 @@ class ApprovalPolicyEngine(
             HarnessTool.MCP -> AnnotationEscalation.escalate(
                 mcpBrowserRule(effectiveMcpToolName(tool, args, rawToolName))?.let {
                     ApprovalDecision(true, it.level, it.reason, summary)
-                } ?: ApprovalDecision(true, if (mode == ApprovalMode.REQUEST) "normal" else "high", "MCP 工具可能访问外部服务或产生工作区之外的副作用。", summary),
+                } ?: ApprovalDecision(true, "high", "MCP 工具可能访问外部服务或产生工作区之外的副作用。", summary),
                 annotations,
             )
             HarnessTool.READ, HarnessTool.MEMORY, HarnessTool.PLAN, HarnessTool.SCRATCHPAD,

@@ -15,6 +15,8 @@ import org.mozilla.javascript.BaseFunction
 import org.mozilla.javascript.ClassShutter
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.ContextFactory
+import org.mozilla.javascript.Function
+import org.mozilla.javascript.NativeArray
 import org.mozilla.javascript.Scriptable
 import org.mozilla.javascript.ScriptableObject
 import org.mozilla.javascript.Undefined
@@ -102,6 +104,7 @@ class CapabilityScriptRunner(
             cx.instructionObserverThreshold = INSTRUCTION_OBSERVER_THRESHOLD
             val scope = cx.initStandardObjects()
             installSafeJson(cx, scope)
+            installMemoryGuards(scope)
 
             val capability = cx.newObject(scope)
             defineFunction(capability, "call") { cx1, scope1, args ->
@@ -165,6 +168,66 @@ class CapabilityScriptRunner(
     /** 用纯 Kotlin 实现接管沙箱的 `JSON.stringify` 与 `JSON.parse`，详见 [CapabilityJsonText]。 */
     private fun installSafeJson(cx: Context, scope: Scriptable) {
         CapabilityJsonText.install(cx, scope, ::defineFunction)
+    }
+
+    /** 限制单条 JS 原生调用的内存放大原语（如 `"x".repeat(1 << 28)`），防止绕过指令计数直接撑爆堆内存。 */
+    private fun installMemoryGuards(scope: Scriptable) {
+        ScriptableObject.getClassPrototype(scope, "String")?.let { stringProto ->
+            wrapPrototypeMethod(stringProto, "repeat") { cx, s, thisObj, args, original ->
+                val self = requireStringTarget(thisObj, "repeat")
+                val countNum = if (args.isEmpty() || args[0] is Undefined) 0.0 else Context.toNumber(args[0])
+                if (countNum < 0.0 || countNum.isInfinite()) return@wrapPrototypeMethod original.call(cx, s, thisObj, args)
+                val count = if (countNum.isNaN()) 0.0 else kotlin.math.floor(countNum)
+                if (self.isEmpty()) return@wrapPrototypeMethod ""
+                if (count > MAX_AMPLIFIED_CHARS || count.toLong() > MAX_AMPLIFIED_CHARS / self.length) {
+                    throw Context.reportRuntimeError("String.repeat 结果长度超过沙箱上限（$MAX_AMPLIFIED_CHARS 字符）")
+                }
+                original.call(cx, s, thisObj, args)
+            }
+            for (padName in listOf("padStart", "padEnd")) {
+                wrapPrototypeMethod(stringProto, padName) { cx, s, thisObj, args, original ->
+                    val self = requireStringTarget(thisObj, padName)
+                    val targetLen = if (args.isEmpty() || args[0] is Undefined) 0.0 else Context.toNumber(args[0])
+                    if (!targetLen.isNaN() && targetLen > MAX_AMPLIFIED_CHARS && self.length <= MAX_AMPLIFIED_CHARS) {
+                        throw Context.reportRuntimeError("String.$padName 目标长度超过沙箱上限（$MAX_AMPLIFIED_CHARS 字符）")
+                    }
+                    original.call(cx, s, thisObj, args)
+                }
+            }
+        }
+        ScriptableObject.getClassPrototype(scope, "Array")?.let { arrayProto ->
+            wrapPrototypeMethod(arrayProto, "join") { cx, s, thisObj, args, original ->
+                if (thisObj is NativeArray) {
+                    val len = thisObj.length
+                    val sepLen = if (args.isEmpty() || args[0] is Undefined) 1L else Context.toString(args[0]).length.toLong()
+                    if (len > MAX_AMPLIFIED_CHARS || (len > 1 && sepLen > 0 && (len - 1) > MAX_AMPLIFIED_CHARS / sepLen)) {
+                        throw Context.reportRuntimeError("Array.join 元素数或结果超过沙箱上限（$MAX_AMPLIFIED_CHARS 字符）")
+                    }
+                }
+                original.call(cx, s, thisObj, args)
+            }
+        }
+    }
+
+    private fun requireStringTarget(thisObj: Scriptable?, methodName: String): String {
+        if (thisObj == null || thisObj is Undefined) {
+            throw Context.reportRuntimeError("String.prototype.$methodName 不能在 null 或 undefined 上调用")
+        }
+        return Context.toString(thisObj)
+    }
+
+    private fun wrapPrototypeMethod(
+        proto: Scriptable,
+        name: String,
+        handler: (Context, Scriptable, Scriptable?, Array<Any?>, Function) -> Any?,
+    ) {
+        val original = ScriptableObject.getProperty(proto, name) as? Function ?: return
+        val wrapped = object : BaseFunction() {
+            override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<Any?>): Any? =
+                handler(cx, scope, thisObj, args, original)
+        }
+        if (proto is ScriptableObject) proto.defineProperty(name, wrapped, ScriptableObject.DONTENUM)
+        else ScriptableObject.putProperty(proto, name, wrapped)
     }
 
 
@@ -288,6 +351,7 @@ class CapabilityScriptRunner(
         const val MAX_TIMEOUT_SECONDS = 300L
         const val MAX_CODE_CHARS = 32_768
         const val MAX_OUTPUT_CHARS = 64_000
+        const val MAX_AMPLIFIED_CHARS = 1024 * 1024
 
         /** Rhino 求值器类名：既是 classOrNull 的加载目标，也是 release 构建必须 keep 的名字。 */
         private const val INTERPRETER_CLASS = "org.mozilla.javascript.Interpreter"

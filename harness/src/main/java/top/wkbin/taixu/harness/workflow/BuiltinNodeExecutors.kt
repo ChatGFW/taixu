@@ -87,10 +87,14 @@ class LinuxNodeExecutor(
         val commandLine = commandFor(node, context)
             ?: return@withContext NodeExecutionOutput(NodeRunStatus.FAILED, exitCode = 2, error = "节点缺少可执行配置")
         onProgress(NodeRunStatus.STREAMING, commandLine)
+        val workingDirectory = node.config["workingDirectory"]
+            ?.takeIf(String::isNotBlank)
+            ?.let { interpolate(it, context, quoteValues = false) }
+            ?: context.workspacePath
         if (node.type == WorkflowNodeType.PROCESS_SERVICE) {
             val process = linuxRuntime.startBackground(
                 id = "workflow:${context.executionId}:${node.id}",
-                command = ShellCommand(commandLine, workingDirectory = context.workspacePath),
+                command = ShellCommand(commandLine, workingDirectory = workingDirectory),
                 type = ProcessType.SERVICE,
             )
             return@withContext NodeExecutionOutput(
@@ -112,8 +116,7 @@ class LinuxNodeExecutor(
             try { linuxRuntime.execute(
             ShellCommand(
                 commandLine = commandLine,
-                workingDirectory = node.config["workingDirectory"]?.let { interpolate(it, context, quoteValues = false) }
-                    ?: context.workspacePath,
+                workingDirectory = workingDirectory,
                 timeoutMs = node.timeoutSeconds * 1_000L,
                 forcePty = node.type == WorkflowNodeType.TAIXU_BUILD,
                 onOutput = { line -> synchronized(streamed) {
@@ -140,10 +143,18 @@ class LinuxNodeExecutor(
 
     private fun commandFor(node: WorkflowNode, context: WorkflowRuntimeContext): String? = when (node.type) {
         WorkflowNodeType.BASH_COMMAND, WorkflowNodeType.PROCESS_SERVICE -> node.config["command"]?.let { interpolate(it, context) }
-        WorkflowNodeType.TAIXU_BUILD -> when (node.config["mode"]?.lowercase()) {
+        WorkflowNodeType.TAIXU_BUILD -> when (interpolate(node.config["mode"].orEmpty(), context, quoteValues = false).trim().lowercase()) {
             "doctor" -> "taixu-build doctor ."
             "analyze" -> "taixu-build analyze ."
-            else -> "taixu-build ${node.config["projectType"] ?: "android"} . ${node.config["task"] ?: "assembleDebug"} --offline"
+            else -> {
+                val projectType = node.config["projectType"]
+                    ?.let { interpolate(it, context, quoteValues = false).trim() }
+                    ?.takeIf(String::isNotEmpty) ?: "android"
+                val task = node.config["task"]
+                    ?.let { interpolate(it, context, quoteValues = false).trim() }
+                    ?.takeIf(String::isNotEmpty) ?: "assembleDebug"
+                "taixu-build ${ShellQuote.of(projectType)} . ${ShellQuote.of(task)} --offline"
+            }
         }
         else -> null
     }

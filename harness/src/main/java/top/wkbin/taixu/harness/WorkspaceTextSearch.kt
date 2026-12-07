@@ -80,14 +80,15 @@ internal class WorkspaceTextSearch(
                     }
                     if (content.any { it == 0.toByte() }) { skipped++; return FileVisitResult.CONTINUE }
                     val relative = labelBase.relativize(file).toString().replace('\\', '/')
-                    content.toString(Charsets.UTF_8).lineSequence().forEachIndexed { index, line ->
+                    HashlineAnchors.logicalLines(content.toString(Charsets.UTF_8)).forEachIndexed { index, rawLine ->
                         if (!active()) return FileVisitResult.TERMINATE
+                        val line = HashlineAnchors.normalizeLine(rawLine)
                         if (line.contains(query)) {
                             val redacted = redactLine(line)
                             val position = redacted.indexOf(query).takeIf { it >= 0 } ?: line.indexOf(query).coerceAtMost(redacted.length)
                             val excerpt = redacted.substring((position - 80).coerceAtLeast(0)).take(400)
                             // 哈希按磁盘原行计算（非 excerpt），便于 edit ops 直接引用。
-                            val anchor = HashlineAnchors.anchorOf(index + 1, line)
+                            val anchor = HashlineAnchors.anchorOf(index + 1, rawLine)
                             matches += "$relative:$anchor|$excerpt"
                             if (!active()) return FileVisitResult.TERMINATE
                         }

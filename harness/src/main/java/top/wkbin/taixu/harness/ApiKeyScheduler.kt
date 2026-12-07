@@ -88,12 +88,35 @@ internal class ApiKeyScheduler(
         }
     }
 
+    /** 解绑指定会话的失败粘性 Key；若轮询游标恰好停在该坏 Key 上则顺手推进一格。 */
+    @Synchronized
+    fun evictSessionKey(sessionKey: String?, key: String, keys: List<String> = emptyList()) {
+        val trimmed = key.trim()
+        if (!sessionKey.isNullOrEmpty() && sessionKeys[sessionKey] in setOf(key, trimmed)) {
+            sessionKeys.remove(sessionKey)
+        }
+        val normalized = keys.map(String::trim).filter(String::isNotEmpty).distinct()
+        if (normalized.size > 1) {
+            val idx = normalized.indexOf(trimmed)
+            val poolId = normalized.joinToString(separator = "|") { fingerprint(it) }
+            if (idx >= 0 && (cursors[poolId] ?: 0).mod(normalized.size) == idx) {
+                cursors[poolId] = (idx + 1) % normalized.size
+            }
+        }
+    }
+
     @Synchronized
     fun markRateLimited(key: String, retryAfterSeconds: Long?) {
+        val trimmed = key.trim()
         val retryMillis = (retryAfterSeconds ?: DEFAULT_COOLDOWN_SECONDS)
             .coerceIn(1L, MAX_COOLDOWN_SECONDS) * 1_000L
-        val state = states.getOrPut(fingerprint(key)) { KeyState() }
+        val state = states.getOrPut(fingerprint(trimmed)) { KeyState() }
         state.cooldownUntil = maxOf(state.cooldownUntil, nowMillis() + retryMillis)
+        val iterator = sessionKeys.entries.iterator()
+        while (iterator.hasNext()) {
+            val bound = iterator.next().value
+            if (bound == key || bound == trimmed) iterator.remove()
+        }
     }
 
     private fun pruneWindow(state: KeyState, now: Long) {
@@ -146,8 +169,9 @@ internal suspend fun <T> executeWithRotatedApiKey(
         try {
             return request(model.copy(apiKey = selectedKey))
         } catch (error: LlmRateLimitException) {
+            scheduler.evictSessionKey(sessionKey, selectedKey, keys)
             if (!error.allowImmediateKeyRotation) {
-                scheduler.markRateLimited(selectedKey, error.retryAfterSeconds)
+                if (keys.size > 1) scheduler.markRateLimited(selectedKey, error.retryAfterSeconds)
                 throw error
             }
             // 仅单 Key 池时唯一 Key 不进入冷却，直接上抛交由上层退避重试：否则该 Key 冷却期间
@@ -157,6 +181,9 @@ internal suspend fun <T> executeWithRotatedApiKey(
             scheduler.markRateLimited(selectedKey, error.retryAfterSeconds)
             excluded += selectedKey
             lastRateLimit = error
+        } catch (failure: Throwable) {
+            scheduler.evictSessionKey(sessionKey, selectedKey, keys)
+            throw failure
         }
     }
 }

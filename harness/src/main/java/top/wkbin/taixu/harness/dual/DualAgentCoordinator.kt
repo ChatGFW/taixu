@@ -127,10 +127,21 @@ class DualAgentCoordinator(
             plannerMessages.add(ApiMessage(role = "assistant", content = plannerText))
 
             // 2. 解析 Planner 决策
-            val decision = parsePlannerDecision(plannerText, steps)
+            val parsedDecision = PlannerProtocolParser.parseDetailed(plannerText, steps)
+            val decision = parsedDecision.decision
 
             when (decision) {
                 is PlannerDecision.Finish -> {
+                    if (steps.isEmpty() && parsedDecision.isNaturalLanguageFallback) {
+                        plannerMessages.add(
+                            ApiMessage(
+                                role = "user",
+                                content = "尚未制订或执行任何计划工序，不能仅凭自然语言直接判定完成。" +
+                                    "请按 JSON 协议输出 INIT_PLAN 拆解步骤，或输出标准 JSON 决策 {\"action\":\"FINISH\",\"finalReport\":\"...\"}。",
+                            ),
+                        )
+                        continue
+                    }
                     val incomplete = steps.filter { it.status != StepStatus.COMPLETED }
                     if (incomplete.isNotEmpty()) {
                         plannerMessages.add(
@@ -155,24 +166,10 @@ class DualAgentCoordinator(
 
                 is PlannerDecision.Replan -> {
                     onStatusUpdate("Planner 调整了执行方案：${decision.reason}")
-                    // REPLAN 按 id 保留旧步骤状态：解析器生成的步骤恒为 PENDING，直接清空重置会让
-                    // 已完成步骤被重复执行（写文件等副作用重复发生）。
-                    // COMPLETED 必须保留；FAILED 不保留——配合 EXECUTE_STEP 的 FAILED 可重试语义，
-                    // REPLAN 即是 Planner 对失败步骤的修复意图，失败步骤应按新指令重置为 PENDING 重新执行。
-                    val previousStatus = steps.associate { it.id to it.status }
-                    val previousSummary = steps.associate { it.id to it.resultSummary }
-                    steps.clear()
-                    steps.addAll(decision.newSteps.map { step ->
-                        if (previousStatus[step.id] == StepStatus.COMPLETED) {
-                            step.copy(status = StepStatus.COMPLETED, resultSummary = previousSummary[step.id])
-                        } else {
-                            step
-                        }
-                    })
+                    mergePlanPreservingCompleted(steps, decision.newSteps)
                     onPlanUpdated(steps)
                     steps.forEach { emitProgress(sessionId, it, it.status) }
 
-                    // 调度当前已就绪的步骤波次
                     val executedBatch = executeReadyBatch(
                         sessionId = sessionId,
                         executionId = executionId,
@@ -188,10 +185,9 @@ class DualAgentCoordinator(
 
                 is PlannerDecision.InitializePlan -> {
                     onStatusUpdate("Planner 已制订全局步骤拆解（共 ${decision.plan.size} 项工序）")
-                    steps.clear()
-                    steps.addAll(decision.plan)
+                    mergePlanPreservingCompleted(steps, decision.plan)
                     onPlanUpdated(steps)
-                    decision.plan.forEach { emitProgress(sessionId, it, StepStatus.PENDING) }
+                    steps.forEach { emitProgress(sessionId, it, it.status) }
 
                     // 调度首轮已就绪的并发步骤波次
                     val executedBatch = executeReadyBatch(
@@ -257,67 +253,37 @@ class DualAgentCoordinator(
         onPlanUpdated: (List<PlanStep>) -> Unit,
         onStatusUpdate: (String) -> Unit,
     ): List<Pair<PlanStep, StepExecutionResult>> = withContext(Dispatchers.IO) {
-        // 先做级联失败：上一轮遗留的 FAILED 步骤会让其依赖者永不就绪，若不标记会活锁空转烧完 maxSteps
-        cascadeFailures(sessionId, steps)
+        cascadeStepFailures(steps) { emitProgress(sessionId, it, StepStatus.FAILED) }
         val completedStepIds = steps.filter { it.status == StepStatus.COMPLETED }.map { it.id }.toSet()
         val readySteps = steps.filter { it.isReady(completedStepIds) }
 
         if (readySteps.isEmpty()) {
-            return@withContext emptyList()
+            val deadlocked = failDeadlockedSteps(steps, completedStepIds) { emitProgress(sessionId, it, StepStatus.FAILED) }
+            if (deadlocked.isNotEmpty()) onPlanUpdated(steps)
+            return@withContext deadlocked
         }
 
-        // 限制移动端单批并发上限（默认 3 个步骤并发）
         val batch = readySteps.take(MAX_CONCURRENT_STEPS)
-
-        // 标记为执行中
         for (step in batch) {
             val idx = steps.indexOfFirst { it.id == step.id }
             if (idx >= 0) steps[idx] = steps[idx].copy(status = StepStatus.RUNNING)
         }
         onPlanUpdated(steps)
 
-        // 并发执行本批次步骤
         val results = batch.map { step ->
             async {
                 executeSingleStep(sessionId, executionId, workspace, step, executorModel, onStatusUpdate)
             }
         }.awaitAll()
 
-        // 写回内存状态
         for ((updatedStep, _) in results) {
             val idx = steps.indexOfFirst { it.id == updatedStep.id }
             if (idx >= 0) steps[idx] = updatedStep
         }
-        // 本批失败步骤级联标记其（传递）依赖者，保证步骤集尽快全部终态
-        cascadeFailures(sessionId, steps)
+        cascadeStepFailures(steps) { emitProgress(sessionId, it, StepStatus.FAILED) }
         onPlanUpdated(steps)
 
         results
-    }
-
-    /**
-     * 级联失败：某步骤 FAILED 后，把所有（传递）依赖它的 PENDING 步骤标记为 FAILED，
-     * 避免依赖者永不就绪导致主循环空转烧完 maxSteps。复用 FAILED 而非新增 BLOCKED 状态，
-     * 保持 StepStatus 枚举序列化与既有事件消费方兼容；级联失败的步骤可由 Planner
-     * 通过 EXECUTE_STEP（FAILED 可重试）重新执行。
-     */
-    private fun cascadeFailures(sessionId: String, steps: MutableList<PlanStep>) {
-        val failedIds = steps.filter { it.status == StepStatus.FAILED }.mapTo(hashSetOf()) { it.id }
-        if (failedIds.isEmpty()) return
-        var changed = true
-        while (changed) {
-            changed = false
-            for (index in steps.indices) {
-                val step = steps[index]
-                if (step.status == StepStatus.PENDING && step.dependencies.any { it in failedIds }) {
-                    val cascaded = step.copy(status = StepStatus.FAILED, resultSummary = "前置工序失败，已级联标记为失败")
-                    steps[index] = cascaded
-                    failedIds.add(step.id)
-                    emitProgress(sessionId, cascaded, StepStatus.FAILED)
-                    changed = true
-                }
-            }
-        }
     }
 
     /**
@@ -353,6 +319,7 @@ class DualAgentCoordinator(
                     prompt = executorPrompt,
                     workspace = workspace,
                     modelConfig = executorModel,
+                    deadlineAtMs = System.currentTimeMillis() + STEP_TIMEOUT_MS,
                 )
             } catch (cancellation: CancellationException) {
                 // 外部取消必须向上传播：runCatching 会连 CancellationException 一起吞成 null，

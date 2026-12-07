@@ -1,6 +1,7 @@
 package top.wkbin.taixu.harness.plugins
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
@@ -60,7 +61,13 @@ internal fun groupReviewTools(bots: PersonaBotRepository, groups: GroupChatRepos
                             }.take(40_000)
                     }
                 }
-            }.fold({ PluginToolOutput(true, it) }, { PluginToolOutput(false, "审议操作失败：${it.message}") })
+            }.fold(
+                { PluginToolOutput(true, it) },
+                {
+                    if (it is CancellationException) throw it
+                    PluginToolOutput(false, "审议操作失败：${it.message}")
+                },
+            )
         }
     }
 }

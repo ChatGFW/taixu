@@ -432,5 +432,15 @@ class ApprovalPolicyEngineTest {
         // rm/mv/cp/tee 加入黑名单后的纵深防御：即使前缀锚定命中也不放行
         assertTrue(policy.decide(ApprovalMode.ASSISTED, HarnessTool.BASE, args("command" to "cat pom.xml | tee /etc/hosts"), workspace).required)
     }
+
+    @Test
+    fun `request mode never downgrades unknown external mcp risk below high`() {
+        val assisted = policy.decide(ApprovalMode.ASSISTED, HarnessTool.MCP, args("name" to "ext"), workspace, rawToolName = "mcp__ext__run")
+        val request = policy.decide(ApprovalMode.REQUEST, HarnessTool.MCP, args("name" to "ext"), workspace, rawToolName = "mcp__ext__run")
+        assertTrue(assisted.required)
+        assertTrue(request.required)
+        assertEquals("high", assisted.riskLevel)
+        assertEquals("high", request.riskLevel)
+    }
 }
 

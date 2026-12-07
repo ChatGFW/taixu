@@ -41,12 +41,22 @@ object WorkflowConditionEvaluator {
             for (alternative in splitKeep(raw, "||")) for (atom in splitKeep(alternative, "&&")) {
                 val comparison = COMPARE.matchEntire(atom.trim())
                 if (comparison?.groupValues?.get(2) in setOf(">", ">=", "<", "<=")) {
-                    val right = VARIABLE.replace(comparison!!.groupValues[3].trim().trimQuotes(), "0")
+                    val left = numericValidationSample(comparison!!.groupValues[1])
+                    val right = numericValidationSample(comparison.groupValues[3])
+                    require(left.toDoubleOrNull() != null) { "左侧不是数字：$left" }
                     require(right.toDoubleOrNull() != null) { "右侧不是数字：$right" }
                 } else evalAtom(atom, context, null)
             }
             null
         }.exceptionOrNull()?.message?.let { "条件表达式无效：$it" }
+    }
+
+    private fun numericValidationSample(rawToken: String): String {
+        val cleaned = rawToken.trim().trimQuotes()
+        if (cleaned.equals("exitCode", ignoreCase = true) || cleaned.contains(".result.") || cleaned.endsWith(".result")) {
+            return "0"
+        }
+        return VARIABLE.replace(cleaned, "0")
     }
 
     private fun evalOr(expression: String, context: WorkflowRuntimeContext, upstream: NodeExecutionOutput?): Boolean {

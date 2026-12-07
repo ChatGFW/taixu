@@ -1,7 +1,9 @@
 package top.wkbin.taixu.harness.plugins
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
+import top.wkbin.taixu.core.model.bot.MemoryScopeKind
 import top.wkbin.taixu.harness.bot.memory.BotMemoryManager
 import top.wkbin.taixu.harness.bot.memory.BotResidentMemory
 import top.wkbin.taixu.harness.bot.memory.ScopedBotMemoryCoordinator
@@ -80,7 +82,10 @@ fun botMemoryPlugin(
                     onSuccess = { content ->
                         PluginToolOutput(true, content.ifBlank { "（文件为空或不存在）" }.take(MAX_TOOL_CHARS))
                     },
-                    onFailure = { PluginToolOutput(false, "记忆读取失败：${it.message}") },
+                    onFailure = {
+                        if (it is CancellationException) throw it
+                        PluginToolOutput(false, "记忆读取失败：${it.message}")
+                    },
                 )
             },
             PluginTool(
@@ -99,16 +104,40 @@ fun botMemoryPlugin(
                     ?.takeIf { it.isNotBlank() } ?: "memory: 更新 $path"
                 runCatching {
                     if (scopedCoordinator != null) {
-                        scopedCoordinator.writeScoped(bot, request.sessionId, scope, path, content, message.take(120), groupId, targetBot).second
+                        val outcome = scopedCoordinator.writeScopedDetailed(
+                            bot, request.sessionId, scope, path, content, message.take(120), groupId, targetBot,
+                        )
+                        if (outcome.commit != null) {
+                            val cleanPath = outcome.path.trim().trimStart('/')
+                            when {
+                                outcome.scopeKind == MemoryScopeKind.GROUP &&
+                                    cleanPath.equals(ScopedBotMemoryCoordinator.GROUP_MAIN_FILE, ignoreCase = true) ->
+                                    residentMemory.invalidateGroup(outcome.targetId)
+                                outcome.scopeKind == MemoryScopeKind.TEAM &&
+                                    cleanPath.equals(ScopedBotMemoryCoordinator.TEAM_MAIN_FILE, ignoreCase = true) ->
+                                    residentMemory.invalidateTeam()
+                                outcome.scopeKind == MemoryScopeKind.BOT &&
+                                    cleanPath.equals(BotMemoryManager.PERSONA, ignoreCase = true) ->
+                                    residentMemory.invalidateBot(outcome.targetId)
+                            }
+                        }
+                        outcome.commit
                     } else {
                         ScopedBotMemoryCoordinator.rejectLikelySecrets(content)
-                        memoryManager.writeMemory(bot.id, path, content, message.take(120))
+                        val commit = memoryManager.writeMemory(bot.id, path, content, message.take(120))
+                        if (commit != null && path.trim().trimStart('/').equals(BotMemoryManager.PERSONA, ignoreCase = true)) {
+                            residentMemory.invalidateBot(bot.id)
+                        }
+                        commit
                     }
                 }.fold(
                     onSuccess = { commit ->
                         PluginToolOutput(true, "✅ 已提交 $path${commit?.let { " (${it.shortHash})" } ?: "（内容未变化）"}")
                     },
-                    onFailure = { PluginToolOutput(false, "记忆写入失败：${it.message}") },
+                    onFailure = {
+                        if (it is CancellationException) throw it
+                        PluginToolOutput(false, "记忆写入失败：${it.message}")
+                    },
                 )
             },
             PluginTool(
@@ -131,7 +160,10 @@ fun botMemoryPlugin(
                         val text = if (files.isEmpty()) "（记忆仓库为空）" else files.joinToString("\n") { "${it.path} · ${it.sizeBytes}B" }
                         PluginToolOutput(true, text.take(MAX_TOOL_CHARS))
                     },
-                    onFailure = { PluginToolOutput(false, "列表获取失败：${it.message}") },
+                    onFailure = {
+                        if (it is CancellationException) throw it
+                        PluginToolOutput(false, "列表获取失败：${it.message}")
+                    },
                 )
             },
             PluginTool(

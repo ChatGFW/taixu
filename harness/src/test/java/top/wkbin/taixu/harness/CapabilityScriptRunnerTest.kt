@@ -339,4 +339,25 @@ class CapabilityScriptRunnerTest {
             output.contains("""{"a":[1,2,{"b":null}]}"""),
         )
     }
+
+    @Test
+    fun `string repeat pad and sparse array join guard against single-call heap amplification`() = runBlocking {
+        // 正常小规模操作保持原语义
+        val (normalOk, normalOut) = runner().execute("'ab'.repeat(3) + '|' + '7'.padStart(3, '0') + '|' + [1,2,3].join('-')", 10_000)
+        assertTrue(normalOut, normalOk)
+        assertEquals("ababab|007|1-2-3", normalOut)
+
+        // 极端放大原语在分配前被拒绝，不炸 OOM
+        val (repeatOk, repeatOut) = runner().execute("'x'.repeat(1 << 28)", 10_000)
+        assertFalse(repeatOk)
+        assertTrue(repeatOut.contains("上限"))
+
+        val (padOk, padOut) = runner().execute("'x'.padStart(1 << 28, 'y')", 10_000)
+        assertFalse(padOk)
+        assertTrue(padOut.contains("上限"))
+
+        val (joinOk, joinOut) = runner().execute("new Array(1 << 24).join('xxxx')", 10_000)
+        assertFalse(joinOk)
+        assertTrue(joinOut.contains("上限"))
+    }
 }

@@ -1,15 +1,28 @@
 package top.wkbin.taixu.harness.plugins
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.*
+import okhttp3.OkHttpClient
 import top.wkbin.taixu.harness.*
+import top.wkbin.taixu.harness.bot.TaskBudgetGuard
 import top.wkbin.taixu.harness.core.LlmApi
 
 /** Buffered adapter over an external MCP tool. Only the selected model's transcript is shared. */
 internal class ExternalPluginProvider(
     override val api: LlmApi,
+    private val budgetGuard: TaskBudgetGuard? = null,
     private val invoke: suspend (JsonObject) -> PluginToolOutput,
 ) : LlmApiAdapter {
+    constructor(api: LlmApi, invoke: suspend (JsonObject) -> PluginToolOutput) : this(api, null, invoke)
+
     override suspend fun chat(model: ModelConfig, messages: List<ApiMessage>): ChatResult {
+        val inheritedClient = currentCoroutineContext()[BudgetedHttpClientContext]?.client
+        if (budgetGuard != null && inheritedClient == null) {
+            return budgetGuard.run(null, model, OkHttpClient()) { capped, managed ->
+                withContext(BudgetedHttpClientContext(managed)) { chat(capped, messages) }
+            }
+        }
         // External providers configure their own credentials; the host key store is never forwarded.
         require(model.apiKey.isNullOrBlank() && model.apiKeys.all { it.isBlank() }) {
             "外部 Provider 请在插件内配置凭据，不接受宿主模型密钥"
@@ -36,12 +49,16 @@ internal class ExternalPluginProvider(
                 }
             })
         }
-        require(arguments.toString().toByteArray(Charsets.UTF_8).size <= 240 * 1024) { "外部 Provider 请求过大" }
+        val requestBytes = arguments.toString().toByteArray(Charsets.UTF_8).size
+        require(requestBytes <= 240 * 1024) { "外部 Provider 请求过大" }
+        val activeBudget = TaskBudgetGuard.activeScope(inheritedClient)
+        val reservationId = activeBudget?.reservePayload(requestBytes.toLong(), model.maxTokens?.toLong()?.takeIf { it > 0 })
         val output = invoke(arguments)
         check(output.success) { "外部 Provider 调用失败" }
+        if (reservationId != null) activeBudget.markSucceeded(reservationId)
         require(output.text.toByteArray(Charsets.UTF_8).size <= 262_144) { "外部 Provider 返回过大" }
         val result = Json.parseToJsonElement(output.text).jsonObject
-        require(result.keys.all { it in setOf("content", "reasoning", "toolCalls") }) { "Provider 结果含未知字段" }
+        require(result.keys.all { it in setOf("content", "reasoning", "toolCalls", "usage") }) { "Provider 结果含未知字段" }
         fun text(key: String): String? = result[key]?.let {
             if (it == JsonNull) null else (it as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
                 ?: error("Provider 文字结果无效")
@@ -55,7 +72,8 @@ internal class ExternalPluginProvider(
                 call.getValue("arguments").toString())
         }
         require(tools.size <= 32 && tools.map { it.id }.distinct().size == tools.size)
-        return ChatResult(text("content"), tools, text("reasoning"))
+        val usage = parseUsage(result["usage"])
+        return ChatResult(text("content"), tools, text("reasoning"), usage = usage)
     }
 
     override suspend fun chatStream(model: ModelConfig, messages: List<ApiMessage>, onReasoning: (String) -> Unit,
@@ -64,4 +82,18 @@ internal class ExternalPluginProvider(
             result.reasoningContent?.let(onReasoning)
             result.content?.let(onDelta)
         }
+
+    private fun parseUsage(element: JsonElement?): ChatUsage {
+        if (element == null || element == JsonNull) return ChatUsage()
+        val obj = element as? JsonObject ?: throw IllegalArgumentException("Provider 用量结果无效")
+        require(obj.keys.all { it in setOf("inputTokens", "outputTokens") }) { "Provider 用量含未知字段" }
+        fun nonNegLong(key: String): Long = obj[key]?.takeIf { it != JsonNull }?.let { raw ->
+            val prim = raw as? JsonPrimitive ?: throw IllegalArgumentException("Provider 用量字段无效")
+            require(!prim.isString) { "Provider 用量字段须为整数" }
+            val value = prim.longOrNull ?: throw IllegalArgumentException("Provider 用量字段无效")
+            require(value >= 0L) { "Provider 用量不能为负" }
+            value
+        } ?: 0L
+        return ChatUsage(inputTokens = nonNegLong("inputTokens"), outputTokens = nonNegLong("outputTokens"))
+    }
 }

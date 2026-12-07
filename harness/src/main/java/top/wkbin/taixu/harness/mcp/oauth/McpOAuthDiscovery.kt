@@ -1,5 +1,6 @@
 package top.wkbin.taixu.harness.mcp.oauth
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -8,15 +9,17 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+
 /**
  * MCP OAuth 2.1 自动发现与动态客户端注册（RFC 9728 / RFC 8414 / RFC 7591）。
  *
  * 职责：给只填了 serverUrl 的三方 MCP 服务自动预配 OAuth 端点与 client_id，
  * 免去用户手动查文档填 client_id / authorization_endpoint / token_endpoint。
- * 任何网络或解析失败都以 null 返回（不抛出），由调用方决定回退手动配置或报错；
- * 本类无状态、不落任何存储。
+ * 任何网络或解析失败都以 null 返回（结构化取消除外），由调用方决定回退手动配置或报错；
+ * 本类禁用自动重定向、限制响应体大小（256 KiB）并挂载协程取消。
  */
-class McpOAuthDiscovery(private val client: OkHttpClient) {
+class McpOAuthDiscovery(client: OkHttpClient) {
+    private val client = client.withoutOAuthRedirects()
 
     /** RFC 9728 受保护资源元数据。 */
     data class ProtectedResource(
@@ -61,21 +64,22 @@ class McpOAuthDiscovery(private val client: OkHttpClient) {
         clientName: String,
         scope: String?,
     ): RegisteredClient? = withContext(Dispatchers.IO) {
-        val body = JSONObject().apply {
-            put("client_name", clientName)
-            put("redirect_uris", JSONArray().put(redirectUri))
-            put("grant_types", JSONArray().put("authorization_code").put("refresh_token"))
-            put("response_types", JSONArray().put("code"))
-            put("token_endpoint_auth_method", "none")
-            if (!scope.isNullOrBlank()) put("scope", scope)
-        }.toString().toRequestBody("application/json".toMediaType())
-        val request = Request.Builder().url(registrationEndpoint).post(body)
-            .header("Accept", "application/json")
-            .build()
-        runCatching {
-            client.newCall(request).execute().use { response ->
+        try {
+            OAuthEndpointPolicy.requireSecureEndpoint(registrationEndpoint)
+            val body = JSONObject().apply {
+                put("client_name", clientName)
+                put("redirect_uris", JSONArray().put(redirectUri))
+                put("grant_types", JSONArray().put("authorization_code").put("refresh_token"))
+                put("response_types", JSONArray().put("code"))
+                put("token_endpoint_auth_method", "none")
+                if (!scope.isNullOrBlank()) put("scope", scope)
+            }.toString().toRequestBody("application/json".toMediaType())
+            val request = Request.Builder().url(registrationEndpoint).post(body)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(request).awaitOAuthResponse().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val json = JSONObject(response.body?.string().orEmpty())
+                val json = JSONObject(readBoundedOAuthBody(response, MAX_DISCOVERY_RESPONSE_BYTES))
                 val clientId = json.optString("client_id").takeIf { it.isNotBlank() } ?: return@withContext null
                 RegisteredClient(
                     clientId = clientId,
@@ -83,7 +87,11 @@ class McpOAuthDiscovery(private val client: OkHttpClient) {
                     scope = json.optString("scope").takeIf { it.isNotBlank() },
                 )
             }
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     /**
@@ -104,13 +112,18 @@ class McpOAuthDiscovery(private val client: OkHttpClient) {
     }
 
     private suspend fun fetchJson(url: String): JSONObject? = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
-        runCatching {
-            client.newCall(request).execute().use { response ->
+        try {
+            OAuthEndpointPolicy.requireSecureEndpoint(url)
+            val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
+            client.newCall(request).awaitOAuthResponse().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                JSONObject(response.body?.string().orEmpty())
+                JSONObject(readBoundedOAuthBody(response, MAX_DISCOVERY_RESPONSE_BYTES))
             }
-        }.getOrNull()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        }
     }
 
     private fun parseProtectedResource(json: JSONObject): ProtectedResource? {
@@ -147,6 +160,7 @@ class McpOAuthDiscovery(private val client: OkHttpClient) {
     }
 
     private companion object {
+        const val MAX_DISCOVERY_RESPONSE_BYTES = MAX_OAUTH_RESPONSE_BYTES
         const val WELL_KNOWN_PROTECTED_RESOURCE = ".well-known/oauth-protected-resource"
         const val WELL_KNOWN_AUTHORIZATION_SERVER = ".well-known/oauth-authorization-server"
         const val WELL_KNOWN_OPENID_CONFIGURATION = ".well-known/openid-configuration"

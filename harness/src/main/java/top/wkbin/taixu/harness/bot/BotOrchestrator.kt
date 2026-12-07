@@ -196,13 +196,16 @@ class BotOrchestrator(
     suspend fun rollbackMemory(botId: String, hash: String) =
         memoryManager.rollbackToCommit(botId, hash).also { residentMemory.invalidateBot(botId) }
 
-    suspend fun deleteBot(botId: String) {
+    suspend fun deleteBot(botId: String) = deleteBotInternal(botId, allowMainBot = false)
+
+    /** 仅用于首次导入中途失败的回滚清理，允许清理刚生成的半成品主控 Bot。 */
+    internal suspend fun deleteBotForRollback(botId: String) = deleteBotInternal(botId, allowMainBot = true)
+
+    private suspend fun deleteBotInternal(botId: String, allowMainBot: Boolean) {
         val bot = botRepository.getBot(botId) ?: return
         val adminGroups = groupRepository.countGroupsAsAdmin(botId)
         check(adminGroups == 0) { "该 Bot 仍是 $adminGroups 个群聊的管理员，请先转移管理员" }
-        // 借鉴 DS Bot 的删除保护：主控 Bot 不能直接删除，须先经 [setMainBot] 移交主控角色，
-        // 避免静默换帅让团队指挥链在用户不知情时变更。
-        check(!bot.isMainBot) { "主控 Bot 不能直接删除，请先把主控角色移交给其他 Bot" }
+        if (!allowMainBot) check(!bot.isMainBot) { "主控 Bot 不能直接删除，请先把主控角色移交给其他 Bot" }
         assignmentRepository?.assignmentsForBot(botId)?.forEach { task ->
             assignmentRepository.cancelAssignment(task.id)
             task.sessionId?.let { sessionControl.deleteSession(it) }
@@ -224,10 +227,7 @@ class BotOrchestrator(
         logger.i("[BotOrchestrator] 已删除 Bot: ${bot.name}")
     }
 
-    /**
-     * 主控角色移交（仅用户可调用；工具侧没有对应参数）。同一时间只保留一个主控：
-     * 先撤销现有主控，再提升目标；Bot 会话与人格不受影响。
-     */
+    /** 主控角色移交（仅用户可调用）：先撤销现有主控再提升目标，会话与人格不受影响。 */
     suspend fun setMainBot(botId: String): Bot = modelManager.withBotLock(botId) {
         val target = requireNotNull(botRepository.getBot(botId)) { "Bot 不存在" }
         require(!target.isPrivate) { "隐私 Bot 不能设为主控，请先关闭隐私隔离" }

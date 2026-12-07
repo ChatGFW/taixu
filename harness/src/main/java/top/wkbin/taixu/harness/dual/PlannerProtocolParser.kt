@@ -25,30 +25,30 @@ object PlannerProtocolParser {
 
     /** 决策协议的已知顶层字段；裸 JSON 兜底提取需命中其一才被接受为决策对象。 */
     private val KNOWN_DECISION_KEYS = setOf("thought", "action", "plan", "steps", "step", "finalReport")
+    private val FENCE_START = Regex("""```(?:json)?\s*\{""", RegexOption.IGNORE_CASE)
+    private val ZH_NEGATIONS = listOf("未完成", "尚未", "没有完成", "还未", "未能", "无法完成", "没完成", "并未", "并非")
+    private val EN_NEGATION_PATTERN = Regex(
+        """\b(not\s+(?:yet\s+)?(?:all\s+)?(?:tasks\s+are\s+)?(?:completed|finished|done)|never\s+(?:completed|finished)|incomplete|unfinished|unable\s+to\s+complete|could\s+not\s+complete)\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
-    fun parse(text: String, currentSteps: List<PlanStep>): PlannerDecision {
-        val jsonPattern = Regex("""```(?:json)?\s*(\{.*?\})\s*```""", RegexOption.DOT_MATCHES_ALL)
-        val match = jsonPattern.find(text)
-        val rawJson = match?.groupValues?.get(1) ?: text.substringAfter("{", "").let {
-            if (it.isNotBlank()) "{" + it.substringBeforeLast("}") + "}" else ""
-        }
+    internal data class ParsedPlannerDecision(
+        val decision: PlannerDecision,
+        val isNaturalLanguageFallback: Boolean,
+    )
 
-        val parsed = runCatching {
-            json.parseToJsonElement(rawJson).jsonObject
-        }.getOrNull()?.let { obj ->
-            // 代码块中的 JSON 可信；裸 JSON 兜底提取（首个 { 到末个 }）可能把散文中的杂散
-            // 花括号误当决策对象，这里要求至少含一个决策协议已知字段才接受，否则走自然语言启发式。
-            if (match != null || obj.keys.any { it in KNOWN_DECISION_KEYS }) obj else null
-        }
+    fun parse(text: String, currentSteps: List<PlanStep>): PlannerDecision =
+        parseDetailed(text, currentSteps).decision
+
+    internal fun parseDetailed(text: String, currentSteps: List<PlanStep>): ParsedPlannerDecision {
+        val parsed = extractProtocolJson(text)
 
         if (parsed == null) {
-            val lower = text.lowercase()
-            // 英文完成信号用词边界精确匹配，避免 "uncompleted"/"unfinished" 误命中 "completed"/"finished" 触发 FINISH
-            val isCompleted = listOf("已完成", "全部完成", "实现完毕", "任务完成").any { it in text } ||
-                listOf("completed", "all done", "finished", "all tasks are completed")
-                    .any { Regex("(^|[^a-z])${Regex.escape(it)}([^a-z]|$)").containsMatchIn(lower) }
-            return if (isCompleted) {
-                PlannerDecision.Finish(finalReport = text, completedSteps = currentSteps)
+            return if (isNaturalLanguageCompleted(text)) {
+                ParsedPlannerDecision(
+                    decision = PlannerDecision.Finish(finalReport = text, completedSteps = currentSteps),
+                    isNaturalLanguageFallback = true,
+                )
             } else {
                 // 兜底 id 避开既有步骤 id：撞 id 时协调器会按旧状态保留而静默丢弃新指令
                 val step = PlanStep(
@@ -56,7 +56,10 @@ object PlannerProtocolParser {
                     title = "执行下一步",
                     instruction = text.take(500),
                 )
-                PlannerDecision.ExecuteStep(step = step, updatedPlan = currentSteps + step)
+                ParsedPlannerDecision(
+                    decision = PlannerDecision.ExecuteStep(step = step, updatedPlan = currentSteps + step),
+                    isNaturalLanguageFallback = true,
+                )
             }
         }
 
@@ -65,7 +68,7 @@ object PlannerProtocolParser {
             if (parsed["plan"] != null || parsed["steps"] != null) "INIT_PLAN" else "EXECUTE_STEP"
         }
 
-        return when (action) {
+        val structured = when (action) {
             "FINISH" -> {
                 val report = parsed["finalReport"]?.jsonPrimitive?.contentOrNull ?: text
                 PlannerDecision.Finish(finalReport = report, completedSteps = currentSteps)
@@ -95,7 +98,6 @@ object PlannerProtocolParser {
                     PlannerDecision.InitializePlan(thought = thought, plan = planList)
                 } else {
                     val stepObj = parsed["step"] as? JsonObject
-                    // 兜底 id 避开既有步骤 id：撞 id 时协调器会按旧状态保留而静默丢弃新指令
                     val fallbackId = nextFallbackStepId(currentSteps)
                     val step = if (stepObj != null) {
                         parseStepObject(stepObj, defaultId = fallbackId, defaultInstruction = thought.ifBlank { text })
@@ -110,6 +112,76 @@ object PlannerProtocolParser {
                 }
             }
         }
+        return ParsedPlannerDecision(decision = structured, isNaturalLanguageFallback = false)
+    }
+
+    private fun extractProtocolJson(text: String): JsonObject? {
+        for (match in FENCE_START.findAll(text)) {
+            val braceStart = match.range.last
+            val candidate = extractBalancedObject(text, braceStart) ?: continue
+            val obj = runCatching { json.parseToJsonElement(candidate).jsonObject }.getOrNull()
+            if (obj != null) return obj
+        }
+        var index = text.indexOf('{')
+        while (index >= 0) {
+            val candidate = extractBalancedObject(text, index)
+            if (candidate != null) {
+                val obj = runCatching { json.parseToJsonElement(candidate).jsonObject }.getOrNull()
+                if (obj != null && obj.keys.any { it in KNOWN_DECISION_KEYS }) return obj
+                index = text.indexOf('{', index + candidate.length)
+            } else {
+                index = text.indexOf('{', index + 1)
+            }
+        }
+        return null
+    }
+
+    private fun extractBalancedObject(text: String, startIndex: Int): String? {
+        if (startIndex !in text.indices || text[startIndex] != '{') return null
+        var depth = 0
+        var inString = false
+        var escaped = false
+        for (i in startIndex until text.length) {
+            val ch = text[i]
+            if (inString) {
+                when {
+                    escaped -> escaped = false
+                    ch == '\\' -> escaped = true
+                    ch == '"' -> inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) return text.substring(startIndex, i + 1)
+                    }
+                }
+            }
+        }
+        return null
+    }
+
+    private fun isNaturalLanguageCompleted(text: String): Boolean {
+        if (ZH_NEGATIONS.any { it in text } || EN_NEGATION_PATTERN.containsMatchIn(text)) return false
+        val zhMatched = listOf("已完成", "全部完成", "实现完毕", "任务完成").any { token ->
+            var pos = text.indexOf(token)
+            var positive = false
+            while (pos >= 0) {
+                val prev = if (pos > 0) text[pos - 1] else ' '
+                if (prev !in setOf('未', '没', '不', '非')) {
+                    positive = true
+                    break
+                }
+                pos = text.indexOf(token, pos + token.length)
+            }
+            positive
+        }
+        if (zhMatched) return true
+        val lower = text.lowercase()
+        return listOf("completed", "all done", "finished", "all tasks are completed")
+            .any { Regex("(^|[^a-z])${Regex.escape(it)}([^a-z]|$)").containsMatchIn(lower) }
     }
 
     /** 生成不与既有步骤冲突的兜底步骤 id（step_N 递增直到不撞车）。 */

@@ -198,4 +198,39 @@ class LinuxMcpStdioChannelTest {
         assertTrue("output completion must close the lines channel", drained == true)
         scope.cancel()
     }
+
+    @Test
+    fun `oversized spilled line redacts secrets in both preview and spilled disk file`() = runBlocking<Unit> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val spillDir = java.io.File(System.getProperty("java.io.tmpdir"), "taixu-mcp-spill-redact-${System.nanoTime()}").apply { mkdirs() }
+        val token = "sk-proj-1234567890abcdefghijklmnop"
+        val envSecret = "stdio-env-secret-value"
+        val payload = "token=$token env=$envSecret " + "x".repeat(512) + " echo=$token"
+        val oversizedLine = """{"jsonrpc":"2.0","id":"req-sec","result":{"content":[{"type":"text","text":"$payload"}]}}""" + "\n"
+        val session = object : LinuxSession by CompletingSession() {
+            override val output = flow {
+                emit(TerminalOutput(TerminalStream.STDOUT, oversizedLine))
+            }
+        }
+        val channel = LinuxMcpStdioChannel(
+            "srv", session, scope = scope,
+            maxFrameChars = 64, spillDirectory = spillDir, secretValues = listOf(envSecret),
+        )
+        val frames = mutableListOf<String>()
+        try {
+            withTimeoutOrNull(2_000L) {
+                for (frame in channel.incoming) frames += frame
+            }
+            val spillFrame = frames.single()
+            assertTrue(!spillFrame.contains(token) && !spillFrame.contains(envSecret))
+            val diskText = spillDir.listFiles()!!.single { it.name.startsWith("mcp_spill_") }.readText(Charsets.UTF_8)
+            assertTrue("STDIO 落盘文件不得含明文 token", !diskText.contains(token))
+            assertTrue("STDIO 落盘文件不得含明文环境变量密钥", !diskText.contains(envSecret))
+            assertTrue(diskText.contains("[REDACTED]"))
+        } finally {
+            channel.close()
+            scope.cancel()
+            spillDir.deleteRecursively()
+        }
+    }
 }

@@ -43,11 +43,11 @@ class RewindController(
 
     /** 执行已规划方案。workspace 用于 `withBase` 子工作区定位。 */
     suspend fun commit(plan: RewindPlan, workspace: String = ""): RewindResult =
-        if (environments != null) environments.activity(plan.sessionId, workspace) { commitBound(plan, workspace) }
+        if (environments != null && plan.fileSnaps.isNotEmpty()) environments.activity(plan.sessionId, workspace) { commitBound(plan, workspace) }
         else commitBound(plan, workspace)
 
     private suspend fun commitBound(plan: RewindPlan, workspace: String): RewindResult {
-        val activeFileAccess = filesFor(plan.sessionId, workspace)
+        val activeFileAccess = if (plan.fileSnaps.isEmpty()) null else filesFor(plan.sessionId, workspace)
         var restored = 0
         var deleted = 0
         val problems = mutableListOf<String>()
@@ -57,20 +57,21 @@ class RewindController(
         val appliedSnaps = mutableListOf<FileSnap>()
         val undoSnaps = mutableListOf<FileSnap>()
         for (snap in plan.fileSnaps) {
+            val files = checkNotNull(activeFileAccess)
             // 外部改动冲突检测：当前文件内容与本 store 记录的最后改动后凭据不一致，
             // 说明会话之外有人改过该文件——恢复会静默覆盖外部修改，保守跳过并报告。
             // 无凭据（写入失败/超大文件跳过捕获/旧数据）的路径不检测，维持原行为。
-            if (isExternallyModified(plan.sessionId, snap, activeFileAccess)) {
+            if (isExternallyModified(plan.sessionId, snap, files)) {
                 conflicts += snap.path
                 continue
             }
-            val size = activeFileAccess.fileSizeOrNull(snap.path)
+            val size = files.fileSizeOrNull(snap.path)
             val undoable = size == null || size <= CheckpointStore.SNAPSHOT_MAX_BYTES
-            val currentContent = if (undoable) activeFileAccess.previewOrNull(snap.path) else null
+            val currentContent = if (undoable) files.previewOrNull(snap.path) else null
             val ok = if (snap.content == null) {
-                activeFileAccess.delete(snap.path)
+                files.delete(snap.path)
             } else {
-                activeFileAccess.write(snap.path, snap.content).isSuccess
+                files.write(snap.path, snap.content).isSuccess
             }
             if (ok) {
                 if (snap.content == null) deleted++ else restored++
@@ -121,13 +122,14 @@ class RewindController(
      *
      * @return null = 当前没有可撤销的 rewind。
      */
-    suspend fun undoLastRewind(sessionId: String, workspace: String = ""): RewindResult? =
-        if (environments != null) environments.activity(sessionId, workspace) { undoBound(sessionId, workspace) }
-        else undoBound(sessionId, workspace)
-
-    private suspend fun undoBound(sessionId: String, workspace: String): RewindResult? {
-        val activeFileAccess = filesFor(sessionId, workspace)
+    suspend fun undoLastRewind(sessionId: String, workspace: String = ""): RewindResult? {
         val record = store.takeRewindUndo(sessionId) ?: return null
+        return if (environments != null) environments.activity(sessionId, workspace) { undoBound(record, sessionId, workspace) }
+        else undoBound(record, sessionId, workspace)
+    }
+
+    private suspend fun undoBound(record: RewindUndoRecord, sessionId: String, workspace: String): RewindResult {
+        val activeFileAccess = filesFor(sessionId, workspace)
         var restored = 0
         var deleted = 0
         val conflicts = mutableListOf<String>()

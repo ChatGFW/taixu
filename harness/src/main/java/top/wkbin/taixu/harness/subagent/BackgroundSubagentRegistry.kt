@@ -2,6 +2,7 @@ package top.wkbin.taixu.harness.subagent
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -31,6 +32,10 @@ class BackgroundSubagentRegistry(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val jobs = ConcurrentHashMap<String, MutableSet<Job>>()
+    private val cancelledSessions = ConcurrentHashMap.newKeySet<String>()
+
+    /** 父会话唤醒钩子：批次结果写入 STEER 队列后通知宿主（空闲时自动拉起续轮并刷新排队投影）。 */
+    @Volatile var onBatchDelivered: (suspend (String) -> Unit)? = null
 
     /** 活跃批次的原子计数：FGS 判定高频读取，计数器避免与完成回调的遍历竞态。 */
     private val activeCount = AtomicInteger(0)
@@ -46,8 +51,9 @@ class BackgroundSubagentRegistry(
      * 以 lambda 注入避免 registry ↔ orchestrator 循环依赖；完成后投递汇总。
      */
     fun launch(parentSessionId: String, taskCount: Int, block: suspend () -> Pair<Boolean, String>) {
+        cancelledSessions.remove(parentSessionId)
         activeCount.incrementAndGet()
-        val job = scope.launch {
+        val job = scope.launch(start = CoroutineStart.LAZY) {
             val (allSucceeded, summary) = try {
                 block()
             } catch (cancelled: CancellationException) {
@@ -63,6 +69,7 @@ class BackgroundSubagentRegistry(
                     PromptQueue.STEER,
                     PendingMessage(text = backgroundCompletionText(allSucceeded, summary)),
                 )
+                onBatchDelivered?.invoke(parentSessionId)
                 logger.logAgent(
                     parentSessionId,
                     "BackgroundSubagentBatch",
@@ -80,10 +87,16 @@ class BackgroundSubagentRegistry(
             jobs[parentSessionId]?.remove(job)
             activeCount.decrementAndGet()
         }
+        if (parentSessionId in cancelledSessions) {
+            job.cancel()
+            return
+        }
+        job.start()
     }
 
     /** 会话删除时取消其全部后台批次（防写已删会话）；主轮取消不影响后台批次。 */
     fun cancelForSession(sessionId: String) {
+        cancelledSessions.add(sessionId)
         jobs.remove(sessionId)?.forEach { it.cancel() }
     }
 }

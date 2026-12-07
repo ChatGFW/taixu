@@ -31,8 +31,14 @@ object DanglingToolCallPlanner {
             ToolRecoveryNotice(errorCode, note).result(id, createdAt, call.id)
     }
 
-    fun plan(messages: List<HarnessMessage>, interrupted: Boolean): List<RepairAction> {
-        val answeredIds = messages.filterIsInstance<ToolResult>().mapTo(mutableSetOf()) { it.toolCallId }
+    fun plan(
+        messages: List<HarnessMessage>,
+        interrupted: Boolean,
+        includeAwaitingApproval: Boolean = !interrupted,
+    ): List<RepairAction> {
+        val answeredIds = messages.filterIsInstance<ToolResult>()
+            .filter { !includeAwaitingApproval || !it.awaitingApproval }
+            .mapTo(mutableSetOf()) { it.toolCallId }
         return messages.filterIsInstance<ToolCall>()
             .filter { it.id !in answeredIds }
             .map { call ->

@@ -41,8 +41,8 @@ internal class ResponsesApi(
             val cancelHandle = coroutineContext[Job]?.invokeOnCompletion(onCancelling = true) { call.cancel() }
             try {
                 call.execute().use { response ->
-                    val body = response.body.string()
                     if (!response.isSuccessful) {
+                        val body = ProviderStreamIo.readUtf8Bounded(response.body.source(), 16_384).first
                         if (response.code in setOf(401, 402, 403, 429)) {
                             throw ProviderClient.rateLimitException(response.code, body, response.header("Retry-After"))
                         }
@@ -51,7 +51,7 @@ internal class ResponsesApi(
                         }
                         throw httpError(response.code, body)
                     }
-                    parseResponsesFinalResponse(json, body, model)
+                    parseResponsesFinalResponse(json, response.body.string(), model)
                 }
             } finally {
                 cancelHandle?.dispose()
@@ -75,7 +75,7 @@ internal class ResponsesApi(
         try {
             call.execute().use { response ->
                 if (!response.isSuccessful) {
-                    val rawBody = response.body.string().take(512)
+                    val rawBody = ProviderStreamIo.readUtf8Bounded(response.body.source(), 16_384).first
                     if (response.code in setOf(401, 402, 403, 429)) {
                         throw ProviderClient.rateLimitException(response.code, rawBody, response.header("Retry-After"))
                     }

@@ -164,9 +164,15 @@ internal class GroupRoundCoordinator(
 
     private suspend fun runRound(round: GroupRound, initialSlots: List<GroupRoundSlot>) {
         val groupId = round.groupId
-        var group = groups.getGroup(groupId) ?: return
+        var group = groups.getGroup(groupId) ?: run {
+            finishRound(round, initialSlots, GroupRoundStatus.CANCELLED)
+            return
+        }
         var members = groups.getMembers(groupId)
-        if (members.isEmpty()) return
+        if (members.isEmpty()) {
+            finishRound(round, initialSlots, GroupRoundStatus.CANCELLED)
+            return
+        }
         val slots = initialSlots.toMutableList()
         if (slots.isEmpty()) {
             finishRound(round, slots, GroupRoundStatus.DONE)

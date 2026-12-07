@@ -150,7 +150,10 @@ fun botManagementPlugin(
                             "✅ 已孵化 ${bot.name}（${bot.role}）${group?.let { "，已加入群聊「${it.name}」" } ?: ""}",
                         )
                     },
-                    onFailure = { PluginToolOutput(false, "创建 Bot 失败：${it.message}") },
+                    onFailure = {
+                        if (it is CancellationException) throw it
+                        PluginToolOutput(false, "创建 Bot 失败：${it.message}")
+                    },
                 )
             },
             PluginTool(
@@ -160,7 +163,7 @@ fun botManagementPlugin(
             ) { request ->
                 val caller = botRepository.getBotBySessionId(request.sessionId)
                     ?: return@PluginTool PluginToolOutput(false, "无法确认当前 Bot 身份")
-                val targetName = request.arguments["bot_name"]?.jsonPrimitive?.content.orEmpty()
+                val targetName = request.arguments["bot_name"]?.jsonPrimitive?.content?.trim().orEmpty()
                 val task = request.arguments["task"]?.jsonPrimitive?.content.orEmpty()
                 if (task.isBlank()) return@PluginTool PluginToolOutput(false, "任务内容不能为空")
                 val dependsOn = request.stringArray("depends_on")
@@ -177,8 +180,15 @@ fun botManagementPlugin(
                 if (group == null && (!requestedGroup.isNullOrBlank() || !caller.isMainBot)) {
                     return@PluginTool PluginToolOutput(false, "找不到来源群聊或当前会话不能管理该群")
                 }
-                val target = (if (group == null) botRepository.findBotByName(targetName) else groupRepository.getMembers(group.id).singleOrNull { it.name == targetName })
-                    ?: return@PluginTool PluginToolOutput(false, "找不到名为「$targetName」的 Bot")
+                val target = (if (group == null) {
+                    botRepository.findBotByName(targetName)
+                        ?: botRepository.listBots().firstOrNull { it.name.trim().equals(targetName, ignoreCase = true) }
+                } else {
+                    groupRepository.getMembers(group.id).singleOrNull { it.name.trim().equals(targetName, ignoreCase = true) }
+                }) ?: return@PluginTool PluginToolOutput(false, "找不到名为「$targetName」的 Bot")
+                if (target.isPrivate && target.id != caller.id) {
+                    return@PluginTool PluginToolOutput(false, "隐私隔离：禁止向隐私 Bot「${target.name}」派发任务")
+                }
                 if (target.id == caller.id) {
                     return@PluginTool PluginToolOutput(false, "不能把任务派发给自己；请直接执行")
                 }
@@ -201,14 +211,18 @@ fun botManagementPlugin(
                             workItemId = request.arguments["work_item_id"]?.jsonPrimitive?.content, operationId = request.operationId,
                             workId = if (wait) null else request.operationId ?: if (engine.taskForSession(request.sessionId) != null) java.util.UUID.randomUUID().toString() else null,
                         )
-                    }.getOrElse { return@PluginTool PluginToolOutput(false, "派发失败：${it.message}") }
+                    }.getOrElse {
+                        if (it is CancellationException) throw it
+                        return@PluginTool PluginToolOutput(false, "派发失败：${it.message}")
+                    }
                     if (wait) {
                         val result = engine.awaitSynchronousTask(created.id, request.sessionId)
                         return@PluginTool PluginToolOutput(result.status == BotAssignmentStatus.COMPLETED,
                             "任务 ${created.id}：${result.summary ?: result.error ?: result.status}")
                     }
                     val batchNote = created.batchId?.let { batchId ->
-                        val size = runCatching { engine.batchSize(batchId) }.getOrDefault(1)
+                        val size = runCatching { engine.batchSize(batchId) }
+                            .getOrElse { if (it is CancellationException) throw it; 1 }
                         "，已归入本轮工作批次（同批 $size 个任务，全部结束后统一回报）"
                     }.orEmpty()
                     return@PluginTool PluginToolOutput(true, "任务 ${created.id} · ${created.status} · 执行成员 ${target.name} · 原负责人 ${created.reportToBotId}$batchNote；同一工作项复用原任务，不重复执行、不覆盖原指令。补充或修改要求请用 continue-assignment 继续原任务。")
@@ -260,7 +274,8 @@ fun botManagementPlugin(
                     // 状态行是可选增强，映射查询失败不阻断名册输出。
                     val groupSessionIds = group?.let { source ->
                         bots.associate { bot ->
-                            bot.id to runCatching { orchestrator().groupSessionId(bot.id, source.id) }.getOrNull()
+                            bot.id to runCatching { orchestrator().groupSessionId(bot.id, source.id) }
+                                .getOrElse { if (it is CancellationException) throw it; null }
                         }
                     }.orEmpty()
                     val text = bots.joinToString("\n") { bot ->

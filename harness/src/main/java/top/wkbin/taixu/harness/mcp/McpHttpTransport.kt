@@ -41,12 +41,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.time.Duration.Companion.milliseconds
 /**
  * 远程 MCP 传输：同时支持 Streamable HTTP（2025-03-26+）与 legacy HTTP+SSE（2024-11-05）。
- *
- * 连接策略：
- * - 会话按服务 id 复用，一次握手（initialize + notifications/initialized）后所有请求直接复用；
- * - 自动协商：URL 以 /sse 结尾优先尝试 legacy SSE，否则先试 Streamable HTTP，失败回落另一种；
- * - initialize/tools-list 等只读发现请求遇到传输故障时允许重建并重试一次；
- * - tools/call 仅在 401/403（OAuth 模式）刷新令牌后重试一次；响应丢失等传输故障不重试，避免重复执行副作用。
+ * 会话按服务 id 复用；只读发现遇到传输故障可重建重试一次；tools/call 仅在 401/403（OAuth）刷新令牌重试一次。
  */
 class McpHttpTransport(
     client: OkHttpClient,
@@ -177,7 +172,7 @@ class McpHttpTransport(
     private class McpHttpStatusException(val statusCode: Int) : IOException("MCP HTTP $statusCode")
 
     private fun isTransportFailure(t: Throwable): Boolean =
-        t is IOException || (t is IllegalStateException && t.message?.startsWith("MCP HTTP ") == true)
+        t is IOException || (t is IllegalStateException && (t.message?.startsWith("MCP HTTP ") == true || t.message?.startsWith("MCP SSE ") == true))
 
     private suspend fun ensureSession(server: McpServerConfig, bypassCooldown: Boolean = false): HttpSession =
         sessionMutexes.getOrPut(server.id) { Mutex() }.withLock {
@@ -431,9 +426,7 @@ class McpHttpTransport(
         } else {
             val body = readLimited(response, requestId, isToolCall)
             if (body.isBlank()) {
-                // B6: 202 Accepted 空体（服务器把结果放到 GET SSE 流上返回）时本客户端无法取回响应；
-                // 抛带 "MCP HTTP " 前缀的 IOException 使其归类为传输失败，tools/list 可重建会话重试。
-                // TODO: 按 Streamable HTTP 规范实现 GET SSE 流读取响应（成本可控时补齐）
+                // 202 Accepted 空体（GET SSE 流未实现）：抛 IOException 归类为传输失败以便只读请求重建重试。
                 throw IOException("MCP HTTP ${response.code} accepted without response body (GET SSE stream not implemented)")
             }
             json.decodeFromString(JsonRpcResponse.serializer(), body)
@@ -463,7 +456,7 @@ class McpHttpTransport(
                 data.clear()
             } else if (line.startsWith("data:")) data += line.removePrefix("data:").trimStart()
         }
-        return decodeSse(data, requestId) ?: error("MCP SSE response did not contain request $requestId")
+        return decodeSse(data, requestId) ?: throw EOFException("MCP SSE response did not contain request $requestId")
     }
 
     private fun decodeSse(lines: List<String>, id: String) =
@@ -539,9 +532,9 @@ class McpHttpTransport(
         )
         private val pending = ConcurrentHashMap<String, CompletableDeferred<JsonRpcResponse>>()
         private val endpointDeferred = CompletableDeferred<HttpUrl>()
-
+        private val lock = Any()
+        private var closeCause: IOException? = null
         @Volatile private var closed = false
-
         @Volatile var messageEndpoint: HttpUrl? = null
             private set
 
@@ -572,7 +565,7 @@ class McpHttpTransport(
                             }
                         }
                     }
-                    error("SSE 连接已关闭")
+                    throw EOFException("SSE 连接已关闭")
                 }
             }.onFailure { fail(it) }
         }
@@ -601,14 +594,13 @@ class McpHttpTransport(
             rpc.id?.let { key -> pending.remove(key)?.complete(rpc) }
         }
 
-        fun register(id: String): CompletableDeferred<JsonRpcResponse> {
-            val deferred = CompletableDeferred<JsonRpcResponse>()
-            pending[id] = deferred
-            return deferred
+        fun register(id: String): CompletableDeferred<JsonRpcResponse> = synchronized(lock) {
+            if (closed) throw closeCause ?: IOException("MCP HTTP transport closed")
+            CompletableDeferred<JsonRpcResponse>().also { pending[id] = it }
         }
 
         fun unregister(id: String) {
-            pending.remove(id)
+            synchronized(lock) { pending.remove(id) }
         }
 
         suspend fun awaitEndpoint(): HttpUrl = endpointDeferred.await()
@@ -617,45 +609,43 @@ class McpHttpTransport(
             try {
                 deferred.await()
             } finally {
-                pending.remove(id)
+                unregister(id)
             }
 
         fun close() {
-            if (closed) return
-            closed = true
+            fail(IOException("MCP HTTP transport closed"))
             call.cancel()
             reader.cancel()
         }
 
         private fun fail(t: Throwable) {
-            closed = true
-            // B3: close() 主动 cancel readLoop 产生的 CancellationException 若灌给 pending，
-            // 会让调用方协程被"伪取消"（上层对 CancellationException 直接 rethrow，agent 回合误判中止）；
-            // 统一改用 IOException 传达"传输已关闭"语义
-            val failure = if (t is CancellationException) IOException("MCP HTTP transport closed") else t
-            endpointDeferred.completeExceptionally(failure)
-            pending.values.forEach { it.completeExceptionally(failure) }
-            pending.clear()
+            // close() 取消 readLoop 产生的 CancellationException 改用 IOException 表达传输关闭，避免伪取消上层回合。
+            val failure = when (t) {
+                is CancellationException -> IOException("MCP HTTP transport closed")
+                is IOException -> t
+                else -> IOException(t.message ?: "MCP SSE transport failed", t)
+            }
+            val (actual, waiters) = synchronized(lock) {
+                closed = true
+                if (closeCause == null) closeCause = failure
+                val snapshot = pending.values.toList()
+                pending.clear()
+                (closeCause ?: failure) to snapshot
+            }
+            endpointDeferred.completeExceptionally(actual)
+            waiters.forEach { it.completeExceptionally(actual) }
         }
     }
 
     companion object {
         private const val ACCEPT = "application/json, text/event-stream"
         private const val MAX_BYTES = 4 * 1024 * 1024
-        // 单行上限与 SSE 累积硬顶（DEFAULT_HARD_LIMIT_BYTES）同值：一个完整的 tools/call
-        // JSON 结果通常被压成单条 data 行，1MiB 的旧行限会让合法大结果直接失败
         private const val MAX_SSE_LINE_BYTES = McpResponseSizeLimiter.DEFAULT_HARD_LIMIT_BYTES.toInt()
-
-        /** B6: 握手/列表超时从 5s 放宽到 20s：慢网络/冷启动下 5s 偏紧导致 tools/list 频繁失败 */
         private const val FAST_TIMEOUT_MS = 20_000L
         private const val CALL_TIMEOUT_MS = 120_000L
         private const val HANDSHAKE_TIMEOUT_MS = 4_000L
-
-        /** TCP 连接超时：本地地址端口无服务时快速失败，避免 30s 级别的空等。 */
         private const val FAST_CONNECT_TIMEOUT_MS = 3_000L
         private const val CALL_CONNECT_TIMEOUT_MS = 10_000L
-
-        /** 整体握手失败后的冷却时长：期间该服务的工具发现直接快速失败。 */
         private const val FAILURE_COOLDOWN_MS = 5 * 60_000L
         private val JSON = "application/json".toMediaType()
     }

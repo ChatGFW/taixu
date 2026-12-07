@@ -149,4 +149,29 @@ class McpResponseSizeLimiterTest {
             dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun spilledPayloadRedactsSecretsBeforeWritingToDisk() {
+        val dir = java.nio.file.Files.createTempDirectory("mcp_redact_").toFile()
+        try {
+            val secretToken = "sk-proj-abcdefghijklmnopqrstuvwxyz123456"
+            val customSecret = "my-custom-mcp-secret-999"
+            val raw = "header api_key=\"$secretToken\" env=$customSecret " + "padding ".repeat(300) + " tail=$secretToken"
+            val result = McpResponseSizeLimiter.readBounded(
+                input = ByteArrayInputStream(raw.toByteArray(Charsets.UTF_8)),
+                maxInlineBytes = 256,
+                maxSpillBytes = 16_384,
+                spillDirectory = dir,
+                secretValues = listOf(customSecret),
+            )
+            assertTrue(result is McpResponseSizeLimiter.Payload.Spilled)
+            val spilled = result as McpResponseSizeLimiter.Payload.Spilled
+            val diskText = spilled.file.readText(Charsets.UTF_8)
+            assertTrue("预览必须脱敏", !spilled.previewText.contains(secretToken) && !spilled.previewText.contains(customSecret))
+            assertTrue("落盘正文必须脱敏", !diskText.contains(secretToken) && !diskText.contains(customSecret))
+            assertTrue("落盘正文应保留非敏感内容与脱敏标记", diskText.contains("[REDACTED]") && diskText.contains("padding"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
 }

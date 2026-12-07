@@ -11,7 +11,18 @@ class ProviderResponseNormalizer(
         // Structured native calls are authoritative: skip the textual codec so the display text
         // stays byte-identical with rawText and stray markers in the content do not get stripped
         // as if they were executed. The textual branch only runs as a fallback.
-        if (!toolsEnabled || result.toolCalls.isNotEmpty()) {
+        if (!toolsEnabled) {
+            return NormalizedProviderResponse(
+                result = if (result.toolCalls.isEmpty()) result else result.copy(toolCalls = emptyList()),
+                rawText = rawText,
+                displayText = rawText,
+                toolCalls = emptyList(),
+                textToolCallCount = 0,
+                invalidMarkerCount = 0,
+                hasUnresolvedMarkers = false,
+            )
+        }
+        if (result.toolCalls.isNotEmpty()) {
             return NormalizedProviderResponse(
                 result = result,
                 rawText = rawText,

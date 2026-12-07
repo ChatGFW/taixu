@@ -17,7 +17,7 @@ class GroupTeamImporter internal constructor(
     constructor(market: BotMarketRepository, orchestrator: BotOrchestrator, groups: GroupChatRepository) : this(
         { market.catalog(includeTemplateMembers = true) },
         { item, name, role, persona -> orchestrator.createBot(name, role, persona, colorHex = item.colorHex, avatarSeed = item.avatarSeed) },
-        { orchestrator.deleteBot(it) }, groups,
+        { orchestrator.deleteBotForRollback(it) }, groups,
     )
     suspend fun importDefinition(templateId: String, name: String): BotMemberGroup = prepare(templateId, name, null) { team, _ ->
         groups.saveIndependentTeam(team)

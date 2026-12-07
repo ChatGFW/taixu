@@ -224,4 +224,74 @@ class RewindControllerTest {
         assertTrue(undoResult.conflicts.contains("a.txt"))
         assertEquals("external", textOf(root, "a.txt"))
     }
+
+    @Test
+    fun `mixed relative and absolute paths in same turn share checkpoint key and rewind cleanly`() = runBlocking {
+        val root = temporaryFolder.newFolder("workspace")
+        val projA = root.resolve("projA").apply { mkdirs() }
+        val store = CheckpointStore()
+        val snapshots = top.wkbin.taixu.harness.WorkspaceMutationSnapshots(store)
+        val rootAccess = WorkspaceFileAccess(root)
+        val rc = RewindController(store, rootAccess)
+        val backend = top.wkbin.taixu.harness.WorkspaceToolBackend({ ws -> rootAccess.withBase(ws) }, snapshots)
+
+        // 子工作区 /workspace/projA：同一轮先后用 "src/Main.kt" 与 "/workspace/projA/src/Main.kt" 写入
+        rc.beginTurn("sub", "create and update")
+        assertTrue(
+            backend.execute(
+                top.wkbin.taixu.harness.WorkspaceToolRequest(
+                    top.wkbin.taixu.harness.HarnessTool.WRITE,
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"path":"src/Main.kt","content":"v1"}""") as kotlinx.serialization.json.JsonObject,
+                    "sub",
+                    "/workspace/projA",
+                ),
+            ).success,
+        )
+        assertTrue(
+            backend.execute(
+                top.wkbin.taixu.harness.WorkspaceToolRequest(
+                    top.wkbin.taixu.harness.HarnessTool.WRITE,
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"path":"/workspace/projA/src/Main.kt","content":"v2"}""") as kotlinx.serialization.json.JsonObject,
+                    "sub",
+                    "/workspace/projA",
+                ),
+            ).success,
+        )
+        assertEquals("v2", textOf(projA, "src/Main.kt"))
+        assertEquals(1, rc.activeTurnFiles("sub").size)
+        assertEquals("src/Main.kt", rc.activeTurnFiles("sub").single().path)
+
+        val subRewind = rc.commit(rc.prepare("sub", 0, RewindScope.CODE), "/workspace/projA")
+        assertFalse(subRewind.partial)
+        assertEquals(1, subRewind.filesDeleted)
+        assertNull(textOf(projA, "src/Main.kt"))
+
+        // 根工作区 /workspace：已有文件先后用 "a.kt" 与 "/workspace/a.kt" 修改，回滚恢复初值
+        write(root, "a.kt", "initial")
+        rc.beginTurn("rootSess", "two edits")
+        assertTrue(
+            backend.execute(
+                top.wkbin.taixu.harness.WorkspaceToolRequest(
+                    top.wkbin.taixu.harness.HarnessTool.WRITE,
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"path":"a.kt","content":"step1"}""") as kotlinx.serialization.json.JsonObject,
+                    "rootSess",
+                    "/workspace",
+                ),
+            ).success,
+        )
+        assertTrue(
+            backend.execute(
+                top.wkbin.taixu.harness.WorkspaceToolRequest(
+                    top.wkbin.taixu.harness.HarnessTool.WRITE,
+                    kotlinx.serialization.json.Json.parseToJsonElement("""{"path":"/workspace/a.kt","content":"step2"}""") as kotlinx.serialization.json.JsonObject,
+                    "rootSess",
+                    "/workspace",
+                ),
+            ).success,
+        )
+        val rootRewind = rc.commit(rc.prepare("rootSess", 0, RewindScope.CODE), "/workspace")
+        assertFalse(rootRewind.partial)
+        assertEquals(1, rootRewind.filesRestored)
+        assertEquals("initial", textOf(root, "a.kt"))
+    }
 }

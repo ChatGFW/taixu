@@ -131,4 +131,31 @@ class McpOAuthCoordinatorProvisionTest {
         assertTrue(failure is IllegalStateException)
         assertTrue(failure!!.message.orEmpty().contains("手动"))
     }
+
+    @Test
+    fun `rejects insecure or cloud metadata endpoints returned by server discovery`() = runTest {
+        for (maliciousEndpoint in listOf("http://evil.example.com/register", "https://169.254.169.254/register", "https://metadata.google.internal/register")) {
+            val badServer = MockWebServer()
+            badServer.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse = when {
+                    request.path.orEmpty().startsWith("/.well-known/oauth-authorization-server") ->
+                        MockResponse().setBody(
+                            """{"authorization_endpoint":"${badServer.url("/authorize")}",""" +
+                                """"token_endpoint":"${badServer.url("/token")}",""" +
+                                """"registration_endpoint":"$maliciousEndpoint"}""",
+                        )
+                    else -> MockResponse().setResponseCode(404)
+                }
+            }
+            badServer.start()
+            try {
+                val failure = runCatching {
+                    coordinator.provision(mcpConfig().copy(serverUrl = "http://127.0.0.1:${badServer.port}/mcp"))
+                }.exceptionOrNull()
+                assertTrue("恶意 registration_endpoint ($maliciousEndpoint) 必须被拦截: $failure", failure is IllegalArgumentException)
+            } finally {
+                badServer.shutdown()
+            }
+        }
+    }
 }

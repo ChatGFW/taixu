@@ -57,7 +57,7 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
     }
 
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
-    private inner class RequestScope(val session: String, val model: ModelConfig) : Interceptor {
+    internal inner class RequestScope(val session: String, val model: ModelConfig) : Interceptor {
         private val reservations = mutableListOf<Pair<String, Long>>()
         private val successful = mutableSetOf<String>()
         private val rejected = mutableSetOf<String>()
@@ -73,19 +73,28 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
                 val limits = budgetJson.decodeFromStream<OutputCaps>(buffer.inputStream())
                 listOf(limits.max_tokens, limits.max_completion_tokens, limits.max_output_tokens).firstOrNull { it != null && it > 0 }
             }.getOrNull()
-            val state = runBlocking(Dispatchers.IO) { budgets.forSession(session) } ?: error("任务预算归属已删除")
-            if (state.limitTokens > 0 && output == null) throw TaskBudgetExceededException("预算模式要求模型请求包含明确的输出上限")
-            // Reserve serialized UTF-8 bytes plus output cap, rather than an optimistic text-token estimate.
-            val tokens = Math.addExact(size + 256, output ?: model.maxTokens?.toLong() ?: DEFAULT_OUTPUT.toLong())
-            val id = UUID.randomUUID().toString()
-            check(runBlocking(Dispatchers.IO) { budgets.reserve(session, id, tokens) }) { "原任务预算归属已失效" }
-            synchronized(reservations) { reservations += id to tokens }
+            val id = reservePayload(size, output)
             val response = chain.proceed(request)
             synchronized(reservations) {
                 if (response.isSuccessful) successful += id
                 else if (response.code in setOf(400, 401, 402, 403, 404, 413, 422, 429)) rejected += id
             }
             return response
+        }
+
+        fun reservePayload(payloadBytes: Long, outputCap: Long?): String {
+            val state = runBlocking(Dispatchers.IO) { budgets.forSession(session) } ?: error("任务预算归属已删除")
+            if (state.limitTokens > 0 && outputCap == null) throw TaskBudgetExceededException("预算模式要求模型请求包含明确的输出上限")
+            // Reserve serialized UTF-8 bytes plus output cap, rather than an optimistic text-token estimate.
+            val tokens = Math.addExact(payloadBytes + 256, outputCap ?: model.maxTokens?.toLong() ?: DEFAULT_OUTPUT.toLong())
+            val id = UUID.randomUUID().toString()
+            check(runBlocking(Dispatchers.IO) { budgets.reserve(session, id, tokens) }) { "原任务预算归属已失效" }
+            synchronized(reservations) { reservations += id to tokens }
+            return id
+        }
+
+        fun markSucceeded(id: String) {
+            synchronized(reservations) { successful += id }
         }
 
         suspend fun finish(actual: Long?) {
@@ -110,5 +119,7 @@ class TaskBudgetGuard(private val budgets: TaskBudgetRepository) {
     companion object {
         const val DEFAULT_OUTPUT = 8192
         private val budgetJson = Json { ignoreUnknownKeys = true }
+        internal fun activeScope(client: OkHttpClient?): RequestScope? =
+            client?.networkInterceptors?.filterIsInstance<RequestScope>()?.lastOrNull()
     }
 }

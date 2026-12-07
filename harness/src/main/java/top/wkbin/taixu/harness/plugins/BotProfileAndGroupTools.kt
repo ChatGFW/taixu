@@ -1,6 +1,7 @@
 package top.wkbin.taixu.harness.plugins
 
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
@@ -100,7 +101,10 @@ internal fun botProfileAndGroupTools(
                             (updated.workspacePath?.let { " · 工作目录=$it" } ?: ""),
                     )
                 },
-                onFailure = { PluginToolOutput(false, "更新失败：${it.message}") },
+                onFailure = {
+                    if (it is CancellationException) throw it
+                    PluginToolOutput(false, "更新失败：${it.message}")
+                },
             )
         },
         PluginTool(
@@ -157,7 +161,10 @@ internal fun botProfileAndGroupTools(
                                 "✅ 已创建群聊「${group.name}」（group_id=${group.id}），成员：${resolvedMembers.joinToString("、") { it.name }}",
                             )
                         },
-                        onFailure = { PluginToolOutput(false, "创建群聊失败：${it.message}") },
+                        onFailure = {
+                            if (it is CancellationException) throw it
+                            PluginToolOutput(false, "创建群聊失败：${it.message}")
+                        },
                     )
                 }
                 "update" -> {
@@ -195,12 +202,18 @@ internal fun botProfileAndGroupTools(
                             }
                             "✅ 已将 ${target.name} 加入群聊「${group.name}」"
                         } else {
+                            require(target.id != group.adminBotId) {
+                                "不能直接移除本群现任管理员「${target.name}」；请先在群设置中转让管理员或解散群聊"
+                            }
                             groupRepository.removeMember(group.id, target.id)
                             "✅ 已将 ${target.name} 移出群聊「${group.name}」"
                         }
                     }.fold(
                         onSuccess = { PluginToolOutput(true, it) },
-                        onFailure = { PluginToolOutput(false, "成员变更失败：${it.message}") },
+                        onFailure = {
+                            if (it is CancellationException) throw it
+                            PluginToolOutput(false, "成员变更失败：${it.message}")
+                        },
                     )
                 }
                 else -> PluginToolOutput(false, "未知 action，请传 list / create / update / add_member / remove_member")

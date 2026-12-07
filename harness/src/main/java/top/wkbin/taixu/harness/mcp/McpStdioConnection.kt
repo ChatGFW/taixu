@@ -98,6 +98,10 @@ internal class McpStdioConnection(
         val id = UUID.randomUUID().toString()
         val waiter = CompletableDeferred<JsonRpcResponse>()
         pending[id] = waiter
+        dead?.let { reason ->
+            pending.remove(id, waiter)
+            throw McpStdioChannelException("MCP 通道已失效：" + reason)
+        }
         try {
             writeLine(json.encodeToString(JsonRpcRequest.serializer(), JsonRpcRequest(id = id, method = method, params = params)))
         } catch (cancellation: CancellationException) {
@@ -195,11 +199,15 @@ internal class McpStdioConnection(
 
     fun failPending(cause: Throwable) {
         if (dead == null) {
-            dead = cause.message ?: cause::class.simpleName
+            dead = cause.message ?: cause::class.simpleName ?: "unknown"
             publish(this, McpConnectionState.OFFLINE)
         }
-        pending.values.forEach { it.completeExceptionally(cause) }
-        pending.clear()
+        val entries = pending.entries.toList()
+        entries.forEach { (key, waiter) ->
+            if (pending.remove(key, waiter)) {
+                waiter.completeExceptionally(cause)
+            }
+        }
     }
     private suspend fun notify(method: String, params: JsonElement? = null) =
         writeLine(json.encodeToString(JsonRpcNotification.serializer(), JsonRpcNotification(method = method, params = params)))

@@ -20,6 +20,10 @@ class OAuthPkceTest {
         assertTrue(OAuthEndpointPolicy.requireSecure("http://127.0.0.1:8765/token").isNotBlank())
         assertTrue(OAuthEndpointPolicy.requireSecure("http://localhost:8765/token").isNotBlank())
         assertTrue(runCatching { OAuthEndpointPolicy.requireSecure("http://auth.example.com/token") }.isFailure)
+        assertTrue(OAuthEndpointPolicy.requireSecureEndpoint("https://auth.example.com/token").isNotBlank())
+        assertTrue(OAuthEndpointPolicy.requireSecureEndpoint("http://127.0.0.1:8765/token").isNotBlank())
+        assertTrue(runCatching { OAuthEndpointPolicy.requireSecureEndpoint("https://169.254.169.254/latest/meta-data") }.isFailure)
+        assertTrue(runCatching { OAuthEndpointPolicy.requireSecureEndpoint("https://metadata.google.internal/computeMetadata/v1") }.isFailure)
     }
 
     @Test

@@ -12,14 +12,28 @@ data class AnthropicThinking(
     val credentialScope: String,
     val blocks: List<JsonObject>,
 ) {
-    fun matches(config: ModelConfig) = provider == config.provider && endpoint == config.baseUrl.trimEnd('/') &&
-        model == config.model && credentialScope == ResponsesTurn.credentialScope(config)
+    val payloadBytes: Int get() = blocks.toString().toByteArray(Charsets.UTF_8).size
+
+    fun matches(config: ModelConfig): Boolean =
+        config.reasoningMode != ReasoningMode.DISABLED &&
+            provider == config.provider &&
+            endpoint == config.baseUrl.trimEnd('/') &&
+            model == config.model &&
+            credentialScope == ResponsesTurn.credentialScope(config)
 
     companion object {
-        fun capture(config: ModelConfig, blocks: List<JsonObject>): AnthropicThinking? =
-            blocks.takeIf { it.isNotEmpty() }?.let {
-                AnthropicThinking(config.provider, config.baseUrl.trimEnd('/'), config.model, ResponsesTurn.credentialScope(config), it)
-            }
+        const val MAX_PAYLOAD_BYTES = 256_000
+
+        fun capture(config: ModelConfig, blocks: List<JsonObject>): AnthropicThinking? {
+            if (blocks.isEmpty()) return null
+            return AnthropicThinking(
+                config.provider,
+                config.baseUrl.trimEnd('/'),
+                config.model,
+                ResponsesTurn.credentialScope(config),
+                blocks,
+            ).takeIf { it.payloadBytes <= MAX_PAYLOAD_BYTES }
+        }
     }
 }
 

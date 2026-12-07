@@ -112,7 +112,7 @@ class SubagentOrchestrator(
         // 同一波内的写路径互不相交 → 可并行（受 globalParallelism 约束）；跨波顺序执行。
         // 未声明 writePaths 的任务为只读任务，可彼此并行；["*"] 才表示整工作区独占写租约。
         val results = mutableListOf<SubagentExecutionOutcome>()
-        val waves = buildWriteCleanWaves(specs)
+        val waves = buildWriteCleanWaves(specs, workspace)
         logger.logAgent(
             parentSessionId,
             "SubagentSchedule",
@@ -125,7 +125,7 @@ class SubagentOrchestrator(
                 parentSessionId,
                 "SubagentWave",
                 "start=${waveIndex + 1}/${waves.size}, tasks=${wave.joinToString { it.taskName }}; " +
-                    "lease wave=${waveLeaseDescription(wave)}; tasks in this wave may run concurrently, later waves wait",
+                    "lease wave=${waveLeaseDescription(wave, workspace)}; tasks in this wave may run concurrently, later waves wait",
             )
             val waveResults = wave.map { spec ->
                 async {
@@ -342,7 +342,7 @@ class SubagentOrchestrator(
             blockedWrites = laneResult?.blockedWrites.orEmpty(),
             readOnlyWriteIntent = readOnlyWriteIntent,
             tokenUsage = SubagentTokenUsage.extractFrom(transcript),
-            suspectedShellWrites = detectSuspectedShellWrites(transcript, spec.writePaths),
+            suspectedShellWrites = detectSuspectedShellWrites(transcript, spec.writePaths, workspace),
         )
         // 完成 claim 的 host 裁定：只对 host 已判 CONCLUDED 的结论生效，且只降级不升格。
         // claim 缺失/解析失败 = 旧行为原样保留（fail-open）。
@@ -400,7 +400,7 @@ class SubagentOrchestrator(
         readOnlyWriteIntent: Boolean,
     ): String {
         val factsPack = buildParentFactsPack(parentSessionId, workspace)
-        val writeLine = buildWriteLeaseLine(spec, readOnlyWriteIntent)
+        val writeLine = buildWriteLeaseLine(spec, readOnlyWriteIntent, workspace)
         return promptAssets.render(
             "prompts/subagent_task.md",
             mapOf(
@@ -417,7 +417,7 @@ class SubagentOrchestrator(
     }
 
     /** 写租约约束文案：全新派发与续跑共用同一份语义（空=只读、精确路径=局部租约、["*"]=独占）。 */
-    private fun buildWriteLeaseLine(spec: SubagentTaskSpec, readOnlyWriteIntent: Boolean): String = when {
+    private fun buildWriteLeaseLine(spec: SubagentTaskSpec, readOnlyWriteIntent: Boolean, workspace: String = ""): String = when {
         spec.writePaths.isEmpty() -> buildString {
             append("本任务为只读任务：禁止调用 write/edit/download，禁止执行会修改工作区的命令；只返回分析或数据。")
             append("write/edit/download 以及疑似 shell 写（重定向、sed -i、mv/rm/cp/tee 等）在本 Lane 内会被强制拦截。")
@@ -429,7 +429,7 @@ class SubagentOrchestrator(
                 append("由主智能体写入；不要声称文件已生成。")
             }
         }
-        spec.writePaths.any(::isWholeWorkspaceWritePath) ->
+        spec.writePaths.any { isWholeWorkspaceWritePath(it, workspace) } ->
             "本任务持有整工作区独占写租约；仅修改任务确实需要的文件，避免无关改动。"
         else -> buildString {
             append("限定写入范围（write/edit/download 会强制校验，越界写入直接拦截）：")
@@ -451,7 +451,7 @@ class SubagentOrchestrator(
             append("【任务续跑】原任务「${spec.taskName}」未完结，主智能体要求在本 Lane 已有工作基础上继续：\n")
             append(spec.prompt.trim())
             append("\n\n")
-            append(buildWriteLeaseLine(spec, readOnlyWriteIntent))
+            append(buildWriteLeaseLine(spec, readOnlyWriteIntent, workspace))
             if (factsPack.isNotBlank()) append("\n\n$factsPack")
         }
     }
@@ -588,12 +588,12 @@ internal fun backgroundCompletionText(allSucceeded: Boolean, summaryMarkdown: St
  * 空 writePaths 是只读任务，可与其他只读任务并行；["*"] 是整工作区独占写租约。
  * 为避免读到写入中间态，只读波与任何写入波分离；局部写路径互不冲突时可并行。
  */
-internal fun buildWriteCleanWaves(specs: List<SubagentTaskSpec>): List<List<SubagentTaskSpec>> {
+internal fun buildWriteCleanWaves(specs: List<SubagentTaskSpec>, workspace: String = ""): List<List<SubagentTaskSpec>> {
     val waves = mutableListOf<MutableList<SubagentTaskSpec>>()
     val waveKinds = mutableListOf<SubagentWaveKind>()
     val wavePaths = mutableListOf<MutableSet<String>>() // 该波已占用的写路径
     for (spec in specs) {
-        val paths = spec.writePaths.mapTo(hashSetOf()) { normalizeWritePath(it) }
+        val paths = spec.writePaths.mapTo(hashSetOf()) { normalizeWritePath(it, workspace) }
         val kind = when {
             paths.isEmpty() -> SubagentWaveKind.READ_ONLY
             paths.any { it in WHOLE_WORKSPACE_SCOPES } -> SubagentWaveKind.WHOLE_WORKSPACE
@@ -608,7 +608,7 @@ internal fun buildWriteCleanWaves(specs: List<SubagentTaskSpec>): List<List<Suba
                 SubagentWaveKind.WHOLE_WORKSPACE -> false
                 SubagentWaveKind.SCOPED_WRITE ->
                     waveKinds[i] == SubagentWaveKind.SCOPED_WRITE &&
-                        wavePaths[i].none { existing -> paths.any { candidate -> writePathsConflict(existing, candidate) } }
+                        wavePaths[i].none { existing -> paths.any { candidate -> writePathsConflict(existing, candidate, workspace) } }
             }
         }
         if (joinIndex != null) {
@@ -625,9 +625,9 @@ internal fun buildWriteCleanWaves(specs: List<SubagentTaskSpec>): List<List<Suba
 
 private enum class SubagentWaveKind { READ_ONLY, SCOPED_WRITE, WHOLE_WORKSPACE }
 
-private fun waveLeaseDescription(wave: List<SubagentTaskSpec>): String = when {
+private fun waveLeaseDescription(wave: List<SubagentTaskSpec>, workspace: String = ""): String = when {
     wave.all { it.writePaths.isEmpty() } -> "read-only"
-    wave.any { it.writePaths.any(::isWholeWorkspaceWritePath) } -> "whole-workspace exclusive"
+    wave.any { it.writePaths.any { p -> isWholeWorkspaceWritePath(p, workspace) } } -> "whole-workspace exclusive"
     else -> "scoped disjoint write paths"
 }
 

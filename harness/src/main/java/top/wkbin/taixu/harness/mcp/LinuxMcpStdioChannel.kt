@@ -1,7 +1,6 @@
 package top.wkbin.taixu.harness.mcp
 
 import java.io.File
-import java.io.FileOutputStream
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.CancellationException
@@ -207,20 +206,20 @@ class LinuxMcpStdioChannel(
     private class SpillState private constructor(
         val idJson: String,
         private val file: File,
-        private val out: FileOutputStream,
+        private val writer: RedactingSpillWriter,
         private val preview: String,
         var chars: Long,
     ) {
         fun append(chunk: String, start: Int, end: Int) {
-            out.write(chunk.substring(start, end).toByteArray(Charsets.UTF_8))
+            writer.append(chunk, start, end)
             chars += (end - start)
         }
 
-        /** 行结束：关闭文件并返回合成 tool-result 帧；关闭失败则返回错误帧（请求不能悬空等到超时）。 */
+        /** 行结束：脱敏刷盘并关闭文件，返回合成 tool-result 帧；失败则返回错误帧。 */
         fun finish(): String {
-            val closed = runCatching { out.close() }.isSuccess
+            val closed = runCatching { writer.finish() }.isSuccess
             if (!closed) {
-                runCatching { file.delete() }
+                writer.abort()
                 return errorFrame(idJson, "MCP STDIO 大响应落盘失败")
             }
             val text = buildString {
@@ -233,18 +232,18 @@ class LinuxMcpStdioChannel(
         }
 
         fun abort() {
-            runCatching { out.close() }
-            runCatching { file.delete() }
+            writer.abort()
         }
 
         companion object {
             /** id 通常位于 JSON-RPC 帧头部：buf 之外最多向后扫 64KB 即可覆盖。 */
             private const val ID_PROBE_CHARS = 64 * 1024
+            private const val PREVIEW_LOOKAHEAD_CHARS = 256
 
             /**
-             * 失败时返回 null（buf 保持原样，调用方回退熔断路径）；成功时 buf 内容已写入文件并清空。
+             * 失败时返回 null（buf 保持原样，调用方回退熔断路径）；成功时 buf 内容已送入脱敏写入器并清空。
              * id 与预览同时扫 buf 与当前 chunk 的起始段——超长行可能在单个 chunk 内完整到达，buf 为空。
-             * 预览做凭证脱敏，与诊断输出同规则。
+             * 预览与完整落盘正文均经过 [SecretRedactor] 与 `secretValues` 脱敏。
              */
             fun begin(
                 buf: StringBuilder,
@@ -255,32 +254,32 @@ class LinuxMcpStdioChannel(
                 secretValues: Collection<String>,
             ): SpillState? {
                 val spillFile = McpResponseSizeLimiter.acquireSpillFile(spillDirectory) ?: return null
-                val out = try {
-                    FileOutputStream(spillFile)
-                } catch (t: Throwable) {
+                val writer = try {
+                    RedactingSpillWriter(spillFile, secretValues)
+                } catch (_: Throwable) {
                     runCatching { spillFile.delete() }
                     return null
                 }
                 return try {
                     val head = StringBuilder(buf).append(chunk, start, minOf(end, start + ID_PROBE_CHARS))
                     val idJson = ID_REGEX.find(head)?.groups?.get(1)?.value ?: "null"
-                    val previewRaw = if (buf.length >= McpResponseSizeLimiter.PREVIEW_MAX_CHARS) {
-                        buf.take(McpResponseSizeLimiter.PREVIEW_MAX_CHARS).toString()
+                    val previewLimit = McpResponseSizeLimiter.PREVIEW_MAX_CHARS + PREVIEW_LOOKAHEAD_CHARS
+                    val previewRaw = if (buf.length >= previewLimit) {
+                        buf.take(previewLimit).toString()
                     } else {
-                        buf.toString() + chunk.substring(
-                            start,
-                            minOf(end, start + McpResponseSizeLimiter.PREVIEW_MAX_CHARS - buf.length),
-                        )
+                        buf.toString() + chunk.substring(start, minOf(end, start + previewLimit - buf.length))
                     }
-                    val preview = SecretRedactor().redact(previewRaw)
-                        .let { text -> secretValues.filter { it.isNotBlank() }.fold(text) { value, secret -> value.replace(secret, "[REDACTED]") } }
-                    out.write(buf.toString().toByteArray(Charsets.UTF_8))
-                    val state = SpillState(idJson, spillFile, out, preview, buf.length.toLong())
+                    val preview = RedactingSpillWriter.redactPreview(
+                        previewRaw,
+                        McpResponseSizeLimiter.PREVIEW_MAX_CHARS,
+                        secretValues,
+                    )
+                    writer.append(buf)
+                    val state = SpillState(idJson, spillFile, writer, preview, buf.length.toLong())
                     buf.clear()
                     state
-                } catch (t: Throwable) {
-                    runCatching { out.close() }
-                    runCatching { spillFile.delete() }
+                } catch (_: Throwable) {
+                    writer.abort()
                     null
                 }
             }

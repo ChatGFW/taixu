@@ -6,6 +6,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.ensureActive
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -111,6 +112,8 @@ class SkillEvolutionAdvisor(
         )
         val proposal = parseAdvisorResponse(result.content.orEmpty()) ?: return
         val normalized = normalizeProposal(proposal, skills) ?: return
+        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+        if (sessionDao.findById(sessId) == null) return
         projector.append(sessId, normalized.toMessage(UUID.randomUUID().toString(), System.currentTimeMillis()))
     }
 

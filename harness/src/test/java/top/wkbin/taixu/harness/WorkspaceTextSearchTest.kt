@@ -135,4 +135,13 @@ class WorkspaceTextSearchTest {
             fail("Ambiguous pagination must fail")
         } catch (_: IllegalArgumentException) { }
     }
+
+    @Test fun standaloneCarriageReturnDoesNotDesynchronizeSearchAnchorsFromHashline() = runBlocking<Unit> {
+        val root = root()
+        File(root, "cr.txt").writeBytes("alpha\rbeta\ngamma target\r\n".toByteArray(Charsets.UTF_8))
+        val operations = WorkspaceFileAccess(root)
+        val searchOut = operations.search("cr.txt", "target", 10).text()
+        val expectedLine2 = HashlineAnchors.anchorOf(2, "gamma target\r")
+        assertTrue("检索锚点须与 Hashline 逻辑行一致（第 2 行）：$searchOut", searchOut.contains("cr.txt:$expectedLine2|gamma target"))
+    }
 }

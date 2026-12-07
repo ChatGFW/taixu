@@ -6,6 +6,8 @@ import java.util.UUID
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import top.wkbin.taixu.core.common.logging.AppLogger
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
@@ -100,7 +102,11 @@ class BotPackageService(
             logger.i("[BotPackageService] 已导入 Bot ${bot.name}")
             return bot
         } catch (failure: Throwable) {
-            createdBotId?.let { runCatching { orchestrator.deleteBot(it) } }
+            createdBotId?.let { id ->
+                withContext(NonCancellable) {
+                    runCatching { orchestrator.deleteBotForRollback(id) }
+                }
+            }
             throw failure
         } finally {
             staging.deleteRecursively()

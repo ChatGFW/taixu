@@ -4,7 +4,6 @@ import okhttp3.Response
 import top.wkbin.taixu.core.common.files.BoundedStreamCopy
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.io.FileOutputStream
 import java.io.InputStream
 
 /**
@@ -36,6 +35,7 @@ object McpResponseSizeLimiter {
 
     /** 轻量文本预览字符上限 */
     const val PREVIEW_MAX_CHARS = 2048
+    private const val PREVIEW_REDACT_LOOKAHEAD = 256
 
     /** spill 目录总容量配额（与 ToolOutputSpillStore 对齐） */
     private const val MAX_SPILL_DIR_BYTES = 64L * 1024 * 1024
@@ -97,6 +97,7 @@ object McpResponseSizeLimiter {
         maxSpillBytes: Long = DEFAULT_MAX_SPILL_BYTES,
         spillDirectory: File? = null,
         spillFilePrefix: String = "mcp_spill_",
+        secretValues: Collection<String> = emptyList(),
     ): Payload {
         val memoryBuffer = ByteArrayOutputStream()
         val chunk = ByteArray(BoundedStreamCopy.DEFAULT_BUFFER_SIZE)
@@ -125,9 +126,14 @@ object McpResponseSizeLimiter {
             )
         }
 
-        // 第二阶段：超过内联限额，启动流式落盘转存
-        val inlineText = memoryBuffer.toString(Charsets.UTF_8.name())
-        val preview = inlineText.take(PREVIEW_MAX_CHARS)
+        // 第二阶段：超过内联限额，启动流式脱敏落盘转存（落盘前必须走 SecretRedactor）
+        val initialBytes = memoryBuffer.toByteArray()
+        val inlineText = initialBytes.toString(Charsets.UTF_8)
+        val preview = RedactingSpillWriter.redactPreview(
+            inlineText.take(PREVIEW_MAX_CHARS + PREVIEW_REDACT_LOOKAHEAD),
+            PREVIEW_MAX_CHARS,
+            secretValues,
+        )
 
         val targetDir = resolveSpillDirectory(spillDirectory)
             ?: return Payload.SpillUnavailable(
@@ -151,28 +157,36 @@ object McpResponseSizeLimiter {
         }
 
         var completedCleanly = false
+        val writer = try {
+            RedactingSpillWriter(spillFile, secretValues)
+        } catch (_: Throwable) {
+            runCatching { spillFile.delete() }
+            return Payload.SpillUnavailable(
+                reason = "落盘转存文件打开失败: ${spillFile.absolutePath}",
+                bytesObserved = totalBytesRead,
+            )
+        }
         try {
-            FileOutputStream(spillFile).use { fileOut ->
-                memoryBuffer.writeTo(fileOut)
-                fileOut.write(probe)
-                totalBytesRead += 1
+            writer.appendBytes(initialBytes)
+            writer.appendBytes(byteArrayOf(probe.toByte()))
+            totalBytesRead += 1
 
-                while (true) {
-                    val read = input.read(chunk)
-                    if (read == -1) break
-                    totalBytesRead += read
+            while (true) {
+                val read = input.read(chunk)
+                if (read == -1) break
+                totalBytesRead += read
 
-                    if (totalBytesRead > maxSpillBytes) {
-                        // 超过最大允许上限：触发硬熔断，清理不完整的残余文件
-                        return Payload.CircuitBroken(
-                            reason = "输出超过单次安全上限 ${maxSpillBytes / 1024}KB",
-                            bytesObserved = totalBytesRead,
-                        )
-                    }
-
-                    fileOut.write(chunk, 0, read)
+                if (totalBytesRead > maxSpillBytes) {
+                    // 超过最大允许上限：触发硬熔断，清理不完整的残余文件
+                    return Payload.CircuitBroken(
+                        reason = "输出超过单次安全上限 ${maxSpillBytes / 1024}KB",
+                        bytesObserved = totalBytesRead,
+                    )
                 }
+
+                writer.appendBytes(chunk, 0, read)
             }
+            writer.finish()
             completedCleanly = true
             return Payload.Spilled(
                 file = spillFile,
@@ -181,7 +195,7 @@ object McpResponseSizeLimiter {
             )
         } finally {
             if (!completedCleanly) {
-                runCatching { spillFile.delete() }
+                writer.abort()
             }
         }
     }

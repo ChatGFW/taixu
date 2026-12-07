@@ -154,4 +154,31 @@ class JsonTextToolCallCodecTest {
             calls.map { Json.parseToJsonElement(it.argumentsJson).jsonObject["path"]?.jsonPrimitive?.content },
         )
     }
+
+    @Test
+    fun `bracket and xml markers tolerate literal closing markers inside json string arguments`() {
+        val innerSource = """val sample = "[[tool_call]]{\"name\":\"x\"}[[/tool_call]]""""
+        val encoded = TextToolCallCodec.encodeCall(
+            "write",
+            """{"path":"Codec.kt","content":${kotlinx.serialization.json.JsonPrimitive(innerSource)}}""",
+        )
+        val normalized = TextToolCallCodec.normalize(json, "准备写入\n$encoded\n完成")
+        assertFalse(normalized.hasUnresolvedMarkers)
+        assertEquals("准备写入\n\n完成", normalized.displayText)
+        assertEquals(1, normalized.calls.size)
+        assertEquals("write", normalized.calls.single().name)
+        assertEquals(
+            innerSource,
+            Json.parseToJsonElement(normalized.calls.single().argumentsJson).jsonObject["content"]?.jsonPrimitive?.content,
+        )
+
+        val xmlText = """<tool_call>{"name":"edit","arguments":{"path":"Codec.kt","newText":"<tool_call>demo</tool_call>"}}</tool_call>"""
+        val xmlNormalized = TextToolCallCodec.normalize(json, xmlText)
+        assertFalse(xmlNormalized.hasUnresolvedMarkers)
+        assertEquals(1, xmlNormalized.calls.size)
+        assertEquals(
+            "<tool_call>demo</tool_call>",
+            Json.parseToJsonElement(xmlNormalized.calls.single().argumentsJson).jsonObject["newText"]?.jsonPrimitive?.content,
+        )
+    }
 }

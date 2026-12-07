@@ -18,6 +18,7 @@ internal class ThinkTagStreamDemuxer(
     private var inThinkTag = false
     private val pendingBuffer = StringBuilder()
     private var reasoningMutedDueToLoop = false
+    private val codeTracker = MarkdownCodeTracker()
 
     fun onExplicitReasoningChunk(chunk: String) {
         if (chunk.isEmpty()) return
@@ -51,8 +52,12 @@ internal class ThinkTagStreamDemuxer(
                     if (before.isNotEmpty()) {
                         appendText(before)
                     }
-                    pendingBuffer.delete(0, thinkStartIdx + "<think>".length)
-                    inThinkTag = true
+                    pendingBuffer.delete(0, thinkStartIdx + THINK_OPEN.length)
+                    if (codeTracker.isInCodeBeforeNonBacktick()) {
+                        appendText(THINK_OPEN)
+                    } else {
+                        inThinkTag = true
+                    }
                 } else {
                     val possiblePrefixLen = matchTrailingPrefix(pendingBuffer, "<think>")
                     if (possiblePrefixLen > 0) {
@@ -101,6 +106,7 @@ internal class ThinkTagStreamDemuxer(
     private fun appendText(str: String) {
         if (str.isEmpty()) return
         budget?.add(str)
+        codeTracker.accept(str)
         fullText.append(str)
         onDelta(str)
     }
@@ -156,4 +162,119 @@ internal class ThinkTagStreamDemuxer(
         }
         return false
     }
+}
+
+private const val THINK_OPEN = "<think>"
+private const val THINK_CLOSE = "</think>"
+
+/** 跟踪 Markdown 围栏代码块（```）与单行反引号代码片段，避免把代码字面量 `<think>` 误剥离。 */
+internal class MarkdownCodeTracker {
+    private var fenceLen = 0
+    private var inlineLen = 0
+    private var atLinePrefix = true
+    private var leadingSpaces = 0
+    private var backtickRun = 0
+    private var backtickRunAtPrefix = false
+    private var fenceOpenCandidateLen = 0
+    private var fenceCloseCandidate = false
+
+    fun accept(text: CharSequence) {
+        for (i in 0 until text.length) acceptChar(text[i])
+    }
+
+    fun acceptChar(ch: Char) {
+        if (ch == '`') {
+            if (backtickRun == 0) backtickRunAtPrefix = atLinePrefix
+            backtickRun++
+            atLinePrefix = false
+            return
+        }
+        flushBacktickRun()
+        if (ch == '\n') {
+            if (fenceLen > 0) {
+                if (fenceCloseCandidate) fenceLen = 0
+                fenceCloseCandidate = false
+            } else if (fenceOpenCandidateLen >= 3) {
+                fenceLen = fenceOpenCandidateLen
+            }
+            fenceOpenCandidateLen = 0
+            inlineLen = 0
+            atLinePrefix = true
+            leadingSpaces = 0
+        } else {
+            if (fenceCloseCandidate && ch != ' ' && ch != '\t' && ch != '\r') {
+                fenceCloseCandidate = false
+            }
+            if (atLinePrefix) {
+                if (ch == ' ' && leadingSpaces < 3) leadingSpaces++
+                else if (ch != '\r') atLinePrefix = false
+            }
+        }
+    }
+
+    fun isInCodeBeforeNonBacktick(): Boolean {
+        flushBacktickRun()
+        return fenceLen > 0 || inlineLen > 0
+    }
+
+    private fun flushBacktickRun() {
+        if (backtickRun == 0) return
+        val run = backtickRun
+        val atPrefix = backtickRunAtPrefix
+        backtickRun = 0
+        backtickRunAtPrefix = false
+        if (fenceLen > 0) {
+            fenceCloseCandidate = atPrefix && run >= fenceLen
+        } else {
+            if (fenceOpenCandidateLen > 0) fenceOpenCandidateLen = 0
+            if (inlineLen > 0) {
+                if (run == inlineLen) inlineLen = 0
+            } else {
+                if (atPrefix && run >= 3) fenceOpenCandidateLen = run
+                inlineLen = run
+            }
+        }
+    }
+}
+
+internal fun extractThinkTagsOutsideCode(content: String?, explicitReasoning: String?): Pair<String?, String?> {
+    if (content.isNullOrBlank() || THINK_OPEN !in content) return Pair(content, explicitReasoning)
+    val scanned = scanThinkTagsOutsideCode(content) ?: return Pair(content, explicitReasoning)
+    val finalReasoning = explicitReasoning?.takeIf { it.isNotBlank() } ?: scanned.second.ifEmpty { null }
+    return Pair(scanned.first, finalReasoning)
+}
+
+internal fun stripThinkTagsOutsideCode(content: String?): String? {
+    if (content == null || THINK_OPEN !in content) return content
+    return scanThinkTagsOutsideCode(content)?.first ?: content
+}
+
+/** 扫描并剥离代码块外部的 `<think>...</think>`（含未闭合尾部）；未命中任何真实标签时返回 null。 */
+private fun scanThinkTagsOutsideCode(content: String): Pair<String?, String>? {
+    val tracker = MarkdownCodeTracker()
+    val visible = StringBuilder(content.length)
+    val reasoning = StringBuilder()
+    var found = false
+    var i = 0
+    while (i < content.length) {
+        if (content.startsWith(THINK_OPEN, i) && !tracker.isInCodeBeforeNonBacktick()) {
+            found = true
+            val bodyStart = i + THINK_OPEN.length
+            val closeIdx = content.indexOf(THINK_CLOSE, bodyStart)
+            val chunk = if (closeIdx >= 0) content.substring(bodyStart, closeIdx) else content.substring(bodyStart)
+            val trimmed = chunk.trim()
+            if (trimmed.isNotEmpty()) {
+                if (reasoning.isNotEmpty()) reasoning.append('\n')
+                reasoning.append(trimmed)
+            }
+            i = if (closeIdx >= 0) closeIdx + THINK_CLOSE.length else content.length
+        } else {
+            val ch = content[i]
+            tracker.acceptChar(ch)
+            visible.append(ch)
+            i++
+        }
+    }
+    if (!found) return null
+    return visible.toString().trim().ifEmpty { null } to reasoning.toString()
 }

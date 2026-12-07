@@ -68,18 +68,15 @@ class SubagentLaneRunner(
         modelVariant: String? = null,
         modelConfig: ModelConfig? = null,
         /**
-         * 子任务声明的写租约。非 null 时启用执行期写闸门：空列表 = 只读任务，
-         * write/edit/download 在本 Lane 内被强制拦截。
-         *
-         * null（默认）= 不启用闸门，保留给不经 [SubagentOrchestrator] 编排的调用方
-         * （双智能体执行者 Lane、workflow 推理节点）——它们没有写租约契约，
-         * 闸门会把所有写入误拦成"未声明 write_paths 的只读任务"。
+         * 子任务声明的写租约。非 null 时启用执行期写闸门：空列表 = 只读任务，write/edit/download 被强制拦截。
+         * null（默认）= 不启用闸门，保留给双智能体执行者 Lane 与 workflow 推理节点。
          */
         writePaths: List<String>? = null,
         /** 编排层给出的绝对截止时刻；进入收尾窗口后停止派工具，用剩余时间交付结论。 */
         deadlineAtMs: Long? = null,
     ): SubagentLaneResult {
-        val user = UserMessage(UUID.randomUUID().toString(), now(), prompt)
+        val runStartedAtMs = now()
+        val user = UserMessage(UUID.randomUUID().toString(), runStartedAtMs, prompt)
         val operationId = operations.acceptRun(sessionId, user, laneName)
         val finalizer = SubagentLaneFinalizer(operations) { environments?.closeOwner(sessionId, operationId) }
         val toolRoundRunner = SubagentToolRoundRunner(operations, json, toolRoundDispatcher) { call, session, cwd, operation ->
@@ -126,7 +123,7 @@ class SubagentLaneRunner(
                 }
                 // 时间预算进入收尾窗口后即使轮数未到也停止派工具：轮数上限看不出口袋里还剩多少时间。
                 val forceFinalAnswer = shouldForceSubagentFinalAnswer(round, totalRounds) ||
-                    SubagentTimeBudget.shouldWrapUp(deadlineAtMs, now())
+                    shouldWrapUpSubagent(deadlineAtMs, runStartedAtMs, now())
                 val initialModel = if (forceFinalAnswer) configuredModel.copy(pureChatMode = true) else configuredModel
                 val responseId = UUID.randomUUID().toString()
                 operations.providerIntent(operationId, responseId, round, 1, NETWORK_ATTEMPTS)
@@ -139,35 +136,28 @@ class SubagentLaneRunner(
                 )
                 val rawAssistantText = text.toString().ifBlank { result.content.orEmpty() }
                 val textNormalization = TextToolCallCodec.normalize(json, rawAssistantText)
-                val roundCalls = if (forceFinalAnswer) {
-                    result.toolCalls
-                } else {
-                    TextToolCallCodec.resolveCalls(result.toolCalls, textNormalization)
-                }
-                val assistantText = if (textNormalization.hasMarkers) {
-                    textNormalization.displayText
-                } else {
-                    rawAssistantText
-                }
+                val roundCalls = if (forceFinalAnswer) result.toolCalls else TextToolCallCodec.resolveCalls(result.toolCalls, textNormalization)
+                val assistantText = if (textNormalization.hasMarkers) textNormalization.displayText else rawAssistantText
+                // 流式响应后先重核预算：若跳过工具执行，未落库 ToolCall 时须剥掉 responsesTurn 防止下一轮缺 function_call_output 异常。
+                val willExecuteTools = !forceFinalAnswer && roundCalls.isNotEmpty() &&
+                    !shouldWrapUpSubagent(deadlineAtMs, runStartedAtMs, now())
+                val persistedResponsesTurn = sanitizeResponsesTurnForSkippedTools(
+                    result.responsesTurn, roundCalls.isNotEmpty(), willExecuteTools,
+                )
+                val hasAssistantEntry = assistantText.isNotBlank() || persistedResponsesTurn != null || result.anthropicThinking != null
                 val usageEntity = result.usage.takeIf { it.hasData }?.let {
                     operations.usageEntity(
-                        sessionId = sessionId,
-                        operationId = operationId,
-                        entryId = responseId.takeIf { assistantText.isNotBlank() || result.responsesTurn != null || result.anthropicThinking != null },
-                        provider = model.provider,
-                        modelId = model.model,
-                        usage = it,
+                        sessionId = sessionId, operationId = operationId,
+                        entryId = responseId.takeIf { hasAssistantEntry },
+                        provider = model.provider, modelId = model.model, usage = it,
                     )
                 }
-                if (assistantText.isNotBlank() || result.responsesTurn != null || result.anthropicThinking != null) {
+                if (hasAssistantEntry) {
                     val assistant = AssistantText(
-                        id = responseId,
-                        createdAt = now(),
-                        text = assistantText,
+                        id = responseId, createdAt = now(), text = assistantText,
                         reasoning = result.reasoningContent,
-                        responsesTurn = result.responsesTurn, anthropicThinking = result.anthropicThinking,
-                        modelId = model.model,
-                        providerId = model.provider,
+                        responsesTurn = persistedResponsesTurn, anthropicThinking = result.anthropicThinking,
+                        modelId = model.model, providerId = model.provider,
                         promptTokens = result.usage.messagePromptTokens(model.protocol),
                         completionTokens = result.usage.outputTokens.takeIf { it > 0 }?.toInt(),
                         cachedTokens = result.usage.cacheReadTokens.takeIf { it > 0 }?.toInt(),
@@ -217,8 +207,7 @@ class SubagentLaneRunner(
                     )
                 }
 
-                // 流式响应可能耗时数分钟，派工具前重核预算：进入收尾窗口就不再执行，交给下一轮强制收束。
-                if (!SubagentTimeBudget.shouldWrapUp(deadlineAtMs, now())) toolRoundRunner.execute(
+                if (willExecuteTools) toolRoundRunner.execute(
                     specs = roundCalls, sessionId = sessionId, workspace = workspace,
                     model = model, operationId = operationId, round = round,
                     reasoning = result.reasoningContent, writePaths = writePaths,

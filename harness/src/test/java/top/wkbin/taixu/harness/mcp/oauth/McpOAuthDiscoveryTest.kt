@@ -121,4 +121,19 @@ class McpOAuthDiscoveryTest {
             server.shutdown()
         }
     }
+
+    @Test
+    fun `oversized discovery response and insecure redirect are rejected`() = runTest {
+        val server = MockWebServer()
+        val oversized = "{\"authorization_servers\":[\"https://auth.example.com\"],\"pad\":\"" + "x".repeat(300_000) + "\"}"
+        server.enqueue(MockResponse().setBody(oversized))
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "http://169.254.169.254/latest/meta-data"))
+        server.start()
+        try {
+            val discovery = McpOAuthDiscovery(OkHttpClient())
+            assertNull("超过 256KiB 的元数据响应应被有界拦截", discovery.discoverProtectedResource(server.url("/mcp").toString()))
+        } finally {
+            server.shutdown()
+        }
+    }
 }

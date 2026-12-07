@@ -267,6 +267,35 @@ class McpStdioTransportLifecycleTest {
         job.cancelAndJoin()
     }
 
+    @Test
+    fun `request racing with failPending rejects immediately without leaving orphan waiter`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val channel = FakeMcpChannel(aliveAfterOpen = true)
+        val conn = McpStdioConnection(
+            json = json,
+            scope = scope,
+            timeoutOverrideMs = { 60_000L },
+            discard = {},
+            publish = { _, _ -> },
+            clockMs = System::currentTimeMillis,
+            serverId = "race",
+            channel = channel,
+            fingerprint = "fp",
+            distribution = "ubuntu",
+            revision = 1L,
+        )
+        try {
+            conn.failPending(McpStdioChannelException("channel died"))
+            val failure = withTimeoutOrNull(1_000L) {
+                runCatching { conn.requestReadOnly("tools/list", JsonObject(emptyMap())) }.exceptionOrNull()
+            }
+            assertTrue("已失效连接必须立即抛 McpStdioChannelException 而非挂起等待超时", failure is McpStdioChannelException)
+            assertFalse("不得残留悬挂 waiter", conn.inFlight)
+        } finally {
+            scope.coroutineContext[Job]?.cancelAndJoin()
+        }
+    }
+
     /** initialize 正常响应、其余请求永不响应：验证只读超时与 tools/call 超时的分流。 */
     private class HangingAfterInitChannel : McpStdioChannel {
         override val incoming: Channel<String> = Channel(Channel.UNLIMITED)

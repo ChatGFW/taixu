@@ -39,8 +39,12 @@ class ScopedBotMemoryCoordinator(
         return when (parseScope(scopeRaw)) {
             MemoryScopeKind.BOT -> {
                 val target = resolveBotReadTarget(caller, targetBotName)
-                if (target.id != caller.id && relativePath.trim() == BotMemoryManager.PERSONA) {
-                    return memoryManager.readMemory(target.id, relativePath)
+                val normalizedPath = relativePath.trim().trimStart('/')
+                if (target.id != caller.id && !caller.isMainBot) {
+                    require(normalizedPath == BotMemoryManager.PERSONA) {
+                        "跨成员仅允许读取公开人格设定（persona.md），无权读取「${target.name}」的私有记忆文件"
+                    }
+                    return memoryManager.readMemory(target.id, BotMemoryManager.PERSONA)
                 }
                 memoryManager.readMemory(target.id, relativePath)
             }
@@ -56,6 +60,13 @@ class ScopedBotMemoryCoordinator(
         }
     }
 
+    internal data class ScopedMemoryWriteOutcome(
+        val scopeKind: MemoryScopeKind,
+        val targetId: String,
+        val path: String,
+        val commit: MemoryCommit?,
+    )
+
     suspend fun writeScoped(
         caller: Bot,
         sessionId: String,
@@ -65,7 +76,20 @@ class ScopedBotMemoryCoordinator(
         commitMessage: String,
         requestedGroupId: String? = null,
         targetBotName: String? = null,
-    ): Pair<MemoryScopeKind, MemoryCommit?> {
+    ): Pair<MemoryScopeKind, MemoryCommit?> =
+        writeScopedDetailed(caller, sessionId, scopeRaw, relativePath, content, commitMessage, requestedGroupId, targetBotName)
+            .let { it.scopeKind to it.commit }
+
+    internal suspend fun writeScopedDetailed(
+        caller: Bot,
+        sessionId: String,
+        scopeRaw: String?,
+        relativePath: String,
+        content: String,
+        commitMessage: String,
+        requestedGroupId: String? = null,
+        targetBotName: String? = null,
+    ): ScopedMemoryWriteOutcome {
         rejectLikelySecrets(content)
         val kind = parseScope(scopeRaw)
         return when (kind) {
@@ -74,7 +98,7 @@ class ScopedBotMemoryCoordinator(
                 val path = relativePath.ifBlank { BotMemoryManager.DIALOGUE_NOTES }
                 val commit = memoryManager.writeMemory(target.id, path, content, commitMessage)
                 if (commit != null) notifyUpdated(MemoryScopeKind.BOT, target.id, "${target.name} 更新了 $path")
-                MemoryScopeKind.BOT to commit
+                ScopedMemoryWriteOutcome(MemoryScopeKind.BOT, target.id, path, commit)
             }
             MemoryScopeKind.GROUP -> {
                 require(!caller.isPrivate) { "隐私 Bot 不能写入群记忆" }
@@ -83,7 +107,7 @@ class ScopedBotMemoryCoordinator(
                 val repoId = groupRepoId(groupId)
                 val commit = memoryManager.writeMemory(repoId, path, content.take(MAX_GROUP_MEMORY_CHARS), commitMessage)
                 if (commit != null) notifyUpdated(MemoryScopeKind.GROUP, groupId, "${caller.name} 更新了群记忆 $path")
-                MemoryScopeKind.GROUP to commit
+                ScopedMemoryWriteOutcome(MemoryScopeKind.GROUP, groupId, path, commit)
             }
             MemoryScopeKind.TEAM -> {
                 require(!caller.isPrivate) { "隐私 Bot 不能写入团队记忆" }
@@ -94,7 +118,7 @@ class ScopedBotMemoryCoordinator(
                 }
                 val commit = memoryManager.writeMemory(TEAM_REPO_ID, path, content.take(MAX_TEAM_MEMORY_CHARS), commitMessage)
                 if (commit != null) notifyUpdated(MemoryScopeKind.TEAM, TEAM_REPO_ID, "${caller.name} 更新了团队记忆 $path")
-                MemoryScopeKind.TEAM to commit
+                ScopedMemoryWriteOutcome(MemoryScopeKind.TEAM, TEAM_REPO_ID, path, commit)
             }
         }
     }

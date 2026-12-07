@@ -24,7 +24,7 @@ class BotResidentMemory(
     private val secretRepository: BotSecretRepository? = null,
     private val mcpServerRepository: McpServerRepository? = null,
 ) {
-    private data class Snapshot(val text: String, val capturedAt: Long)
+    private data class Snapshot(val text: String, val capturedAt: Long, val groupId: String? = null)
 
     private val snapshots = ConcurrentHashMap<String, Snapshot>()
 
@@ -36,14 +36,25 @@ class BotResidentMemory(
         if (snapshots.size >= MAX_ENTRIES) {
             snapshots.entries.minByOrNull { it.value.capturedAt }?.let { snapshots.remove(it.key) }
         }
-        val text = build(botId, sessionId)
-        snapshots[key] = Snapshot(text, System.currentTimeMillis())
+        val (text, groupId) = build(botId, sessionId)
+        snapshots[key] = Snapshot(text, System.currentTimeMillis(), groupId)
         return text
     }
 
-    /** 用户改人格/偏好后调用：让该 Bot 的所有会话在下一轮重新读取。 */
+    /** 用户改人格/偏好或 memory-write 更新 persona.md 后调用：让该 Bot 的所有会话在下一轮重新读取。 */
     fun invalidateBot(botId: String) {
         snapshots.keys.removeAll { it.startsWith("$botId@") }
+    }
+
+    /** 群共享常驻记忆（group/MEMORY.md）更新后失效该群会话快照。 */
+    fun invalidateGroup(groupId: String) {
+        if (groupId.isBlank()) return
+        snapshots.entries.removeIf { it.value.groupId == groupId }
+    }
+
+    /** 团队共享常驻记忆（team/MEMORY.md）更新后失效全部缓存快照。 */
+    fun invalidateTeam() {
+        snapshots.clear()
     }
 
     /** 会话删除或重建时调用，避免快照表随会话增长。 */
@@ -56,7 +67,7 @@ class BotResidentMemory(
         snapshots.clear()
     }
 
-    private suspend fun build(botId: String, sessionId: String): String {
+    private suspend fun build(botId: String, sessionId: String): Pair<String, String?> {
         val bot = botRepository?.getBot(botId)
         val groupId = if (bot != null && !bot.isPrivate) {
             runCatching { botRepository?.observeGroupSessionRefs()?.first()?.get(sessionId)?.groupId }.getOrNull()
@@ -86,8 +97,8 @@ class BotResidentMemory(
                 appendLine(ON_DEMAND_POINTER)
             }
         }
-        if (text.length <= MAX_TOTAL_CHARS) return text
-        return text.take(MAX_TOTAL_CHARS - TOTAL_TRUNCATION.length) + TOTAL_TRUNCATION
+        if (text.length <= MAX_TOTAL_CHARS) return text to groupId
+        return (text.take(MAX_TOTAL_CHARS - TOTAL_TRUNCATION.length) + TOTAL_TRUNCATION) to groupId
     }
 
     private fun StringBuilder.appendRawSection(header: String, content: String, limit: Int) {

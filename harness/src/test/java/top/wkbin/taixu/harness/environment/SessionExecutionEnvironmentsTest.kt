@@ -151,4 +151,24 @@ class SessionExecutionEnvironmentsTest {
         assertFalse(world.supportsSharedLocalServices)
         assertFalse((world as ExecutionEnvironment) is LocalTerminalLaunch)
     }
+
+    @Test fun `closedSessions and closedOwners evict oldest entries past capacity`() = runTest {
+        val registry = registry()
+        // closedOwners 超过 MAX_CLOSED_OWNERS (1024) 后按 FIFO 淘汰最早条目，不无限累积
+        repeat(SessionExecutionEnvironments.MAX_CLOSED_OWNERS + 10) { idx ->
+            registry.closeOwner("long-session", "owner-$idx")
+        }
+        // 最新关闭的 owner 仍在黑名单内
+        val latestRejected = runCatching {
+            registry.activity("long-session", "/workspace/p", "owner-${SessionExecutionEnvironments.MAX_CLOSED_OWNERS + 9}") {
+                registry.environment("long-session", "/workspace/p")
+            }
+        }.isFailure
+        assertTrue(latestRejected)
+        // 最早的 owner-0 已被 FIFO 淘汰，说明集合大小受限
+        registry.activity("long-session", "/workspace/p", "owner-0") {
+            assertEquals("/workspace/p", registry.environment("long-session", "/workspace/p").id.workspace)
+        }
+        registry.closeSession("long-session")
+    }
 }

@@ -32,8 +32,18 @@ internal class AnthropicStreamDecoder(
             }
             "message_delta" -> {
                 val messageUsage = event["usage"] as? JsonObject
-                val outputTokens = messageUsage?.get("output_tokens")?.jsonPrimitive?.longOrNull
-                if (outputTokens != null) usage = usage.copy(outputTokens = outputTokens)
+                if (messageUsage != null) {
+                    val inputTokens = messageUsage["input_tokens"]?.jsonPrimitive?.longOrNull
+                    val outputTokens = messageUsage["output_tokens"]?.jsonPrimitive?.longOrNull
+                    val cacheReadTokens = messageUsage["cache_read_input_tokens"]?.jsonPrimitive?.longOrNull
+                    val cacheWriteTokens = messageUsage["cache_creation_input_tokens"]?.jsonPrimitive?.longOrNull
+                    usage = usage.copy(
+                        inputTokens = inputTokens?.takeIf { it > 0 } ?: usage.inputTokens,
+                        outputTokens = outputTokens ?: usage.outputTokens,
+                        cacheReadTokens = cacheReadTokens?.takeIf { it > 0 } ?: usage.cacheReadTokens,
+                        cacheWriteTokens = cacheWriteTokens?.takeIf { it > 0 } ?: usage.cacheWriteTokens,
+                    )
+                }
                 // pause_turn：服务端长思考/服务端工具暂停，客户端需原样回放续跑
                 (event["delta"] as? JsonObject)?.get("stop_reason")
                     ?.jsonPrimitive?.contentOrNull?.let { stopReason = it }

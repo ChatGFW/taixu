@@ -192,11 +192,11 @@ class HostActionNodeExecutor(
             "app_force_stop" -> gui.forceStopApp(requireCfg("package")).toOutput()
             "app_clear_data" -> gui.clearAppData(requireCfg("package")).toOutput()
             "app_freeze", "package_disable" -> {
-                val user = cfg("user").ifBlank { "0" }
+                val user = sanitizeAndroidUserId(cfg("user"))
                 privileged("/system/bin/pm disable-user --user $user ${ShellQuote.of(requireCfg("package"))}")
             }
             "app_unfreeze", "package_enable" -> {
-                val user = cfg("user").ifBlank { "0" }
+                val user = sanitizeAndroidUserId(cfg("user"))
                 privileged("/system/bin/pm enable --user $user ${ShellQuote.of(requireCfg("package"))}")
             }
             "app_grant_permission" -> privileged(
@@ -333,11 +333,7 @@ class HostActionNodeExecutor(
             )
             "notification" -> postNotification(requireCfg("title"), requireCfg("text"))
             "shell" -> privileged(requireCfg("command"))
-            "cmd" -> {
-                val service = requireCfg("service")
-                val args = cfg("args")
-                privileged("/system/bin/cmd $service" + if (args.isBlank()) "" else " $args")
-            }
+            "cmd" -> privileged(buildSafeAndroidCmd(requireCfg("service"), cfg("args")))
             else -> {
                 // Escape hatch: treat unknown action as host shell command template.
                 val command = cfg("command").ifBlank { error("未知宿主动作：$action；请在编辑器中选择支持的动作，或提供 command") }

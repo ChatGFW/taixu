@@ -24,11 +24,11 @@ import kotlinx.serialization.json.jsonPrimitive
  * 所有结果仍会经过现有工具名映射、Schema 校验与审批策略；本层只负责协议解码。
  */
 object TextToolCallCodec {
+    private const val BRACKET_OPEN = "[[tool_call]]"
+    private const val BRACKET_CLOSE = "[[/tool_call]]"
+    private const val MAX_NESTED_CLOSE_PROBES = 16
+    private val STRICT_JSON = Json { ignoreUnknownKeys = true }
     private val BRACKET_START = Regex("""\[\[tool_call\]\]""")
-    private val bracketPattern = Regex(
-        """\[\[tool_call\]\](.*?)\[\[/tool_call\]\]""",
-        RegexOption.DOT_MATCHES_ALL,
-    )
     private val xmlStartPattern = Regex(
         """<(?:([A-Za-z][A-Za-z0-9_.:-]*)_)?tool_call>""",
         RegexOption.IGNORE_CASE,
@@ -48,13 +48,11 @@ object TextToolCallCodec {
         if (text.isBlank()) return Normalization(emptyList(), text, 0, 0)
 
         val segments = buildList {
-            bracketPattern.findAll(text).forEach { match ->
-                add(ProtocolSegment(match.range, prefix = null, body = match.groupValues[1], kind = SegmentKind.JSON))
-            }
+            addAll(bracketSegments(text))
             addAll(xmlSegments(text))
         }.sortedBy { it.range.first }
 
-        // 未闭合的 `[[tool_call]]...` 不会被正则命中；必须显式标记为未解析，
+        // 未闭合的 `[[tool_call]]...` 不会被闭合扫描命中；必须显式标记为未解析，
         // 否则整段标记会被当作普通正文静默结束，上层永远收不到可重试的失败信号。
         val danglingBrackets = BRACKET_START.findAll(text).count { marker ->
             segments.none { marker.range.first in it.range }
@@ -90,7 +88,7 @@ object TextToolCallCodec {
         normalization: Normalization,
     ): List<ApiToolCallSpec> = structuredCalls.ifEmpty { normalization.calls }
 
-    fun stripMarkers(text: String): String = normalize(Json { isLenient = true }, text).displayText
+    fun stripMarkers(text: String): String = normalize(STRICT_JSON, text).displayText
 
     /**
      * 把结构化调用编码回文本协议形态，用于 JSON_TEXT 模式的历史回放。
@@ -103,6 +101,48 @@ object TextToolCallCodec {
         "[[tool_call]]{\"name\":" + JsonPrimitive(name) +
             ",\"arguments\":" + (argumentsJson.trim().ifBlank { "{}" }) + "}[[/tool_call]]"
 
+    /**
+     * 扫描 `[[tool_call]]...[[/tool_call]]`：若首个闭合标记截出的 JSON 不合法（如 write/edit
+     * 参数字符串字面量自身包含 `[[/tool_call]]`），继续向后探测后续闭合标记直至匹配合法 JSON 对象；
+     * 若后续均无法构成合法调用，则回退到首个闭合标记，保证损坏标记仍按单条无效调用计数且不吞后续调用。
+     */
+    private fun bracketSegments(text: String): List<ProtocolSegment> = buildList {
+        var searchFrom = 0
+        while (searchFrom < text.length) {
+            val openIdx = text.indexOf(BRACKET_OPEN, searchFrom)
+            if (openIdx < 0) break
+            val bodyStart = openIdx + BRACKET_OPEN.length
+            val firstCloseIdx = text.indexOf(BRACKET_CLOSE, bodyStart)
+            if (firstCloseIdx < 0) break
+
+            var matchedCloseIdx = firstCloseIdx
+            if (parseJsonPayload(STRICT_JSON, text.substring(bodyStart, firstCloseIdx).trim(), "json") == null) {
+                var probeFrom = firstCloseIdx + BRACKET_CLOSE.length
+                var probes = 0
+                while (probes < MAX_NESTED_CLOSE_PROBES && probeFrom < text.length) {
+                    val candidateClose = text.indexOf(BRACKET_CLOSE, probeFrom)
+                    if (candidateClose < 0) break
+                    if (parseJsonPayload(STRICT_JSON, text.substring(bodyStart, candidateClose).trim(), "json") != null) {
+                        matchedCloseIdx = candidateClose
+                        break
+                    }
+                    probeFrom = candidateClose + BRACKET_CLOSE.length
+                    probes++
+                }
+            }
+            val endExclusive = matchedCloseIdx + BRACKET_CLOSE.length
+            add(
+                ProtocolSegment(
+                    range = openIdx until endExclusive,
+                    prefix = null,
+                    body = text.substring(bodyStart, matchedCloseIdx),
+                    kind = SegmentKind.JSON,
+                ),
+            )
+            searchFrom = endExclusive
+        }
+    }
+
     private fun xmlSegments(text: String): List<ProtocolSegment> = buildList {
         var searchFrom = 0
         while (searchFrom < text.length) {
@@ -112,16 +152,15 @@ object TextToolCallCodec {
             val endTag = if (prefix == null) "</tool_call>" else "</${prefix}_tool_call>"
             val nextStart = xmlStartPattern.find(text, contentStart)
             val limit = nextStart?.range?.first ?: text.length
-            var closingAt = -1
-            var cursor = contentStart
-            while (cursor < limit) {
-                val candidate = text.indexOf("</", cursor)
-                if (candidate < 0 || candidate >= limit) break
-                if (text.regionMatches(candidate, endTag, 0, endTag.length, ignoreCase = true)) {
-                    closingAt = candidate
-                    break
-                }
-                cursor = candidate + 2
+            var closingAt = findXmlEndTag(text, contentStart, limit, endTag)
+            if (closingAt >= 0 && text.substring(contentStart, closingAt).trimStart().startsWith("{") &&
+                parseJsonPayload(STRICT_JSON, text.substring(contentStart, closingAt).trim(), "text") == null
+            ) {
+                closingAt = probeJsonXmlClose(text, contentStart, closingAt + endTag.length, endTag) ?: closingAt
+            } else if (closingAt < 0 && nextStart != null &&
+                text.substring(contentStart, nextStart.range.first).trimStart().startsWith("{")
+            ) {
+                closingAt = probeJsonXmlClose(text, contentStart, nextStart.range.first, endTag) ?: -1
             }
             val hasClosingBeforeNext = closingAt >= 0
             val contentEndExclusive = when {
@@ -140,6 +179,32 @@ object TextToolCallCodec {
             )
             searchFrom = segmentEndExclusive.coerceAtLeast(start.range.last + 1)
         }
+    }
+
+    private fun probeJsonXmlClose(text: String, contentStart: Int, from: Int, endTag: String): Int? {
+        var probeFrom = from
+        var probes = 0
+        while (probes < MAX_NESTED_CLOSE_PROBES && probeFrom < text.length) {
+            val candidateClose = findXmlEndTag(text, probeFrom, text.length, endTag)
+            if (candidateClose < 0) return null
+            if (parseJsonPayload(STRICT_JSON, text.substring(contentStart, candidateClose).trim(), "text") != null) {
+                return candidateClose
+            }
+            probeFrom = candidateClose + endTag.length
+            probes++
+        }
+        return null
+    }
+
+    private fun findXmlEndTag(text: String, from: Int, limit: Int, endTag: String): Int {
+        var cursor = from
+        while (cursor < limit) {
+            val candidate = text.indexOf("</", cursor)
+            if (candidate < 0 || candidate >= limit) return -1
+            if (text.regionMatches(candidate, endTag, 0, endTag.length, ignoreCase = true)) return candidate
+            cursor = candidate + 2
+        }
+        return -1
     }
 
     private fun parseSegment(json: Json, segment: ProtocolSegment): ApiToolCallSpec? {

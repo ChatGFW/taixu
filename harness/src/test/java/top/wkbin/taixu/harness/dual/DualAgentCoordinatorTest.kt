@@ -177,4 +177,74 @@ class DualAgentCoordinatorTest {
         assertTrue(prompt.contains("Planner Agent"))
         assertTrue(prompt.contains("dependencies"))
     }
+
+    @Test
+    fun `parses json containing nested markdown code fences without premature truncation`() {
+        val responseText = """
+            ```json
+            {
+              "thought": "下发带嵌套代码围栏的脚本工序",
+              "action": "EXECUTE_STEP",
+              "step": {
+                "id": "step_nested",
+                "title": "生成演示代码",
+                "instruction": "请写入如下示例：\n```kotlin\nfun demo() {\n    println(\"hello {world}\")\n}\n```\n随后执行验证",
+                "expectedOutcome": "文件生成成功"
+              }
+            }
+            ```
+        """.trimIndent()
+
+        val decision = PlannerProtocolParser.parse(responseText, emptyList())
+        assertTrue(decision is PlannerDecision.ExecuteStep)
+        val step = (decision as PlannerDecision.ExecuteStep).step
+        assertEquals("step_nested", step.id)
+        assertTrue(step.instruction.contains("```kotlin"))
+        assertTrue(step.instruction.contains("随后执行验证"))
+    }
+
+    @Test
+    fun `natural language negation phrases do not falsely trigger finish`() {
+        val negatedSamples = listOf(
+            "目前任务未完成，还需要继续排查日志。",
+            "编译校验尚未全部完成，请先执行构建。",
+            "核心接口还没有完成联调。",
+            "重构工作还未实现完毕。",
+            "The migration is not completed yet, running next check.",
+            "Unit tests are not finished.",
+        )
+        for (sample in negatedSamples) {
+            val parsed = PlannerProtocolParser.parseDetailed(sample, emptyList())
+            assertTrue("否定语句不应判为 Finish: $sample", parsed.decision is PlannerDecision.ExecuteStep)
+            assertTrue(parsed.isNaturalLanguageFallback)
+        }
+    }
+
+    @Test
+    fun `re-initializing plan preserves completed steps and detects dangling or cyclic dependencies`() {
+        val steps = mutableListOf(
+            PlanStep(id = "step_1", title = "已完成步骤", instruction = "init", status = StepStatus.COMPLETED, resultSummary = "ok-1"),
+            PlanStep(id = "step_2", title = "待重排步骤", instruction = "old", status = StepStatus.FAILED, resultSummary = "err"),
+        )
+        mergePlanPreservingCompleted(
+            steps,
+            listOf(
+                PlanStep(id = "step_1", title = "已完成步骤", instruction = "init"),
+                PlanStep(id = "step_2", title = "待重排步骤", instruction = "new"),
+                PlanStep(id = "step_3", title = "悬空依赖步骤", instruction = "work", dependencies = listOf("missing_99")),
+            ),
+        )
+        assertEquals(StepStatus.COMPLETED, steps[0].status)
+        assertEquals("ok-1", steps[0].resultSummary)
+        assertEquals(StepStatus.PENDING, steps[1].status)
+
+        // 将 step_2 改为与 step_4 互锁形成环，验证死锁检测能标记悬空依赖与循环依赖为 FAILED
+        steps[1] = steps[1].copy(dependencies = listOf("step_4"))
+        steps.add(PlanStep(id = "step_4", title = "环节点", instruction = "loop", dependencies = listOf("step_2")))
+        val deadlocked = failDeadlockedSteps(steps, setOf("step_1")) {}
+        assertEquals(3, deadlocked.size)
+        assertTrue(steps.single { it.id == "step_3" }.resultSummary.orEmpty().contains("前置依赖不存在"))
+        assertTrue(steps.single { it.id == "step_2" }.resultSummary.orEmpty().contains("循环"))
+        assertTrue(steps.filter { it.id != "step_1" }.all { it.status == StepStatus.FAILED })
+    }
 }

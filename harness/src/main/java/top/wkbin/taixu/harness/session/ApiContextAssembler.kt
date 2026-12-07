@@ -304,31 +304,33 @@ class ApiContextAssembler(
                     ),
                 )
             }
-            val ephemeralBlocks = listOf(failureMemory, pluginContext).filter(String::isNotBlank)
+            val latestUserId = msgs.filterIsInstance<UserMessage>().lastOrNull()?.id
+            val attachPluginToUserTurn = pluginContext.isNotBlank() && latestUserId != null && msgs.lastOrNull() !is top.wkbin.taixu.harness.AssistantText
+            val effectiveRecall = if (attachPluginToUserTurn) {
+                val combined = listOfNotNull(selectedRecall[latestUserId], pluginContext).filter(String::isNotBlank).joinToString("\n\n")
+                selectedRecall + (latestUserId!! to combined)
+            } else selectedRecall
             val projectedMessages = ApiMessageProjector.project(
                 msgs = msgs,
                 toolCallMode = toolCallMode,
                 visionEnabled = model.capabilities.images,
-                recallSuffixes = selectedRecall,
+                recallSuffixes = effectiveRecall,
             ).let { projected ->
-                when {
-                    ephemeralBlocks.isEmpty() -> projected
-                    // 收尾是 assistant：追加一条新的 user 轮，语义正确。
-                    projected.lastOrNull()?.role == "assistant" ->
-                        projected + ephemeralBlocks.map { ApiMessage(role = "user", content = it) }
-                    // 其余情况（user / tool）统一并入最近一条 user 消息：
-                    // 绝不能在 tool 之后追加 user，否则推理模型会把工具结果当成新用户轮；
-                    // 也不能塞进 system，插件事实必须保持低权限。
-                    projected.any { it.role == "user" } -> {
-                        val index = projected.indexOfLast { it.role == "user" }
-                        projected.toMutableList().also { list ->
-                            val target = list[index]
-                            list[index] = target.copy(
-                                content = (listOf(target.content) + ephemeralBlocks).filterNotNull().joinToString("\n\n"),
-                            )
-                        }
+                val withPlugin = if (!attachPluginToUserTurn && pluginContext.isNotBlank()) {
+                    val role = if (projected.isEmpty()) "system" else "user"
+                    projected + ApiMessage(role = role, content = pluginContext)
+                } else projected
+                if (failureMemory.isBlank()) withPlugin
+                else when (withPlugin.lastOrNull()?.role) {
+                    // 工具循环中附着在最新一条结果末尾：既不回头改写首条 user 击穿前缀缓存，也不在 tool 后插入 user 打断推理链。
+                    "tool", "user" -> withPlugin.toMutableList().also { list ->
+                        val tail = list.last()
+                        list[list.lastIndex] = tail.copy(
+                            content = listOfNotNull(tail.content, failureMemory).filter(String::isNotBlank).joinToString("\n\n"),
+                        )
                     }
-                    else -> projected + ephemeralBlocks.map { ApiMessage(role = "system", content = it) }
+                    null -> listOf(ApiMessage(role = "system", content = failureMemory))
+                    else -> withPlugin + ApiMessage(role = "user", content = failureMemory)
                 }
             }
             // Split-Turn 压缩后保留段可能从 assistant / tool_call 中途开始。补一条合成 user

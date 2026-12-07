@@ -49,4 +49,14 @@ class WorkflowConditionEvaluatorTest {
             assertEquals(emptyList<WorkflowValidationIssue>(), WorkflowValidator.validate(workflow))
         }
     }
+
+    @Test
+    fun validationChecksNumericOperandsOnBothSides() {
+        assertEquals(null, WorkflowConditionEvaluator.validationError("\${COUNT} > 0"))
+        assertEquals(null, WorkflowConditionEvaluator.validationError("exitCode > 0"))
+        assertEquals(null, WorkflowConditionEvaluator.validationError("0 <= exitCode"))
+        assertEquals(null, WorkflowConditionEvaluator.validationError("\${audit.result.score} >= 80"))
+        assertTrue(WorkflowConditionEvaluator.validationError("abc > 0").orEmpty().contains("左侧不是数字"))
+        assertTrue(WorkflowConditionEvaluator.validationError("\${COUNT} > xyz").orEmpty().contains("右侧不是数字"))
+    }
 }

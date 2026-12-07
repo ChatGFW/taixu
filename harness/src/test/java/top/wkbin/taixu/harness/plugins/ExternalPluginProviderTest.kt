@@ -54,4 +54,58 @@ class ExternalPluginProviderTest {
         catch (_: IllegalArgumentException) { }
         assertEquals(0, calls)
     }
+
+    @Test fun taskBudgetGuardBlocksOverBudgetPluginAndSettlesReportedUsage() = runTest {
+        var limit = 10L
+        var used = 0L
+        var held = 0L
+        var blockedReason: String? = null
+        val reservations = mutableMapOf<String, Long>()
+        val repo = object : top.wkbin.taixu.core.database.repository.TaskBudgetRepository {
+            override fun observe(groupId: String) = kotlinx.coroutines.flow.emptyFlow<List<top.wkbin.taixu.core.model.bot.TaskBudgetState>>()
+            override suspend fun forSession(sessionId: String) = if (sessionId == "s1") {
+                top.wkbin.taixu.core.model.bot.TaskBudgetState("b1", "g1", "Task", limit, used, held, 0, 1L)
+            } else null
+            override suspend fun reserve(sessionId: String, requestId: String, tokens: Long): Boolean {
+                if (used + held + tokens > limit) {
+                    throw top.wkbin.taixu.core.model.bot.TaskBudgetExceededException("预算不足")
+                }
+                reservations[requestId] = tokens
+                held += tokens
+                return true
+            }
+            override suspend fun settle(requestId: String, tokens: Long, known: Boolean) {
+                val reserved = reservations.remove(requestId) ?: return
+                held -= reserved
+                used += tokens
+            }
+            override suspend fun setDefault(groupId: String, tokens: Long) = Unit
+            override suspend fun setLimit(groupId: String, id: String, tokens: Long) { limit = tokens }
+            override suspend fun block(sessionId: String, reason: String) { blockedReason = reason }
+        }
+        val guard = top.wkbin.taixu.harness.bot.TaskBudgetGuard(repo)
+        var calls = 0
+        val adapter = ExternalPluginProvider(LlmApi.OPENAI_COMPLETIONS, guard) {
+            calls++
+            PluginToolOutput(true, """{"content":"ok","usage":{"inputTokens":25,"outputTokens":10}}""")
+        }
+        val messages = listOf(ApiMessage("user", "hello"))
+        val exceeded = runCatching {
+            kotlinx.coroutines.withContext(top.wkbin.taixu.harness.bot.TaskBudgetContext("s1")) {
+                adapter.chat(model.copy(maxTokens = 64), messages)
+            }
+        }.exceptionOrNull()
+        assertTrue(exceeded is top.wkbin.taixu.core.model.bot.TaskBudgetExceededException)
+        assertEquals(0, calls)
+        assertEquals("预算不足", blockedReason)
+
+        limit = 100_000L
+        val result = kotlinx.coroutines.withContext(top.wkbin.taixu.harness.bot.TaskBudgetContext("s1")) {
+            adapter.chat(model.copy(maxTokens = 64), messages)
+        }
+        assertEquals("ok", result.content)
+        assertEquals(1, calls)
+        assertEquals(35L, used)
+        assertEquals(0L, held)
+    }
 }

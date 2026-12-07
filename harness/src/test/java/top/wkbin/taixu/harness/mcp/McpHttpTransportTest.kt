@@ -114,4 +114,43 @@ class McpHttpTransportTest {
         } finally { transport.closeSession(config.id) }
     }
 
+    @Test
+    fun `truncated sse stream without target request id is treated as transport failure and retries discovery`() = runBlocking {
+        val listAttempts = AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val payload = Json.parseToJsonElement(request.body.readUtf8()).jsonObject
+                val method = payload.getValue("method").jsonPrimitive.content
+                if (method == "notifications/initialized") return MockResponse().setResponseCode(202)
+                val id = payload.getValue("id").jsonPrimitive.content
+                return when (method) {
+                    "initialize" -> MockResponse().setBody(
+                        """{"jsonrpc":"2.0","id":"$id","result":{"protocolVersion":"$MCP_PROTOCOL_VERSION"}}""",
+                    )
+                    "tools/list" -> if (listAttempts.incrementAndGet() == 1) {
+                        // 首次 SSE 提前断流且未包含目标 requestId
+                        MockResponse()
+                            .setHeader("Content-Type", "text/event-stream")
+                            .setBody("data: {\"jsonrpc\":\"2.0\",\"id\":\"other-id\",\"result\":{\"tools\":[]}}\n\n")
+                    } else {
+                        MockResponse()
+                            .setHeader("Content-Type", "text/event-stream")
+                            .setBody("data: {\"jsonrpc\":\"2.0\",\"id\":\"$id\",\"result\":{\"tools\":[]}}\n\n")
+                    }
+                    else -> MockResponse().setResponseCode(500)
+                }
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val transport = McpHttpTransport(OkHttpClient(), Json { ignoreUnknownKeys = true }, AppLogger(context) { it })
+        val config = McpServerConfig("sse-eof", "sse-eof", transportType = McpTransportType.SSE, serverUrl = server.url("/mcp").toString())
+        try {
+            val tools = transport.discover(config)
+            assertTrue(tools.isEmpty())
+            assertEquals("首次 SSE 提前断流应判定为传输故障并重建会话重试一次", 2, listAttempts.get())
+        } finally {
+            transport.closeSession(config.id)
+        }
+    }
+
 }

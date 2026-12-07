@@ -131,8 +131,8 @@ class HarnessLoop(
     private val tombstonedSessions = ConcurrentHashMap.newKeySet<String>()
     private val recoveredSessions = ConcurrentHashMap.newKeySet<String>()
     private val approvalTimeoutJobs = ConcurrentHashMap<String, Job>()
-
     private val _sessionPendingMessages = ConcurrentHashMap<String, MutableStateFlow<List<PendingMessage>>>()
+    init { backgroundSubagents?.onBatchDelivered = ::onBackgroundSubagentDelivered }
 
     /** 全局所有会话的运行状态映射（供会话抽屉、状态点等观察）——委托给状态镜像器。 */
     override val sessionRunStates: StateFlow<Map<String, SessionRunState>> get() = stateMirrors.sessionRunStates
@@ -184,10 +184,7 @@ class HarnessLoop(
     override val thinkingLive: StateFlow<Boolean> get() = stateMirrors.thinkingLive
 
     private val _pendingMessages = MutableStateFlow<List<PendingMessage>>(emptyList())
-    /**
-     * 运行中排队等待发送的用户消息。当前任务结束后自动按序接续执行；
-     * 用户点"停止"时清空。UI 可观察此列表展示排队状态。
-     */
+    /** 运行中排队等待发送的用户消息；当前任务结束后自动按序接续，点停止时清空。 */
     override val pendingMessages: StateFlow<List<PendingMessage>> = _pendingMessages.asStateFlow()
 
     private val _queuedPrompts = MutableStateFlow<List<QueuedPrompt>>(emptyList())
@@ -266,9 +263,7 @@ class HarnessLoop(
         }
         logger.i("Session $sessId had approvals expired or settled; resetting WAITING_APPROVAL to IDLE")
 
-        if (swept.isEmpty()) {
-            repairDanglingToolCalls(sessId, interrupted = true)
-        }
+        if (swept.isEmpty()) repairDanglingToolCalls(sessId, interrupted = true, includeAwaitingApproval = true)
 
         val activeOp = operationCoordinator.active(sessId)
         if (activeOp != null && activeOp.status == OperationStatus.WAITING_APPROVAL.id) {
@@ -530,7 +525,7 @@ class HarnessLoop(
         _sessionPendingMessages[id]?.value = emptyList()
         sessionJobs[id]?.cancelAndJoin()
         skillEvolutionAdvisor?.cancelForSession(id)
-        executionEnvironments?.closeSession(id)
+        if (id.isNotBlank()) executionEnvironments?.closeSession(id)
         _sessionPendingMessages.remove(id)
         turnCoordinator.evictSession(id)
         messageProjector.removeSession(id)
@@ -626,20 +621,26 @@ class HarnessLoop(
         }
     }
 
-    /**
-     * 重新生成最后一次回复
-     */
+    private suspend fun onBackgroundSubagentDelivered(sessId: String) {
+        val started = turnCoordinator.withSessionMutex(sessId) {
+            !tombstonedSessions.contains(sessId) && sessionDao.findById(sessId) != null &&
+                !isSessionBusy(sessId) && approvalRepository.pendingNow(sessId).isEmpty() && startNextQueuedLocked(sessId)
+        }
+        refreshPendingProjection(sessId)
+        if (started) foregroundLauncher.start()
+    }
+
+    /** 重新生成最后一次回复（回退游标前先清退未完成操作，避免在回退后的新叶子追加孤儿 ToolResult） */
     override fun regenerateLast(targetSessionId: String?) {
         val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
         if (sessId.isBlank()) return
-
         startSessionRun(sessId) {
             val current = messageProjector.messagesFlow(sessId).value
             val lastUserIndex = current.indexOfLast { it is UserMessage }
             if (lastUserIndex < 0) return@startSessionRun RunResult.Completed
             val lastUserMessage = current[lastUserIndex] as UserMessage
-            val toKeep = current.subList(0, lastUserIndex + 1)
-            messageProjector.replaceAll(sessId, toKeep)
+            recoveryManager.recoverSession(sessId); operationCoordinator.finish(sessId, "aborted", details = "重新生成覆盖未完成操作")
+            messageProjector.replaceAll(sessId, current.subList(0, lastUserIndex + 1))
             messageStore.moveTo(sessId, lastUserMessage.id)
             runLoopInternal(sessId, startedAt = now())
         }
@@ -655,8 +656,8 @@ class HarnessLoop(
             val targetIndex = current.indexOfFirst { it.id == toolCallId && it is ToolCall }
             if (targetIndex < 0) return@startSessionRun RunResult.Completed
             val target = current[targetIndex]
-            val updated = current.take(targetIndex)
-            messageProjector.replaceAll(sessId, updated)
+            recoveryManager.recoverSession(sessId); operationCoordinator.finish(sessId, "aborted", details = "重试工具调用覆盖未完成操作")
+            messageProjector.replaceAll(sessId, current.take(targetIndex))
             messageStore.rewindBefore(sessId, target.id)
             runLoopInternal(sessId, startedAt = now())
         }
@@ -687,21 +688,18 @@ class HarnessLoop(
         return true
     }
 
-    /**
-     * 编辑并重发指定用户消息
-     */
+    /** 编辑并重发指定用户消息 */
     override fun truncateAndResend(userMessageId: String, newText: String, targetSessionId: String?) {
         val trimmed = newText.trim()
         val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
         if (trimmed.isEmpty() || sessId.isBlank()) return
-
         startSessionRun(sessId) {
             val current = messageProjector.messagesFlow(sessId).value
             val targetIndex = current.indexOfFirst { it.id == userMessageId && it is UserMessage }
             if (targetIndex < 0) return@startSessionRun RunResult.Completed
             val targetMessage = current[targetIndex]
-            val toKeep = current.subList(0, targetIndex)
-            messageProjector.replaceAll(sessId, toKeep)
+            recoveryManager.recoverSession(sessId); operationCoordinator.finish(sessId, "aborted", details = "编辑重发覆盖未完成操作")
+            messageProjector.replaceAll(sessId, current.subList(0, targetIndex))
             messageStore.rewindBefore(sessId, targetMessage.id)
             runLoop(sessId, trimmed)
         }
@@ -721,8 +719,8 @@ class HarnessLoop(
         messageStore.rewindBefore(sessId, target.id)
     }
 
-    private suspend fun repairDanglingToolCalls(sessId: String, interrupted: Boolean, workspace: String = "") {
-        val actions = DanglingToolCallPlanner.plan(messageProjector.messagesFlow(sessId).value, interrupted)
+    private suspend fun repairDanglingToolCalls(sessId: String, interrupted: Boolean, workspace: String = "", includeAwaitingApproval: Boolean = !interrupted) {
+        val actions = DanglingToolCallPlanner.plan(messageProjector.messagesFlow(sessId).value, interrupted, includeAwaitingApproval)
         if (actions.isEmpty()) return
         actions.forEach { action ->
             val result = when (action) {

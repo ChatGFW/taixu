@@ -151,13 +151,18 @@ class WorkflowScheduler(
                 return
             }
 
-            val hasFailure = context.nodeOutputs.values.any { it.status == NodeRunStatus.FAILED }
+            val nodesById = state.value.definition.nodes.associateBy { it.id }
+            val fatalFailures = context.nodeOutputs.entries.filter { (nodeId, output) ->
+                output.status == NodeRunStatus.FAILED &&
+                    nodesById[nodeId]?.failurePolicy != FailurePolicy.CONTINUE
+            }
+            val hasFailure = fatalFailures.isNotEmpty()
             state.update {
                 it.copy(
                     status = if (hasFailure) WorkflowRunStatus.FAILED else WorkflowRunStatus.SUCCESS,
                     context = context,
                     finishedAt = System.currentTimeMillis(),
-                    error = context.nodeOutputs.values.firstOrNull { output -> output.status == NodeRunStatus.FAILED }?.error,
+                    error = fatalFailures.firstOrNull()?.value?.error,
                 )
             }
         } catch (cancelled: CancellationException) {
