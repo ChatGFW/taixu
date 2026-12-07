@@ -1,6 +1,8 @@
 package top.wkbin.taixu.ui.chat
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -24,6 +26,8 @@ import top.wkbin.taixu.ui.components.RuntimeAdaptiveNavigationScaffold
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeNavigationRail
 import top.wkbin.taixu.ui.components.RuntimeRailItem
+
+internal val LocalWorkbenchNavigation = staticCompositionLocalOf<(@Composable (onDismiss: () -> Unit) -> Unit)?> { null }
 
 @Composable
 fun ChatNavigationDrawer(
@@ -87,9 +91,6 @@ fun ChatNavigationDrawer(
                     items = listOf(
                         destination(MainDestination.Agent, stringResource(ComponentsR.string.components_nav_agent)),
                         destination(MainDestination.Workspace, stringResource(ComponentsR.string.components_drawer_tab_workspace)),
-                        destination(MainDestination.Home, stringResource(ComponentsR.string.components_drawer_tab_system)),
-                        RuntimeRailItem(stringResource(ComponentsR.string.components_rail_terminal), RuntimeIconName.Terminal) { onDismiss(); onOpenTerminal() },
-                        RuntimeRailItem(stringResource(ComponentsR.string.components_rail_tools), RuntimeIconName.Wrench) { onDismiss(); onOpenTools() },
                     ),
                     footer = listOf(destination(MainDestination.Settings, stringResource(ComponentsR.string.components_drawer_settings))),
                 )
@@ -157,17 +158,19 @@ fun ChatNavigationDrawer(
                     onDelete = viewModel::deleteSession,
                     onRename = viewModel::renameSession,
                     onCollapse = onCollapse,
-                    navigationContent = {
-                        AppNavigationSection(
-                            selected = selected,
-                            onNavigate = { destination -> onDismiss(); onNavigate(destination) },
-                            onOpenTerminal = { onDismiss(); onOpenTerminal() },
-                            onOpenTools = { onDismiss(); onOpenTools() },
-                        )
-                    },
                 )
             },
-            content = content,
+            content = {
+                CompositionLocalProvider(LocalWorkbenchNavigation provides { dismissWorkbench ->
+                    AppNavigationSection(
+                        selected = selected,
+                        onNavigate = onNavigate,
+                        onOpenTerminal = onOpenTerminal,
+                        onOpenTools = onOpenTools,
+                        onDismiss = dismissWorkbench,
+                    )
+                }, content = content)
+            },
         )
     }
 

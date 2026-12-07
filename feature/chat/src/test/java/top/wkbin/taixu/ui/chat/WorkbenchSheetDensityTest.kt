@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -34,6 +35,7 @@ import top.wkbin.taixu.core.model.RunMode
 import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.ui.theme.TaiXuTheme
+import top.yukonga.miuix.kmp.basic.Text
 
 /**
  * 手机宽度下量「更多」抽屉：双列横排小块必须明显矮于旧的纵向大卡片，
@@ -45,12 +47,16 @@ import top.wkbin.taixu.ui.theme.TaiXuTheme
 class WorkbenchSheetDensityTest {
     @Test fun defaultSheetStaysShortEnoughForASmallPhone() {
         var runModes = 0
-        measure(scale = 1f, content = { sheet(onRunMode = { runModes += 1 }) }) { sheet ->
+        measure(scale = 1f, content = {
+            CompositionLocalProvider(LocalWorkbenchNavigation provides { Text("浏览器") }) {
+                sheet(onRunMode = { runModes += 1 })
+            }
+        }) { sheet ->
             // 旧双列大卡片（约 100dp × 4 行）加上会话行会超过这块 640dp 屏的抽屉可视区。
             assertTrue("default sheet height ${sheet.height}px", sheet.height in 280..560)
             assertTrue(sheet.texts.contains("运行意图"))
             assertTrue(sheet.texts.contains("会话分支"))
-            assertTrue(sheet.texts.contains("浏览器"))
+            assertEquals(1, sheet.texts.count { it == "浏览器" })
             assertTrue(sheet.texts.contains("会话工作记忆"))
             click(sheet.root, "运行意图")
             assertEquals(1, runModes)
@@ -92,14 +98,12 @@ class WorkbenchSheetDensityTest {
         ChatWorkbenchSheetBody(
             pinned = ChatTopToolbarAction.DEFAULT_PINNED.toSet(),
             speech = ChatSpeechToggle(enabled = false, onToggle = {}),
-            browserHighlight = false,
             repositoryHighlight = false,
             toolchainHighlight = false,
             runMode = RunMode.BUILD,
             branch = branch,
             events = emptyList(),
             running = false,
-            onOpenBrowser = {},
             onOpenRepository = {},
             onOpenBots = {},
             onOpenWorkshop = {},

@@ -69,7 +69,7 @@ internal fun SessionsSideDrawer(
     onSetWatchedRemoteProjects: (Set<String>) -> Unit = {},
     onDelete: (String) -> Unit,
     onRename: (String, String) -> Unit,
-    onCollapse: (() -> Unit)? = null, navigationContent: @Composable () -> Unit = {},
+    onCollapse: (() -> Unit)? = null,
     searchMessages: suspend (String) -> List<MessageSearchHitRow> = { emptyList() },
     onTogglePin: (String, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
@@ -270,7 +270,7 @@ internal fun SessionsSideDrawer(
 
                 if (hiddenBotSessions.isNotEmpty()) HiddenSessionsEntry(hiddenBotSessions, onRestore = onHideBotSession)
             }
-            SessionDrawerFooter(sessions.size, onSettings, navigationContent)
+            SessionDrawerFooter(sessions.size, onSettings)
         }
     }
 

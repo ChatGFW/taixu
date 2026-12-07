@@ -1,14 +1,10 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,22 +70,14 @@ internal fun SessionDrawerSearch(
     }
 }
 
-/** Keep app destinations and plugin contributions reachable from a fixed footer. */
+/** Settings and the session count stay visible below the scrolling list. */
 @Composable
 internal fun SessionDrawerFooter(
     totalSessions: Int,
     onSettings: () -> Unit,
-    navigationContent: @Composable () -> Unit,
 ) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
         HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
-        AnimatedVisibility(visible = expanded) {
-            Column(Modifier.fillMaxWidth().heightIn(max = 240.dp)
-                .verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp)) {
-                navigationContent()
-            }
-        }
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(Modifier.weight(1f).clip(RuntimeTheme.shapes.medium).clickable(onClick = onSettings)
@@ -102,11 +90,6 @@ internal fun SessionDrawerFooter(
                     Text(stringResource(R.string.chat_session_count, totalSessions), style = RuntimeTheme.typography.labelSmall,
                         color = RuntimeTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-            }
-            RuntimeTextButton(onClick = { expanded = !expanded }) {
-                RuntimeExpandChevron(expanded, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(stringResource(R.string.chat_sidebar_functions), style = RuntimeTheme.typography.labelMedium)
             }
         }
     }

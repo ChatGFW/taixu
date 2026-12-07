@@ -152,14 +152,12 @@ internal fun ChatTopBar(
             ChatWorkbenchSheetBody(
                 pinned = pinnedSet,
                 speech = speech,
-                browserHighlight = browserHighlight,
                 repositoryHighlight = repositoryHighlight,
                 toolchainHighlight = toolchainHighlight,
                 runMode = runMode,
                 branch = currentBranch,
                 events = runtimeEvents,
                 running = running,
-                onOpenBrowser = onOpenBrowser,
                 onOpenRepository = onOpenRepository,
                 onOpenBots = onOpenBots,
                 onOpenWorkshop = onOpenWorkshop,
@@ -173,6 +171,7 @@ internal fun ChatTopBar(
                 onOpenReasoning = onOpenReasoning,
                 onFloatingChat = openFloatingChat,
                 closeThen = closeThen,
+                onDismiss = { expanded = false },
             )
         }
     }

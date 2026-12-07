@@ -28,8 +28,8 @@ internal fun PluginNavigationShell(
         // Rail or docked sidebar already exposes navigation; top bars drop their menu button.
         LocalAppNavigation provides onOpenNavigation.takeUnless { LocalRuntimeWidthClass.current.hasPersistentNavigation },
         LocalPluginDestinationActive provides (selectedPage != null),
-        LocalPluginMenuContent provides {
-            PluginEntryLinks(platform.plugins, controller, PluginEntryLocation.MENU, onOpen, selectedPage)
+        LocalPluginMenuContent provides { onDismiss ->
+            PluginEntryLinks(platform.plugins, controller, PluginEntryLocation.MENU, { page -> onDismiss(); onOpen(page) }, selectedPage)
         },
         LocalOpenPluginManager provides onOpenManager,
     ) { BrowserPluginOwner(browserViewModel, content) }

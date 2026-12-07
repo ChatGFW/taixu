@@ -34,14 +34,12 @@ import top.yukonga.miuix.kmp.squircle.squircleSurface
 internal fun ChatWorkbenchSheetBody(
     pinned: Set<ChatTopToolbarAction>,
     speech: ChatSpeechToggle?,
-    browserHighlight: Boolean,
     repositoryHighlight: Boolean,
     toolchainHighlight: Boolean,
     runMode: RunMode,
     branch: ConversationBranch?,
     events: List<HarnessEvent>,
     running: Boolean,
-    onOpenBrowser: (() -> Unit)?,
     onOpenRepository: (() -> Unit)?,
     onOpenBots: () -> Unit,
     onOpenWorkshop: () -> Unit,
@@ -55,12 +53,9 @@ internal fun ChatWorkbenchSheetBody(
     onOpenReasoning: (() -> Unit)?,
     onFloatingChat: (() -> Unit)?,
     closeThen: (() -> Unit) -> () -> Unit,
+    onDismiss: () -> Unit = {},
 ) {
     val quickEntries = buildList {
-        if (ChatTopToolbarAction.BROWSER !in pinned && onOpenBrowser != null) {
-            add(WorkbenchAction(RuntimeIconName.Globe, stringResource(R.string.chat_browser_entry),
-                onClick = closeThen(onOpenBrowser), highlighted = browserHighlight))
-        }
         if (ChatTopToolbarAction.REPOSITORY !in pinned && onOpenRepository != null) {
             add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_repository),
                 onClick = closeThen(onOpenRepository), highlighted = repositoryHighlight))
@@ -111,6 +106,7 @@ internal fun ChatWorkbenchSheetBody(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        LocalWorkbenchNavigation.current?.invoke(onDismiss)
         if (quickEntries.isNotEmpty()) {
             WorkbenchQuickDock(quickEntries)
         }
