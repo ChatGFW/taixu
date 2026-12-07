@@ -284,7 +284,7 @@ internal fun LocalToolCenterContent(
                     }
                 }
                 // 🚀 后台装配进行中提示卡片 (Background Installing Banner)
-                if (isInstallingComponents || componentInstallLog.isNotEmpty()) {
+                if (isInstallingComponents) {
                     fullWidthItem {
                         RuntimeCard(
                             modifier = Modifier.fillMaxWidth(),
@@ -304,24 +304,22 @@ internal fun LocalToolCenterContent(
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (isInstallingComponents) "后台正在装配开发套件..." else "最近一次开发套件装配",
+                                            text = "后台正在装配开发套件...",
                                             style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                                             color = RuntimeTheme.colorScheme.primary,
                                         )
                                         Text(
-                                            text = componentInstallProgress ?: if (isInstallingComponents) "正在执行后台批量装配流水线，你可自由切换到其他页面" else "装配任务已结束，可查看完整日志",
+                                            text = componentInstallProgress ?: "正在执行后台批量装配流水线，你可自由切换到其他页面",
                                             style = RuntimeTheme.typography.bodySmall,
                                             color = RuntimeTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 2,
                                         )
                                     }
                                 }
-                                if (isInstallingComponents) {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier.fillMaxWidth().height(4.dp).clip(RuntimeTheme.shapes.hairline),
-                                        color = RuntimeTheme.colorScheme.primary,
-                                    )
-                                }
+                                LinearProgressIndicator(
+                                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RuntimeTheme.shapes.hairline),
+                                    color = RuntimeTheme.colorScheme.primary,
+                                )
                                 TextButton(
                                     onClick = { showBundleInstallLog = true },
                                     contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
