@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.koin.core.context.GlobalContext
+import top.wkbin.taixu.core.datastore.TwinPhonePipMode
+import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 
@@ -29,14 +31,18 @@ internal class TwinPhonePipHost(
                 owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                     val coordinator = runCatching {
                         GlobalContext.get().get<VirtualDisplayCoordinator>()
-                    }.getOrNull()
-                    if (coordinator == null) return@repeatOnLifecycle
+                    }.getOrNull() ?: return@repeatOnLifecycle
+                    val pipModeFlow = runCatching {
+                        GlobalContext.get().get<TwinPhonePreferences>().pipMode
+                    }.getOrNull() ?: kotlinx.coroutines.flow.flowOf(TwinPhonePipMode.TASK_ONLY)
                     combine(
                         TwinPhonePresence.miniPinned,
                         coordinator.phoneTasks.runningSession,
                         coordinator.phoneTasks.waiting,
-                    ) { pinned, running, waiting ->
-                        pinned || running != null || waiting != null
+                        TwinPhonePresence.phoneSurfaceOpen,
+                        pipModeFlow,
+                    ) { _, _, _, _, mode ->
+                        TwinPhonePip.cachedPipMode = mode
                     }.collect {
                         TwinPhonePip.syncParams(activity)
                     }

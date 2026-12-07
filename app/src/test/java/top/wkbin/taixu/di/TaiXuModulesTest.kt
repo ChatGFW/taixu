@@ -29,6 +29,7 @@ import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.PluginLibraryPreferences
 import top.wkbin.taixu.core.datastore.PluginPreferences
 import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
+import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.core.security.SecretRedactor
 import top.wkbin.taixu.core.tools.InstalledPluginCatalog
 import top.wkbin.taixu.core.tools.PluginReceiptStore
@@ -108,6 +109,7 @@ class TaiXuModulesTest {
                 definition<PluginPreferences>(androidx.datastore.core.DataStore::class),
                 definition<PluginLibraryPreferences>(androidx.datastore.core.DataStore::class),
                 definition<ContainerBackendPreferences>(androidx.datastore.core.DataStore::class),
+                definition<TwinPhonePreferences>(androidx.datastore.core.DataStore::class),
                 definition<StorageMaintenancePreferences>(androidx.datastore.core.DataStore::class),
                 definition<WorkspaceCleanupEngine>(Function1::class),
                 definition<EncryptedRemoteServerRepository>(android.util.AtomicFile::class, Function1::class),

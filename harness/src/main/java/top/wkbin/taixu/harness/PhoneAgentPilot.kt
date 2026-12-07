@@ -156,6 +156,11 @@ internal class PhoneAgentPilot(
                 val version = task.awaitReady()
                 if (version != lastVersion) recordingClean = false
                 lastVersion = version
+                coordinator.phoneTasks.drainGuidance(session).forEach { guidance ->
+                    notes += "用户补充指示：$guidance"
+                    if (guidance !in memories && memories.size < 24) memories += guidance
+                    services?.log(session, "UserGuidance step=${step + 1} len=${guidance.length}")
+                }
 
                 val stateStarted = System.nanoTime()
                 val shot = coordinator.requestScreenshot(session) ?: run {

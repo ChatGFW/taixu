@@ -32,6 +32,7 @@ import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
 import top.wkbin.taixu.core.datastore.storageMaintenancePreferences
 import top.wkbin.taixu.core.datastore.TerminalPreferences
 import top.wkbin.taixu.core.datastore.ToolPreferences
+import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.core.datastore.WorkshopPreferences
 import top.wkbin.taixu.core.model.ChatIdentityStyle
 
@@ -50,6 +51,7 @@ val coreDatastoreModule = module {
     single { PluginPreferences(context = get()) }
     single { PluginLibraryPreferences(context = get()) }
     single { ContainerBackendPreferences(context = get()) }
+    single { TwinPhonePreferences(context = get()) }
     single<RemoteServerRepository> {
         EncryptedRemoteServerRepository(get(), get())
     }

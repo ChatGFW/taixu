@@ -29,6 +29,8 @@ import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.core.datastore.GuiSecretMeta
 import top.wkbin.taixu.core.datastore.GuiSecretVault
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
+import top.wkbin.taixu.core.datastore.TwinPhonePipMode
+import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.core.tools.AgentModelConnectionTester
 import top.wkbin.taixu.harness.skill.PhoneSkillRecord
 import top.wkbin.taixu.harness.skill.PhoneSkillStore
@@ -56,8 +58,10 @@ class PhoneAgentSettingsViewModel(
     private val skillStore: PhoneSkillStore? = null,
     private val guiController: HostGuiController? = null,
     private val secretVault: GuiSecretVault? = null,
+    private val twinPhonePreferences: TwinPhonePreferences? = null,
 ) : ViewModel() {
     val config: Flow<PhoneAgentEndpoint> = preferences.phoneAgentConfig
+    val pipMode: Flow<TwinPhonePipMode> = twinPhonePreferences?.pipMode ?: kotlinx.coroutines.flow.flowOf(TwinPhonePipMode.TASK_ONLY)
     val secrets: StateFlow<List<GuiSecretMeta>> = secretVault?.entries ?: MutableStateFlow(emptyList())
     private val _testing = MutableStateFlow(false)
     val testing: StateFlow<Boolean> = _testing.asStateFlow()
@@ -78,6 +82,10 @@ class PhoneAgentSettingsViewModel(
         if (guiController?.safetyGate?.configure(newUnlocks = unlocks) != false) {
             _safetyUnlocks.value = unlocks
         }
+    }
+
+    fun setPipMode(mode: TwinPhonePipMode) {
+        viewModelScope.launch { twinPhonePreferences?.setPipMode(mode) }
     }
 
     fun refreshSkills() { _skills.value = skillStore?.listAll().orEmpty() }
@@ -151,6 +159,7 @@ fun PhoneAgentSettingsScreen(
     val guiSecrets by viewModel?.secrets?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val safetyMode by viewModel?.safetyMode?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyMode.TASK)
     val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
+    val pipMode by viewModel?.pipMode?.collectAsStateWithLifecycle(TwinPhonePipMode.TASK_ONLY) ?: previewStateOf(TwinPhonePipMode.TASK_ONLY)
     val context = androidx.compose.ui.platform.LocalContext.current
     var restrictedState by remember { mutableStateOf(RestrictedSettingsHelper.readState(context)) }
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel?.refreshSkills() }
@@ -267,6 +276,12 @@ fun PhoneAgentSettingsScreen(
                 secrets = guiSecrets,
                 onSaveSecret = { id, label, secret, onDone -> viewModel?.saveGuiSecret(id, label, secret, onDone) ?: onDone(null) },
                 onDeleteSecret = { viewModel?.removeGuiSecret(it) },
+            )
+        }
+        item(key = "phone-control-tools") {
+            PhoneControlToolsSection(
+                pipMode = pipMode,
+                onSelectPipMode = { viewModel?.setPipMode(it) },
             )
         }
         item(key = "phone-skills") {

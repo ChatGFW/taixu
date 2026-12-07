@@ -13,6 +13,7 @@ import top.wkbin.taixu.harness.session.PromptSubmission.Accepted
 import top.wkbin.taixu.harness.session.PromptSubmission.Disposition
 import top.wkbin.taixu.harness.session.PromptSubmission.Rejected
 import top.wkbin.taixu.harness.session.PromptSubmission.Rejection
+import top.wkbin.taixu.runtime.virtualdisplay.PhoneTaskGuidanceHub
 
 /** Scheduling/durability adapter; every method except refresh runs under the session mutex. */
 internal interface SessionInputRuntime {
@@ -57,6 +58,16 @@ internal class SessionInputController(
             val initiator = currentCoroutineContext()[RunInitiatorContext]
                 ?.initiator?.normalized()
                 ?: RunInitiator.person()
+            if (busy && images.isEmpty() && PhoneTaskGuidanceHub.trySubmit(trimmed)) {
+                val guidancePending = PendingMessage(
+                    trimmed, emptyList(), taskId = UUID.randomUUID().toString(),
+                    groupWorkId = work?.workId, groupId = work?.groupId,
+                    initiatorKind = initiator.kind, initiatorId = initiator.id,
+                )
+                runtime.record(sessionId, guidancePending)
+                currentCoroutineContext().ensureActive()
+                return@withSessionMutex Accepted(Disposition.STARTED, guidancePending.taskId)
+            }
             val pending = PendingMessage(trimmed, images, taskId =
                 if (!busy || queue == PromptQueue.NEXT_RUN) UUID.randomUUID().toString() else null,
                 groupWorkId = work?.workId, groupId = work?.groupId,

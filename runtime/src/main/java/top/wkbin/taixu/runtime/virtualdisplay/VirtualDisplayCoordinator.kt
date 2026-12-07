@@ -41,6 +41,7 @@ class VirtualDisplayCoordinator(
 ) {
 
     private val sessions = ConcurrentHashMap<String, ShowerController>()
+    private val lastLaunchedPackages = ConcurrentHashMap<String, String>()
     private val creationFailures = ConcurrentHashMap<String, String>()
     val phoneTasks = PhoneTaskRegistry()
     private val lifecycleMutex = Mutex()
@@ -62,6 +63,7 @@ class VirtualDisplayCoordinator(
             }
         }
         phoneTaskUi.installBridge()
+        phoneTasks.onGuidanceResume = { sessionId -> resumePhoneTask(sessionId) }
     }
 
     /** shower-server Binder 是否已就绪（收到 SHOWER_BINDER_READY 广播且未死亡） */
@@ -144,8 +146,56 @@ class VirtualDisplayCoordinator(
     fun installedApps(): List<Pair<String, String>> = installedAppNames(context)
 
     /** 在指定会话的虚拟屏上以 shell 身份启动第三方应用（需 Shizuku/Root；普通 App 无法做到） */
-    suspend fun launchApp(sessionId: String = DEFAULT_SESSION_ID, packageName: String): Boolean =
-        controller(sessionId).launchApp(packageName)
+    suspend fun launchApp(sessionId: String = DEFAULT_SESSION_ID, packageName: String): Boolean {
+        val ok = controller(sessionId).launchApp(packageName)
+        if (ok && isExternalAppPackage(packageName)) {
+            lastLaunchedPackages[sessionId] = packageName.trim()
+        }
+        return ok
+    }
+
+    /**
+     * 将虚拟屏当前正在运行的应用拉回真机主屏继续操作（对齐 Twoyi 0.7.5「到主屏继续」）。
+     * 若正在执行分身任务，自动切换为接管暂停态，方便用户在主屏完成支付/验证后点「继续」。
+     */
+    suspend fun bringCurrentAppToMainDisplay(sessionId: String = DEFAULT_SESSION_ID): Result<String> {
+        val pkg = resolveForegroundAppPackage(sessionId)
+            ?: return Result.failure(IllegalStateException("屏上没有能挪到主屏的应用"))
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(pkg)?.apply {
+            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+        } ?: return Result.failure(IllegalStateException("找不到应用「$pkg」的主屏启动入口"))
+        val started = runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                val opts = android.app.ActivityOptions.makeBasic()
+                    .setLaunchDisplayId(android.view.Display.DEFAULT_DISPLAY)
+                context.startActivity(launchIntent, opts.toBundle())
+            } else {
+                context.startActivity(launchIntent)
+            }
+        }
+        return started.map {
+            if (phoneTasks.activeSession() == sessionId) {
+                takeOverPhoneTask(sessionId, "已切到主屏继续")
+            }
+            pkg
+        }
+    }
+
+    private suspend fun resolveForegroundAppPackage(sessionId: String): String? {
+        val treePkg = runCatching { observeDisplayTree(sessionId, onlyInteractive = false)?.packageName }.getOrNull()
+        if (isExternalAppPackage(treePkg)) return treePkg!!.trim()
+        val remembered = lastLaunchedPackages[sessionId]
+        if (isExternalAppPackage(remembered)) return remembered
+        return null
+    }
+
+    private fun isExternalAppPackage(pkg: String?): Boolean {
+        val trimmed = pkg?.trim().orEmpty()
+        return trimmed.isNotEmpty() &&
+            trimmed != context.packageName &&
+            trimmed != "com.android.systemui" &&
+            !trimmed.contains("launcher", ignoreCase = true)
+    }
 
     /** 向虚拟屏注入按键（如系统返回 KEYCODE_BACK）。 */
     suspend fun injectKey(sessionId: String = DEFAULT_SESSION_ID, keyCode: Int): Boolean =
@@ -302,6 +352,7 @@ class VirtualDisplayCoordinator(
 
     private fun closeSessionLocked(sessionId: String) {
         creationFailures.remove(sessionId)
+        lastLaunchedPackages.remove(sessionId)
         if (VirtualDisplayHud.showingSessionId == sessionId) {
             hideOverlay()
         }

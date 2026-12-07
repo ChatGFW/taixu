@@ -119,6 +119,30 @@ internal fun ChatTwinHost(
                         onTakeOver = { twinCoordinator.takeOverPhoneTask(it) },
                         onResume = { twinCoordinator.resumePhoneTask(it) },
                         onCancel = { twinCoordinator.cancelPhoneTask(it) },
+                        onMoveToMain = { session ->
+                            scope.launch {
+                                twinCoordinator.bringCurrentAppToMainDisplay(session)
+                                    .onFailure { err ->
+                                        Toast.makeText(context, err.message ?: "屏上没有能挪到主屏的应用", Toast.LENGTH_SHORT).show()
+                                    }
+                            }
+                        },
+                        onRestartDisplay = { session ->
+                            scope.launch {
+                                twinCoordinator.closeSession(session)
+                                val displayId = twinCoordinator.ensureVirtualDisplay(session)
+                                val msg = if (displayId != null) "后台屏已重启" else twinCoordinator.creationFailure(session)
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        onCloseDisplay = { session ->
+                            scope.launch {
+                                twinCoordinator.closeSession(session)
+                                TwinPhonePresence.unpinMini()
+                                onCollapse()
+                                Toast.makeText(context, "后台屏已关闭", Toast.LENGTH_SHORT).show()
+                            }
+                        },
                         compact = true,
                         modifier = Modifier.weight(1f),
                     )

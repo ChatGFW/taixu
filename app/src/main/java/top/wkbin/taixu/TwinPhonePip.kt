@@ -19,6 +19,7 @@ import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 import kotlin.math.roundToInt
 import org.koin.core.context.GlobalContext
+import top.wkbin.taixu.core.datastore.TwinPhonePipMode
 
 /**
  * 分身任务画中画：退到桌面/切应用时小窗仍可见（系统 PiP，非悬浮窗权限）。
@@ -41,13 +42,23 @@ internal object TwinPhonePip {
         )
     }
 
-    /** 有手机任务或小窗钉住时允许自动/手动进入 PiP。 */
+    @Volatile
+    var cachedPipMode: TwinPhonePipMode = TwinPhonePipMode.TASK_ONLY
+
+    /** 按用户「离开时画中画」策略决定是否进入系统 PiP。 */
     fun shouldOfferPip(): Boolean {
-        if (TwinPhonePresence.miniPinned.value) return true
-        return runCatching {
-            GlobalContext.get().get<VirtualDisplayCoordinator>().phoneTasks.hasActive()
-        }.getOrDefault(false)
+        return when (cachedPipMode) {
+            TwinPhonePipMode.OFF -> false
+            TwinPhonePipMode.ALWAYS -> TwinPhonePresence.phoneSurfaceOpen.value ||
+                TwinPhonePresence.miniPinned.value ||
+                hasActivePhoneTask()
+            TwinPhonePipMode.TASK_ONLY -> TwinPhonePresence.miniPinned.value || hasActivePhoneTask()
+        }
     }
+
+    private fun hasActivePhoneTask(): Boolean = runCatching {
+        GlobalContext.get().get<VirtualDisplayCoordinator>().phoneTasks.hasActive()
+    }.getOrDefault(false)
 
     @RequiresApi(26)
     fun buildParams(

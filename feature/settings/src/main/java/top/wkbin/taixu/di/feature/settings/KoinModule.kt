@@ -52,6 +52,7 @@ val featureSettingsModule = module {
             skillStore = getOrNull(),
             guiController = getOrNull(),
             secretVault = getOrNull(),
+            twinPhonePreferences = getOrNull(),
         )
     }
     viewModel { FirstResponseTimeoutViewModel(preferences = get()) }

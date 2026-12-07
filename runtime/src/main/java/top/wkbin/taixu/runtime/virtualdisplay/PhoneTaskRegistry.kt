@@ -35,6 +35,12 @@ class PhoneTaskRegistry {
     val runningSession: StateFlow<String?> = _runningSession.asStateFlow()
 
     private val waitModes = ConcurrentHashMap<String, PhoneTaskWaitMode>()
+    private val pendingGuidance = ConcurrentHashMap<String, MutableList<String>>()
+    @Volatile var onGuidanceResume: ((String) -> Unit)? = null
+
+    init {
+        PhoneTaskGuidanceHub.register(this)
+    }
 
     /** 当前占用手机任务的 VD session；无任务时 null。 */
     fun activeSession(): String? = active.keys.firstOrNull()
@@ -56,9 +62,30 @@ class PhoneTaskRegistry {
     fun release(session: String, task: PhoneTaskControl) {
         if (active.remove(session, task)) {
             waitModes.remove(session)
+            pendingGuidance.remove(session)
             if (_waiting.value?.sessionId == session) _waiting.value = null
             if (_runningSession.value == session) _runningSession.value = null
         }
+    }
+
+    /**
+     * 用户在接管/暂停态（非 CONFIRM 敏感确认）于聊天框发一句补充指令时，
+     * 记入待消费指示并立即唤醒分身任务继续执行。
+     */
+    fun submitGuidanceAndResume(note: String): Boolean {
+        val clean = note.trim()
+        if (clean.isEmpty()) return false
+        val wait = _waiting.value ?: return false
+        if (wait.mode == PhoneTaskWaitMode.CONFIRM) return false
+        val queue = pendingGuidance.getOrPut(wait.sessionId) { mutableListOf() }
+        synchronized(queue) { queue.add(clean) }
+        onGuidanceResume?.invoke(wait.sessionId) ?: resume(wait.sessionId)
+        return true
+    }
+
+    fun drainGuidance(sessionId: String): List<String> {
+        val queue = pendingGuidance.remove(sessionId) ?: return emptyList()
+        return synchronized(queue) { queue.toList() }
     }
 
     fun pause(session: String, manual: Boolean = false) {
@@ -165,4 +192,17 @@ class PhoneTaskControl(
         mutableState.value = state
         onStateChanged(state)
     }
+}
+
+/** 供 harness 对话输入通道直接唤醒处于接管/暂停态的分身任务，无需反向耦合 DI。 */
+object PhoneTaskGuidanceHub {
+    @Volatile
+    private var activeRegistry: PhoneTaskRegistry? = null
+
+    fun register(registry: PhoneTaskRegistry) {
+        activeRegistry = registry
+    }
+
+    fun trySubmit(note: String): Boolean =
+        activeRegistry?.submitGuidanceAndResume(note) == true
 }

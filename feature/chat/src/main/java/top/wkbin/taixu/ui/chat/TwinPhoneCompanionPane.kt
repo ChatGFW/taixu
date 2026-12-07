@@ -238,6 +238,9 @@ internal fun TwinPhoneExpandedChrome(
     onTakeOver: (String) -> Unit,
     onResume: (String) -> Unit,
     onCancel: (String) -> Unit,
+    onMoveToMain: (String) -> Unit = {},
+    onRestartDisplay: (String) -> Unit = {},
+    onCloseDisplay: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -246,6 +249,9 @@ internal fun TwinPhoneExpandedChrome(
             mode = waiting.mode,
             onResume = { onResume(waiting.sessionId) },
             onCancel = { onCancel(waiting.sessionId) },
+            onMoveToMain = if (waiting.mode == PhoneTaskWaitMode.HANDOFF || waiting.mode == PhoneTaskWaitMode.PAUSE) {
+                { onMoveToMain(waiting.sessionId) }
+            } else null,
             modifier = modifier,
             compact = compact,
         )
@@ -255,38 +261,13 @@ internal fun TwinPhoneExpandedChrome(
             modifier = modifier,
             compact = compact,
         )
-        else -> TwinPhoneOperateHint(modifier = modifier, compact = compact)
-    }
-}
-
-@Composable
-private fun TwinPhoneOperateHint(modifier: Modifier = Modifier, compact: Boolean = false) {
-    if (compact) {
-        Text(
-            "操作手机",
-            modifier = modifier.padding(horizontal = 8.dp),
-            color = RuntimeTheme.colorScheme.onSurface,
-            style = RuntimeTheme.typography.titleSmall,
-            maxLines = 1,
+        else -> TwinPhoneIdleControls(
+            onMoveToMain = { onMoveToMain(VirtualDisplayCoordinator.DEFAULT_SESSION_ID) },
+            onRestart = { onRestartDisplay(VirtualDisplayCoordinator.DEFAULT_SESSION_ID) },
+            onClose = { onCloseDisplay(VirtualDisplayCoordinator.DEFAULT_SESSION_ID) },
+            modifier = modifier,
+            compact = compact,
         )
-    } else {
-        Row(
-            modifier = modifier
-                .fillMaxWidth()
-                .squircleSurface(
-                    color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                    cornerRadius = 28.dp,
-                )
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "操作手机",
-                color = RuntimeTheme.colorScheme.onSurface,
-                style = RuntimeTheme.typography.titleSmall,
-            )
-        }
     }
 }
 
@@ -330,6 +311,7 @@ private fun TwinPhoneWaitBar(
     mode: PhoneTaskWaitMode,
     onResume: () -> Unit,
     onCancel: () -> Unit,
+    onMoveToMain: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
 ) {
@@ -370,6 +352,9 @@ private fun TwinPhoneWaitBar(
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
+        onMoveToMain?.let { move ->
+            RuntimeTextButton(onClick = move) { Text("主屏") }
+        }
         RuntimeTextButton(onClick = onCancel) { Text(cancelLabel) }
         RuntimeButton(onClick = onResume) { Text(resumeLabel) }
     }
