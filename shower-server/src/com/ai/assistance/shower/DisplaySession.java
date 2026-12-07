@@ -82,12 +82,14 @@ final class DisplaySession {
         try {
             Handler handler = new Handler(offscreen.getLooper());
             reader = VirtualDisplayCreator.createOffscreenReader(w, h);
-            String secondaryName = SecondaryHome.resolveActivityName(context);
-            // 仅 Launcher3 SecondaryDisplayLauncher 才开 16201，与 HostDisplay 一致。
-            boolean wantSecondaryHome = SecondaryHome.matchesLauncher3(secondaryName);
+            // 严禁开启 FLAG_SYSTEM_DECORATIONS / 拉起系统 SecondaryDisplayLauncher：
+            // ColorOS/OEM 系统的 SecondaryDisplayLauncher（com.android.launcher）与主屏桌面共用同一份
+            // launcher.db，在虚拟屏拉起并在高内存压力/LMK 下重启会损坏或重置主屏桌面图标与文件夹。
+            // 统一使用太墟自带的隔离桌面 TwinLauncherActivity。
+            boolean wantSecondaryHome = false;
             ServerLog.d(
-                    "secondary home name=" + secondaryName + " enableFlags=" + wantSecondaryHome
-                            + " preferredValid=" + (preferredClient != null && preferredClient.isValid()),
+                    "secondary home disabled (using TwinLauncherActivity) preferredValid="
+                            + (preferredClient != null && preferredClient.isValid()),
                     null);
 
             VirtualDisplayCreator.CreatedDisplay created = VirtualDisplayCreator.createVirtualDisplay(

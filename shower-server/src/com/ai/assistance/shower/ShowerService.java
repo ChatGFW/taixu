@@ -80,14 +80,8 @@ final class ShowerService extends IShowerService.Stub {
     }
 
     private void launchBackdrop(int displayId, boolean hasSecondaryHome) {
-        // 只有 Launcher3 精确命中的 secondary home 才可作为桌面；厂商自定义的
-        // SECONDARY_HOME 往往是空白页，强行拉起会让首次进屏停在空白桌面。
-        if (hasSecondaryHome) {
-            String secondary = SecondaryHome.flattenComponent(context);
-            if (secondary != null && amStartOnDisplay(displayId, secondary)) {
-                return;
-            }
-        }
+        // 严禁拉起系统 SecondaryDisplayLauncher（与主屏桌面共用 launcher.db 会导致主屏布局/文件夹重置），
+        // 统一使用太墟进程内隔离的 TwinLauncherActivity / TwinBackdropActivity。
         String pkg = firstTargetPackage();
         if (pkg == null || pkg.isEmpty()) {
             ServerLog.d("launchBackdrop skipped: no target package", null);

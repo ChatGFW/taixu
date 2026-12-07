@@ -5,9 +5,13 @@ import android.app.ActivityOptions
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.util.TypedValue
 import android.view.Gravity
+import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -15,10 +19,15 @@ import android.widget.ScrollView
 import android.widget.TextView
 
 /**
- * 分身副屏默认桌面（
- * 网格列出可启动 App；点击用 [ActivityOptions.setLaunchDisplayId] 在本虚拟屏启动。
+ * 分身副屏独立桌面（完全隔离于宿主 `com.android.launcher` 数据库）：
+ * - 实时过滤本机可启动应用并支持搜索，绝不触发系统 `SecondaryDisplayLauncher`；
+ * - 点击通过 [ActivityOptions.setLaunchDisplayId] 直接在当前虚拟屏打开目标应用。
  */
 class TwinLauncherActivity : Activity() {
+    private var allApps: List<LaunchApp> = emptyList()
+    private lateinit var grid: GridLayout
+    private lateinit var emptyView: TextView
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (windowManager.defaultDisplay.displayId == 0) {
@@ -26,13 +35,10 @@ class TwinLauncherActivity : Activity() {
             return
         }
         val pad = dp(16)
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(0xFF12141A.toInt())
-            setPadding(pad, pad, pad, pad)
-        }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(0xFF12141A.toInt())
+            setPadding(pad, pad, pad, pad)
         }
         root.addView(
             TextView(this).apply {
@@ -44,37 +50,111 @@ class TwinLauncherActivity : Activity() {
         )
         root.addView(
             TextView(this).apply {
-                text = "点选应用在此虚拟屏打开"
+                text = "点选应用在此虚拟屏打开（已隔离系统桌面布局）"
                 setTextColor(0x99FFFFFF.toInt())
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
-                setPadding(0, 0, 0, dp(16))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setPadding(0, 0, 0, dp(12))
             },
         )
-        val grid = GridLayout(this).apply {
-            columnCount = 4
-            useDefaultMargins = true
+        val searchBox = EditText(this).apply {
+            hint = "搜索应用名或包名…"
+            setHintTextColor(0x66FFFFFF)
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            isSingleLine = true
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0xFF1D202A.toInt())
+                cornerRadius = dp(14).toFloat()
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    renderApps(s?.toString().orEmpty())
+                }
+            })
         }
-        val apps = launchableApps()
-        for (app in apps) {
-            grid.addView(appTile(app))
+        root.addView(
+            searchBox,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { bottomMargin = dp(12) },
+        )
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(0xFF12141A.toInt())
         }
-        if (apps.isEmpty()) {
-            root.addView(
-                TextView(this).apply {
-                    text = "未找到可启动应用"
-                    setTextColor(0x99FFFFFF.toInt())
-                },
-            )
-        } else {
-            root.addView(grid)
+        val listHost = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
         }
-        scroll.addView(root)
-        setContentView(scroll)
+        grid = GridLayout(this).apply {
+            columnCount = COLUMNS
+        }
+        emptyView = TextView(this).apply {
+            text = "未找到匹配应用"
+            setTextColor(0x99FFFFFF.toInt())
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(24), 0, dp(24))
+        }
+        listHost.addView(grid)
+        listHost.addView(emptyView)
+        scroll.addView(listHost)
+        root.addView(
+            scroll,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                0,
+                1f,
+            ),
+        )
+        setContentView(root)
+
+        allApps = launchableApps()
+        renderApps("")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (allApps.isEmpty()) {
+            allApps = launchableApps()
+            renderApps("")
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        // 副屏桌面吞掉返回，避免误关（
+        // 副屏桌面吞掉返回，避免误关或退到黑屏。
+    }
+
+    private fun renderApps(query: String) {
+        val q = query.trim().lowercase()
+        val filtered = if (q.isEmpty()) {
+            allApps
+        } else {
+            allApps.filter {
+                it.label.toString().lowercase().contains(q) ||
+                    it.packageName.lowercase().contains(q)
+            }
+        }
+        grid.removeAllViews()
+        if (filtered.isEmpty()) {
+            grid.visibility = android.view.View.GONE
+            emptyView.visibility = android.view.View.VISIBLE
+            return
+        }
+        grid.visibility = android.view.View.VISIBLE
+        emptyView.visibility = android.view.View.GONE
+        filtered.forEachIndexed { idx, app ->
+            val params = GridLayout.LayoutParams(
+                GridLayout.spec(idx / COLUMNS),
+                GridLayout.spec(idx % COLUMNS, 1f),
+            ).apply {
+                width = 0
+            }
+            grid.addView(appTile(app), params)
+        }
     }
 
     private data class LaunchApp(val label: CharSequence, val packageName: String, val activityName: String)
@@ -93,8 +173,7 @@ class TwinLauncherActivity : Activity() {
                 LaunchApp(info.loadLabel(pm), pkg, act)
             }
             .distinctBy { it.packageName }
-            .sortedBy { it.label.toString() }
-            .take(80)
+            .sortedBy { it.label.toString().lowercase() }
             .toList()
     }
 
@@ -118,6 +197,7 @@ class TwinLauncherActivity : Activity() {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER_HORIZONTAL
             maxLines = 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
             setPadding(0, dp(6), 0, 0)
         }
         tile.addView(icon)
@@ -132,7 +212,6 @@ class TwinLauncherActivity : Activity() {
             setClassName(app.packageName, app.activityName)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
         }
-        // 同屏 ActivityOptions 比 app 进程里裸 am 可靠。
         val opts = ActivityOptions.makeBasic().apply { launchDisplayId = displayId }
         runCatching { startActivity(intent, opts.toBundle()) }
     }
@@ -143,4 +222,8 @@ class TwinLauncherActivity : Activity() {
             value.toFloat(),
             resources.displayMetrics,
         ).toInt()
+
+    private companion object {
+        const val COLUMNS = 4
+    }
 }
