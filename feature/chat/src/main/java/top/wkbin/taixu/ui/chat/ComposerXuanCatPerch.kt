@@ -3,6 +3,10 @@ package top.wkbin.taixu.ui.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +54,9 @@ internal fun ComposerXuanCatPerch(
     running: Boolean,
     status: String?,
     typing: Boolean,
+    awaitingApproval: Boolean = false,
+    onRevealApproval: () -> Unit = {},
+    onVoiceText: (String) -> Unit = {},
 ) {
     val prefs = previewOrNull { koinInject<XuanCatPreferences>() }
     val config by prefs?.config?.collectAsStateWithLifecycle(XuanCatConfig())
@@ -58,6 +65,13 @@ internal fun ComposerXuanCatPerch(
 
     val voice = previewOrNull { koinInject<VoiceCaptureController>() }
     val vad by voice?.snapshot?.collectAsStateWithLifecycle() ?: previewStateOf(VoiceVadSnapshot())
+    val speech = rememberComposerVoiceInput(onVoiceText)
+    LaunchedEffect(speech.hint) {
+        if (speech.hint != null) {
+            delay(2_500L)
+            speech.hint = null
+        }
+    }
 
     var lastActivityAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var drowsy by remember { mutableStateOf(false) }
@@ -66,7 +80,7 @@ internal fun ComposerXuanCatPerch(
     var justFinished by remember { mutableStateOf(false) }
     var wasRunning by remember { mutableStateOf(running) }
 
-    LaunchedEffect(running, typing, vad.speaking, petEpoch) {
+    LaunchedEffect(running, typing, vad.speaking, petEpoch, awaitingApproval, speech.listening) {
         lastActivityAt = System.currentTimeMillis()
         drowsy = false
     }
@@ -92,6 +106,8 @@ internal fun ComposerXuanCatPerch(
 
     val hour = remember(drowsy) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val mood = when {
+        speech.listening -> XuanCatMood.LISTENING
+        awaitingApproval -> XuanCatMood.ALERT
         petting -> XuanCatMood.HAPPY
         vad.speaking -> XuanCatMood.LISTENING
         running && status.isThinkingStatus() -> XuanCatMood.THINKING
@@ -102,6 +118,9 @@ internal fun ComposerXuanCatPerch(
         else -> XuanCatMood.IDLE
     }
     val bubble: String? = when {
+        speech.listening -> speech.partial.ifBlank { "在听，松手结束…" }
+        speech.hint != null -> speech.hint
+        awaitingApproval -> "等你批准喵，点我去看"
         petting -> PERCH_WHISPERS[(petEpoch - 1).coerceAtLeast(0) % PERCH_WHISPERS.size]
         vad.speaking -> "我在听…"
         running -> status?.trim()?.takeIf { it.isNotEmpty() } ?: "执行中，稍等喵…"
@@ -136,11 +155,25 @@ internal fun ComposerXuanCatPerch(
                 )
             }
         }
-        TaiXuXuanCat(
-            mood = mood,
-            size = 40.dp,
-            onClick = { petEpoch++ },
-        )
+        Box(
+            modifier = Modifier.pointerInput(awaitingApproval) {
+                detectTapGestures(
+                    onPress = {
+                        // 按住超过长按阈值开始语音输入，松手结束；短按走 onTap。
+                        val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { tryAwaitRelease() }
+                        if (released == null) {
+                            speech.start()
+                            tryAwaitRelease()
+                            speech.stop()
+                        }
+                    },
+                    onLongPress = {},
+                    onTap = { if (awaitingApproval) onRevealApproval() else petEpoch++ },
+                )
+            },
+        ) {
+            TaiXuXuanCat(mood = mood, size = 40.dp)
+        }
     }
 }
 
@@ -152,6 +185,7 @@ private fun String?.isThinkingStatus(): Boolean {
 private const val IDLE_SLEEP_MS = 90_000L
 
 private val PERCH_WHISPERS = listOf(
+    "长按我可以语音输入喵",
     "喵～有什么要我做的？",
     "别戳啦，我在帮你看着呢",
     "满血复活！",

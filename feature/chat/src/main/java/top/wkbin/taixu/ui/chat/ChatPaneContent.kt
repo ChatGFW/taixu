@@ -294,6 +294,7 @@ internal fun ChatPaneContent(
                         onOpenApprovalModes = onOpenApprovalModes,
                         onUpdateReasoning = onUpdateReasoning,
                         contextUsage = contextUsage,
+                        awaitingApproval = pendingApprovals.isNotEmpty(),
                     )
                 }
             }

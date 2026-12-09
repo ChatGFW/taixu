@@ -89,6 +89,7 @@ internal fun ChatComposer(
     approvalMode: ApprovalMode, onOpenApprovalModes: () -> Unit,
     onUpdateReasoning: (String?, String?) -> Unit = { _, _ -> },
     contextUsage: ContextUsage,
+    awaitingApproval: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val pasteLongTextReceiver = rememberPasteLongTextReceiver(onPasteLongText)
@@ -157,7 +158,11 @@ internal fun ChatComposer(
             )
         }
     }
-    ComposerXuanCatPerch(running = running, status = status, typing = input.isNotBlank())
+    ComposerXuanCatPerch(
+        running = running, status = status, typing = input.isNotBlank(), awaitingApproval = awaitingApproval,
+        onRevealApproval = { coroutineScope.launch { listState.safeScrollToLastItem(animated = true) } },
+        onVoiceText = { text -> onInputChanged(if (input.isBlank()) text else input.trimEnd() + " " + text) },
+    )
     val composerShape = RuntimeTheme.shapes.medium
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).chatSoftDropShadow(composerShape),

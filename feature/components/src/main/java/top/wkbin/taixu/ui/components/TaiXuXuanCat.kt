@@ -12,7 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -65,9 +66,13 @@ fun TaiXuXuanCat(
     val scleraColor = colors.surface
     val outlineColor = colors.outline.copy(alpha = 0.45f)
 
-    val phase = if (animate) {
-        val transition = rememberInfiniteTransition(label = "xuancat_cycle")
-        val p by transition.animateFloat(
+    // 打盹 / 省电 / 系统移除动画时只画静态猫；动画值只在绘制阶段读取，不触发重组。
+    val motion = animate && mood != XuanCatMood.SLEEPING && rememberXuanCatMotionAllowed()
+    val phaseState: State<Float>
+    val breatheState: State<Float>
+    if (motion) {
+        val transition = rememberInfiniteTransition(label = "xuancat")
+        phaseState = transition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -76,14 +81,7 @@ fun TaiXuXuanCat(
             ),
             label = "xuancat_phase",
         )
-        p
-    } else {
-        0.15f
-    }
-
-    val breathe = if (animate) {
-        val transition = rememberInfiniteTransition(label = "xuancat_breathe")
-        val b by transition.animateFloat(
+        breatheState = transition.animateFloat(
             initialValue = -1f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -92,9 +90,9 @@ fun TaiXuXuanCat(
             ),
             label = "xuancat_bob",
         )
-        b
     } else {
-        0f
+        phaseState = remember { mutableFloatStateOf(0.15f) }
+        breatheState = remember { mutableFloatStateOf(0f) }
     }
 
     val clickMod = if (onClick != null) {
@@ -112,8 +110,10 @@ fun TaiXuXuanCat(
         modifier = modifier
             .size(size)
             .then(clickMod)
-            .semantics { contentDescription = "太墟小玄猫 · ${mood.label}" },
+            .semantics { contentDescription = "小玄猫 · ${mood.label}" },
     ) {
+        val phase = phaseState.value
+        val breathe = breatheState.value
         val w = this.size.width
         val h = this.size.height
         val unit = minOf(w, h) / 100f

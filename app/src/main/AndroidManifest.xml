@@ -46,6 +46,10 @@
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>
+        <!-- 输入框小玄猫长按语音输入：Android 11+ 需声明才能发现系统语音识别服务 -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <package android:name="moe.shizuku.privileged.api" />
         <package android:name="com.tencent.mobileqq" />
         <package android:name="com.tencent.tim" />
