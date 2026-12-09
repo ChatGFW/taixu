@@ -12,6 +12,7 @@ import top.wkbin.taixu.runtime.rootfs.RootfsValidator
 
 /** RootFS 安装相关依赖：自 runtimeModule 拆出以控制单文件行数。 */
 val rootfsModule = module {
+    includes(runtimeReliabilityModule)
     single<LxcImagesClient> { LxcImagesClient(http = get(), logger = get()) }
     single<OciRegistryClient> { OciRegistryClient(http = get(), logger = get()) }
     single<RootfsValidator> { RootfsValidator(elfInspector = get()) }

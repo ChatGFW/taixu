@@ -15,6 +15,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
+import top.wkbin.taixu.runtime.diagnostics.DiagnosticsEvidenceStore
+import top.wkbin.taixu.runtime.diagnostics.EvidenceKind
 
 data class SafeModeSnapshot(
     val state: SafeModeState = SafeModeState.OFF,
@@ -38,6 +40,11 @@ class RuntimeSafeModeTracker(
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
     private val _snapshot = MutableStateFlow(loadInitial())
     val snapshot: StateFlow<SafeModeSnapshot> = _snapshot.asStateFlow()
+    @Volatile private var evidenceStore: DiagnosticsEvidenceStore? = null
+
+    fun attachEvidenceStore(store: DiagnosticsEvidenceStore) {
+        evidenceStore = store
+    }
 
     @Synchronized
     fun onProcessExited(
@@ -74,6 +81,11 @@ class RuntimeSafeModeTracker(
             restartTimestamps = current.restartTimestamps.filter { nowMs - it < RuntimeSafeModePolicy.RESTART_WINDOW_MS },
         )
         persist(updated)
+        emitStageEvidence(
+            stage = if (transition.restartInSafeMode) "recovering" else "failed",
+            code = exitCode,
+            atMs = nowMs,
+        )
         return report
     }
 
@@ -100,6 +112,7 @@ class RuntimeSafeModeTracker(
     fun tryExitSafeMode(): SafeModeSnapshot {
         val current = _snapshot.value
         val next = RuntimeSafeModePolicy.onStartRequest(current.state, requestSafeMode = false)
+        if (next == SafeModeState.PROBATION) emitStageEvidence("recovering")
         return persist(
             current.copy(
                 state = next,
@@ -113,8 +126,10 @@ class RuntimeSafeModeTracker(
     }
 
     @Synchronized
-    fun enterSafeMode(reason: String = "已手动启用沙箱救援模式"): SafeModeSnapshot =
-        persist(_snapshot.value.copy(state = SafeModeState.ON, notice = reason))
+    fun enterSafeMode(reason: String = "已手动启用沙箱救援模式"): SafeModeSnapshot {
+        emitStageEvidence("recovering")
+        return persist(_snapshot.value.copy(state = SafeModeState.ON, notice = reason))
+    }
 
     @Synchronized
     fun reset(): SafeModeSnapshot = persist(SafeModeSnapshot())
@@ -126,7 +141,24 @@ class RuntimeSafeModeTracker(
         val current = _snapshot.value
         val next = RuntimeSafeModePolicy.onHealthyElapsed(current.state, upMs)
         if (next == current.state) return current
+        emitStageEvidence("running", code = 0)
         return persist(current.copy(state = next, strikes = 0, notice = null))
+    }
+
+    private fun emitStageEvidence(
+        stage: String,
+        code: Int? = null,
+        atMs: Long = System.currentTimeMillis(),
+    ) {
+        val store = evidenceStore ?: return
+        runCatching {
+            val fields = buildMap<String, Any?> {
+                put("stage", stage)
+                put("backend", "proot")
+                if (code != null) put("code", code)
+            }
+            store.append(EvidenceKind.RUNTIME_STAGES, fields, at = atMs)
+        }
     }
 
     private fun loadInitial(): SafeModeSnapshot {

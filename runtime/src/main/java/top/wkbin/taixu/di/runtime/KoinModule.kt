@@ -160,6 +160,7 @@ val runtimeModule = module {
             sandboxCredentials = get(),
             distroConfigurator = get(),
             bundledRootfsProvisioner = get(),
+            recoveryCoordinator = get(),
             logger = get(),
         )
     }
@@ -302,7 +303,7 @@ val runtimeModule = module {
 
     // 虚拟屏门面：首次 get 时把 ShellRunner 装配进 ShowerEnvironment（showerclient 注入点）
     single<VirtualDisplayCoordinator> {
-        VirtualDisplayCoordinator(context = get(), privilegeManager = get(), logger = get(), accessibilityEnabler = get())
+        VirtualDisplayCoordinator(context = get(), privilegeManager = get(), logger = get(), accessibilityEnabler = get(), twinPhonePreferences = getOrNull())
     }
 
     // 虚拟屏 GUI 原语执行器：复用 GuiPrimitive，定向到指定会话的 Shower 虚拟屏

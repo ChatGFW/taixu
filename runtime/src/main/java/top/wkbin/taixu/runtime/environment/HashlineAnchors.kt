@@ -128,10 +128,17 @@ object HashlineAnchors {
         for ((_, item) in ordered) {
             when (item) {
                 is Planned.Replace -> {
-                    removed += item.endLine - item.startLine + 1
+                    val oldCount = item.endLine - item.startLine + 1
+                    removed += oldCount
                     added += item.insertion.size
-                    repeat(item.endLine - item.startLine + 1) { lines.removeAt(item.startLine - 1) }
-                    lines.addAll(item.startLine - 1, item.insertion)
+                    if (oldCount == item.insertion.size) {
+                        for (offset in 0 until oldCount) {
+                            lines[item.startLine - 1 + offset] = item.insertion[offset]
+                        }
+                    } else {
+                        lines.subList(item.startLine - 1, item.endLine).clear()
+                        lines.addAll(item.startLine - 1, item.insertion)
+                    }
                 }
                 is Planned.Insert -> {
                     added += item.insertion.size

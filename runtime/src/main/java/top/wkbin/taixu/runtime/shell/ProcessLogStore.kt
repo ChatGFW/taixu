@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import top.wkbin.taixu.core.common.text.safeTakeLast
 
 /** Bounded process logs. All read-modify-write operations share one lock. */
 internal class ProcessLogStore(
@@ -12,7 +13,7 @@ internal class ProcessLogStore(
     private val maxEntryChars: Int = 256 * 1024,
     private val maxLineChars: Int = 16 * 1024,
     private val retentionMillis: Long = 60 * 60 * 1000L,
-    private val clock: () -> Long = System::currentTimeMillis,
+    private val clock: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     private class Entry(val flow: MutableStateFlow<List<String>>, var lastUsed: Long, var users: Int = 0)
     private val entries = LinkedHashMap<String, Entry>(16, 0.75f, true)
@@ -27,7 +28,7 @@ internal class ProcessLogStore(
 
     @Synchronized fun append(key: String, line: String) {
         val entry = entry(key)
-        val lines = (entry.flow.value.takeLast(499) + line.takeLast(maxLineChars)).toMutableList()
+        val lines = (entry.flow.value.takeLast(499) + line.safeTakeLast(maxLineChars)).toMutableList()
         var chars = lines.sumOf(String::length)
         while (chars > maxEntryChars && lines.isNotEmpty()) chars -= lines.removeAt(0).length
         replace(entry, lines)

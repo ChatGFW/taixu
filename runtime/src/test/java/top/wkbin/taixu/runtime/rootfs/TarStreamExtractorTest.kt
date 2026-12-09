@@ -127,6 +127,33 @@ class TarStreamExtractorTest {
         assertFalse(File(destDir.parentFile, "escaped.txt").exists())
     }
 
+    @Test
+    fun extract_sparseZeroPagesPreserveExactBytesAndSize() = runBlocking {
+        // 构造包含前导 4KiB 全零页、有效载荷、及尾部 4KiB 全零页的二进制条目
+        val payload = ByteArray(10_000)
+        "HEADER".encodeToByteArray().copyInto(payload, 0)
+        "TAIL".encodeToByteArray().copyInto(payload, 5_000)
+        val trailingZeroPayload = ByteArray(8192)
+        "HEAD".encodeToByteArray().copyInto(trailingZeroPayload, 0)
+
+        val tarBytes = buildTar {
+            addFile("opt/sparse-mid.bin", payload)
+            addFile("opt/sparse-tail.bin", trailingZeroPayload)
+        }
+
+        extractor.extract(ByteArrayInputStream(tarBytes), destDir, handleWhiteouts = false)
+
+        val midFile = File(destDir, "opt/sparse-mid.bin")
+        assertTrue(midFile.isFile)
+        assertEquals(payload.size, midFile.readBytes().size)
+        assertTrue(payload.contentEquals(midFile.readBytes()))
+
+        val tailFile = File(destDir, "opt/sparse-tail.bin")
+        assertTrue(tailFile.isFile)
+        assertEquals(trailingZeroPayload.size, tailFile.readBytes().size)
+        assertTrue(trailingZeroPayload.contentEquals(tailFile.readBytes()))
+    }
+
     private fun buildTar(builder: TarBuilder.() -> Unit): ByteArray {
         val out = ByteArrayOutputStream()
         TarBuilder(out).apply(builder).finish()

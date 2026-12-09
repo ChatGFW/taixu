@@ -11,8 +11,8 @@ import top.wkbin.taixu.runtime.DownloadProgress
 import top.wkbin.taixu.runtime.RegistryRoute
 import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.runtime.RootfsUpdateInfo
-import java.io.BufferedInputStream
 import java.io.File
+import java.io.InputStream
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,24 +85,32 @@ class RootfsInstaller(
         val safeId = distroId.lowercase().trim()
         require(safeId.matches(Regex("[a-z0-9][a-z0-9_-]{0,31}"))) { "Linux 发行版 ID 无效" }
         require(archive.isFile) { "导入文件不存在" }
+        extractAndCommitArchive(safeId, version, digest) { RootfsArchiveStreams.openArchiveStream(archive) }
+    }
+
+    /** 直接从内存或 APK 资产流导入 RootFS，避免产生百兆级临时归档副本。 */
+    suspend fun importDirectArchive(
+        distroId: String,
+        bundled: DirectBundledRootfs,
+    ): AppResult<File> = withContext(Dispatchers.IO) {
+        val safeId = distroId.lowercase().trim()
+        require(safeId.matches(Regex("[a-z0-9][a-z0-9_-]{0,31}"))) { "Linux 发行版 ID 无效" }
+        extractAndCommitArchive(safeId, bundled.version, "bundled:${bundled.assetId}") {
+            RootfsArchiveStreams.openDirectArchiveStream(bundled.archiveName, bundled.openSequential, bundled.openSeekable)
+        }
+    }
+
+    private suspend fun extractAndCommitArchive(
+        safeId: String,
+        version: String,
+        digest: String,
+        openTarStream: () -> InputStream,
+    ): AppResult<File> {
         val staging = prepareStaging(safeId)
         upgradeTx.recoverIfInterrupted(safeId)
         upgradeTx.beginPreparing(safeId)
-        try {
-            val magic = ByteArray(4)
-            BufferedInputStream(archive.inputStream()).use { probe ->
-                probe.read(magic)
-            }
-            require(!(magic[0] == 'P'.code.toByte() && magic[1] == 'K'.code.toByte())) {
-                "ZIP 无法可靠保留 Linux 权限与符号链接，请使用 tar、tar.gz、tar.xz 或 tar.zst"
-            }
-            val stream = when {
-                magic[0] == 0x1f.toByte() && magic[1] == 0x8b.toByte() -> GZIPInputStream(archive.inputStream().buffered())
-                magic[0] == 0x28.toByte() && magic[1] == 0xb5.toByte() -> ZstdInputStream(archive.inputStream().buffered())
-                magic[0] == 0xfd.toByte() && magic[1] == 0x37.toByte() -> ParallelXzInputStream.open(archive)
-                else -> archive.inputStream().buffered()
-            }
-            stream.use { tarStreamExtractor.extract(it, staging, handleWhiteouts = false) }
+        return try {
+            openTarStream().use { tarStreamExtractor.extract(it, staging, handleWhiteouts = false) }
             val actualRoot = staging.normalizedImportRoot()
             if (actualRoot != staging) {
                 val normalized = File(staging.parentFile, "rootfs.normalized")

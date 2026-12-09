@@ -1,9 +1,11 @@
 package top.wkbin.taixu.runtime.rootfs
 
 import java.io.File
+import java.io.InputStream
 import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.tukaani.xz.SeekableInputStream
 
 /** APK 随包携带的发行版归档；[sha256] 来自构建产物 manifest.json。 */
 data class BundledRootfs(
@@ -13,9 +15,23 @@ data class BundledRootfs(
     val sha256: String,
 )
 
+/** 无需落地临时文件的直读内置 RootFS 源；[openSeekable] 非空时启用双线程并行 XZ 解码。 */
+data class DirectBundledRootfs(
+    val archiveName: String,
+    val expectedBytes: Long,
+    val version: String,
+    val assetId: String,
+    val sha256: String,
+    val openSequential: () -> InputStream,
+    val openSeekable: (() -> SeekableInputStream)? = null,
+)
+
 /** 提供随包携带的 RootFS；当前构建未携带时返回 null，调用方回退到 OCI 安装。 */
 interface BundledRootfsSource {
     suspend fun materialize(distroId: String, targetDir: File): BundledRootfs?
+
+    /** 零拷贝直读 APK 资产；默认返回 null，由调用方回退到 [materialize]。 */
+    suspend fun openDirect(distroId: String): DirectBundledRootfs? = null
 }
 
 @Serializable

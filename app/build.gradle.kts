@@ -12,6 +12,8 @@ val appVersionCode = 58
 // 产出独立预览包 top.wkbin.taixu.dev / 应用名 TaiXuDev / 版本后缀 -dev，
 // 与正式版（top.wkbin.taixu）及本地调试包（top.wkbin.taixu.debug）完全共存互不干扰。
 val taiXuDevBuild = System.getenv("TAIXU_DEV_BUILD") == "1"
+val bundleRootfs = System.getenv("TAIXU_BUNDLE_ROOTFS") == "1" ||
+    providers.gradleProperty("taixu.bundleRootfs").orNull == "true"
 
 plugins {
     alias(libs.plugins.taixu.android.application)
@@ -222,12 +224,19 @@ val bundledPtyNative = layout.projectDirectory.file(
     "src/main/jniLibs/arm64-v8a/libpty_native.so",
 )
 val bundledRtk = layout.projectDirectory.file("src/main/assets/bin/rtk")
+val bundledRootfsDir = layout.projectDirectory.dir("src/main/assets/rootfs").asFile
 val bundledRtkSha256 = "ce9a4847940ea26169df818d6907cd99bac0257a59ed4cc6c4b647e41277ad94"
 
 tasks.configureEach {
     if (name == "preBuild") {
         dependsOn(rootProject.tasks.named("architectureCheck"))
         doFirst {
+            if (!bundleRootfs && bundledRootfsDir.exists() && bundledRootfsDir.walkTopDown().any { it.isFile }) {
+                error(
+                    "Unexpected bundled RootFS assets in app/src/main/assets/rootfs/. " +
+                        "Remove the directory for lean online-download APKs, or set TAIXU_BUNDLE_ROOTFS=1.",
+                )
+            }
             check(bundledProot.asFile.isFile && bundledProot.asFile.length() > 4096L) {
                 "Missing ARM64 PRoot tracer. Run tools/prepare-proot-runtime.ps1 before building."
             }

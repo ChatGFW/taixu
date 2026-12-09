@@ -2,6 +2,7 @@ package top.wkbin.taixu.runtime.webchat
 
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -35,9 +36,9 @@ internal suspend fun handleExternalAgentClaimRequest(
             return
         }
         try {
-            val deadline = System.currentTimeMillis() + waitMs
+            val deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(waitMs.coerceAtLeast(0L))
             var event = gateway.claimNext(token)
-            while (event == null && serverRunning() && System.currentTimeMillis() < deadline) {
+            while (event == null && serverRunning() && System.nanoTime() - deadlineNanos < 0L) {
                 delay(EXTERNAL_AGENT_CLAIM_POLL_MS)
                 event = gateway.claimNext(token)
             }

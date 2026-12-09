@@ -3,7 +3,6 @@ package top.wkbin.taixu.runtime.rootfs
 import top.wkbin.taixu.core.common.logging.AppLogger
 import java.io.File
 import java.io.InputStream
-import java.io.OutputStream
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
@@ -23,16 +22,19 @@ class TarStreamExtractor internal constructor(
     ) = withContext(Dispatchers.IO) {
         destination.mkdirs()
         ensurePathWritable(destination, destination)
-        val destPath = destination.toPath().toAbsolutePath().normalize()
+        val session = TarExtractionSession(destination, handleWhiteouts) { dir ->
+            ensurePathWritable(dir, destination)
+        }
+        val destPath = session.destPath
 
         var pendingLongName: String? = null
         var pendingLongLink: String? = null
         var pendingPax = emptyMap<String, String>()
         val globalPax = mutableMapOf<String, String>()
         val deferredHardlinks = mutableListOf<Pair<File, File>>()
+        val headerBytes = ByteArray(HEADER_SIZE)
 
         while (true) {
-            val headerBytes = ByteArray(HEADER_SIZE)
             val headerBytesRead = readFully(input, headerBytes)
             if (headerBytesRead == 0) break
             if (headerBytesRead < HEADER_SIZE) break
@@ -74,15 +76,12 @@ class TarStreamExtractor internal constructor(
             pendingPax = emptyMap()
 
             val cleanEntryName = entryName.trimStart('/', '.').replace('\\', '/')
-            if (cleanEntryName.isBlank()) {
-                skipPaddedData(input, header.size)
-                continue
-            }
-
-            val candidate = destPath.resolve(cleanEntryName).normalize()
-            if (!candidate.startsWith(destPath)) {
-                logWarning("Skipping tar entry outside destination: $entryName", null)
-                skipPaddedData(input, header.size)
+            val candidate = session.resolveSafeTarget(cleanEntryName)
+            if (candidate == null) {
+                if (cleanEntryName.isNotBlank()) {
+                    logWarning("Skipping tar entry outside destination: $entryName", null)
+                }
+                skipPaddedData(input, header.size, session.buffer)
                 continue
             }
             val target = candidate.toFile()
@@ -91,15 +90,17 @@ class TarStreamExtractor internal constructor(
                 val parent = target.parentFile ?: destination
                 when {
                     target.name == ".wh..wh..opq" -> {
+                        session.invalidateDirCache()
                         ensurePathWritable(parent, destination)
                         parent.listFiles().orEmpty().forEach(::deleteTree)
-                        skipPaddedData(input, header.size)
+                        skipPaddedData(input, header.size, session.buffer)
                         continue
                     }
                     target.name.startsWith(".wh.") -> {
+                        session.invalidateDirCache()
                         ensurePathWritable(parent, destination)
                         deleteTree(File(parent, target.name.removePrefix(".wh.")))
-                        skipPaddedData(input, header.size)
+                        skipPaddedData(input, header.size, session.buffer)
                         continue
                     }
                 }
@@ -107,16 +108,15 @@ class TarStreamExtractor internal constructor(
 
             when (header.typeFlag) {
                 TYPE_DIRECTORY -> {
-                    ensurePathWritable(target.parentFile ?: destination, destination)
-                    target.mkdirs()
-                    // 必须保留 owner rwx (0700)，否则后续同一目录下的文件/子目录解压时会触发 EACCES (Permission denied)
+                    session.ensureParentDir(target)
+                    // 仅记录最终 mode，解包收尾倒序施加；且始终保留 owner rwx，防止后续文件/清理 EACCES
                     val safeDirMode = if (header.mode > 0) (header.mode and MODE_MASK) or MODE_OWNER_RWX else MODE_DIR_DEFAULT
-                    applyMode(target, safeDirMode)
+                    session.deferredDirs += target to safeDirMode
                 }
                 TYPE_SYMLINK -> {
-                    ensurePathWritable(target.parentFile ?: destination, destination)
-                    target.parentFile?.mkdirs()
-                    deleteTree(target)
+                    session.ensureParentDir(target.parentFile ?: destination)
+                    if (session.needsPreDelete(target)) deleteTree(target)
+                    session.invalidateDirCache()
                     val effectiveLink = computeRelativeSymlink(destination, target, linkName)
                     try {
                         fsOps.symlink(effectiveLink, target.absolutePath)
@@ -127,29 +127,29 @@ class TarStreamExtractor internal constructor(
                     }
                 }
                 TYPE_HARDLINK -> {
-                    ensurePathWritable(target.parentFile ?: destination, destination)
-                    target.parentFile?.mkdirs()
+                    session.ensureParentDir(target.parentFile ?: destination)
                     val cleanLinkName = linkName.trimStart('/', '.').replace('\\', '/')
                     val candidateSource = destPath.resolve(cleanLinkName).normalize()
                     if (!candidateSource.startsWith(destPath)) {
                         logWarning("Skipping hardlink outside destination: $linkName", null)
-                        skipPaddedData(input, header.size)
+                        skipPaddedData(input, header.size, session.buffer)
                         continue
                     }
                     deferredHardlinks += target to candidateSource.toFile()
                 }
                 TYPE_REGULAR, TYPE_REGULAR_ALT -> {
-                    ensurePathWritable(target.parentFile ?: destination, destination)
-                    target.parentFile?.mkdirs()
-                    deleteTree(target)
+                    session.ensureParentDir(target.parentFile ?: destination)
+                    if (session.needsPreDelete(target)) deleteTree(target)
                     target.outputStream().use { output ->
-                        copyData(input, header.size, output)
+                        session.copySparseToFile(input, output, header.size) { stream, sz ->
+                            skipPadding(stream, sz)
+                        }
                     }
                     val safeFileMode = if (header.mode > 0) (header.mode and MODE_MASK) or MODE_OWNER_RW else MODE_FILE_DEFAULT
                     applyMode(target, safeFileMode)
                 }
                 else -> {
-                    skipPaddedData(input, header.size)
+                    skipPaddedData(input, header.size, session.buffer)
                 }
             }
         }
@@ -166,13 +166,9 @@ class TarStreamExtractor internal constructor(
                 }
         }
 
-        // 解压完成后，确保所有目录都有 owner rwx 权限，防止 rootfs 被宿主锁定无法读写或清理
-        destination.walkBottomUp().forEach { file ->
-            if (file.isDirectory) {
-                file.setReadable(true, true)
-                file.setWritable(true, true)
-                file.setExecutable(true, true)
-            }
+        // 目录模式放在解包最后倒序生效，既保权限又避免逐目录全树回扫
+        for ((dir, dirMode) in session.deferredDirs.asReversed()) {
+            applyMode(dir, dirMode)
         }
     }
 
@@ -283,22 +279,8 @@ class TarStreamExtractor internal constructor(
         return result
     }
 
-    private fun copyData(input: InputStream, size: Long, output: OutputStream) {
+    private fun skipPaddedData(input: InputStream, size: Long, buffer: ByteArray) {
         var remaining = size
-        val buffer = ByteArray(BUFFER_SIZE)
-        while (remaining > 0) {
-            val toRead = minOf(remaining, buffer.size.toLong()).toInt()
-            val read = input.read(buffer, 0, toRead)
-            if (read < 0) break
-            output.write(buffer, 0, read)
-            remaining -= read
-        }
-        skipPadding(input, size)
-    }
-
-    private fun skipPaddedData(input: InputStream, size: Long) {
-        var remaining = size
-        val buffer = ByteArray(BUFFER_SIZE)
         while (remaining > 0) {
             val toRead = minOf(remaining, buffer.size.toLong()).toInt()
             val read = input.read(buffer, 0, toRead)

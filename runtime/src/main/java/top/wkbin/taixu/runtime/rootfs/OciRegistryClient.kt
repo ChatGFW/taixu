@@ -39,6 +39,7 @@ class OciRegistryClient private constructor(
     private val auth = OciRegistryAuth(retryPolicy, json)
     private val layerStore = OciLayerStore(this.http, retryPolicy)
     private val manifests = OciManifestStore(retryPolicy)
+    private val mirrorRacer = RootfsMirrorRacer(this.http)
 
     data class ImageInfo(val version: String, val digest: String)
 
@@ -48,7 +49,14 @@ class OciRegistryClient private constructor(
         credentials: OciRegistryCredentials? = null,
     ): ImageInfo = withContext(Dispatchers.IO) {
         OciImageReference.parse(distribution.imageReference)
-        val endpoints = endpointsFor(route)
+        val rawEndpoints = endpointsFor(route)
+        val endpoints = if (route == RegistryRoute.AUTO && rawEndpoints.size > 1) {
+            mirrorRacer.rank(
+                rawEndpoints.map { ep -> MirrorCandidate(ep.name, "${ep.registryBase}/v2/", ep) },
+            ).map { it.candidate.payload }
+        } else {
+            rawEndpoints
+        }
         var lastFailure: Throwable? = null
         for (endpoint in endpoints) {
             try {
@@ -73,7 +81,14 @@ class OciRegistryClient private constructor(
         credentials: OciRegistryCredentials? = null,
     ): ImageInfo = withContext(Dispatchers.IO) {
         OciImageReference.parse(distribution.imageReference)
-        val endpoints = endpointsFor(route)
+        val rawEndpoints = endpointsFor(route)
+        val endpoints = if (route == RegistryRoute.AUTO && rawEndpoints.size > 1) {
+            mirrorRacer.rank(
+                rawEndpoints.map { ep -> MirrorCandidate(ep.name, "${ep.registryBase}/v2/", ep) },
+            ).map { it.candidate.payload }
+        } else {
+            rawEndpoints
+        }
         var lastFailure: Throwable? = null
         for ((index, endpoint) in endpoints.withIndex()) {
             try {
@@ -169,6 +184,7 @@ class OciRegistryClient private constructor(
         data class LayerDownload(val file: File, val mediaType: String)
         val semaphore = Semaphore(MAX_PARALLEL_LAYER_DOWNLOADS)
         val downloaded = LongArray(layers.size)
+        val speedMeter = DownloadSpeedMeter()
         val blobs = coroutineScope {
             layers.mapIndexed { index, element ->
                 async(Dispatchers.IO) {
@@ -186,7 +202,18 @@ class OciRegistryClient private constructor(
                             hasCredentials = hasCreds,
                         ) { current ->
                             downloaded[index] = current
-                            onProgress(DownloadProgress(downloaded.sum(), total.takeIf { it > 0 }))
+                            val sum = downloaded.sum()
+                            val knownTotal = total.takeIf { it > 0 }
+                            val (bps, eta) = speedMeter.record(sum, knownTotal)
+                            onProgress(
+                                DownloadProgress(
+                                    downloadedBytes = sum,
+                                    totalBytes = knownTotal,
+                                    bytesPerSecond = bps,
+                                    etaSeconds = eta,
+                                    activeSource = endpoint.name,
+                                ),
+                            )
                         }
                         LayerDownload(blob, mediaType)
                     }
@@ -197,7 +224,13 @@ class OciRegistryClient private constructor(
         // 阶段二：按层顺序解包（whiteout/硬链接语义依赖层顺序，不能并发）
         blobs.forEachIndexed { index, blob ->
             applyLayer(blob.file, blob.mediaType)
-            onProgress(DownloadProgress(total, total.takeIf { it > 0 }))
+            onProgress(
+                DownloadProgress(
+                    downloadedBytes = total,
+                    totalBytes = total.takeIf { it > 0 },
+                    activeSource = endpoint.name,
+                ),
+            )
             logger.i("Applied OCI layer ${index + 1}/${layers.size}: ${blob.file.name.takeLast(16)}")
         }
         return ImageInfo("oci-$PROOT_DISTRO_VERSION-${distribution.id}-${parsed.manifestRef}", digest)

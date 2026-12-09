@@ -1,10 +1,8 @@
 package top.wkbin.taixu.runtime.rootfs
 
 import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStream
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -14,18 +12,38 @@ import top.wkbin.taixu.runtime.DistributionSpec
 import top.wkbin.taixu.runtime.DownloadProgress
 
 /**
- * lxc-images rootfs 下载兜底通道（单文件 `rootfs.tar.xz` + SHA256SUMS 摘要校验）。
+ * lxc-images rootfs 下载兜底通道（多镜像竞速 + 断点续传 + SHA256SUMS 摘要校验）。
  *
- * 镜像源按顺序尝试：清华 TUNA（国内加速，同步大部分发行版）→ LXC 官方源
- * （images.linuxcontainers.org，覆盖 TUNA 未同步的发行版，如 archlinux 的 arm64）。
- * 仅作为 OCI 线路（DaoCloud / Docker Hub）全部失败后的兜底，且只支持映射到
- * lxc-images 的发行版。
+ * 每次拉取前并发探测所有镜像源延迟并按可达性/延迟优选尝试（清华 TUNA、中科大 USTC、北外 BFSU、LXC 官方源），
+ * 下载阶段复用 [ResumableFileDownloader] 实现断网/EOF 自动 `Range` 续传与速率/ETA 上报。
  */
-class LxcImagesClient(
+class LxcImagesClient private constructor(
     http: OkHttpClient,
     private val logger: AppLogger,
+    private val mirrorBases: List<String>,
+    retryPolicy: OciHttpRetryPolicy,
+    private val racerProbeTimeoutMs: Long,
 ) {
+    constructor(http: OkHttpClient, logger: AppLogger) : this(
+        http = http,
+        logger = logger,
+        mirrorBases = MIRROR_BASES,
+        retryPolicy = OciHttpRetryPolicy(),
+        racerProbeTimeoutMs = RootfsMirrorRacer.DEFAULT_PROBE_TIMEOUT_MS,
+    )
+
+    internal constructor(
+        http: OkHttpClient,
+        logger: AppLogger,
+        mirrorBases: List<String>,
+        retryPolicy: OciHttpRetryPolicy = OciHttpRetryPolicy(maxAttempts = 3, baseRetryDelayMillis = 10L),
+        racerProbeTimeoutMs: Long = RootfsMirrorRacer.DEFAULT_PROBE_TIMEOUT_MS,
+        @Suppress("UNUSED_PARAMETER") forTest: Unit,
+    ) : this(http, logger, mirrorBases, retryPolicy, racerProbeTimeoutMs)
+
     private val http = http.forRootfsDownloads()
+    private val racer = RootfsMirrorRacer(this.http, probeTimeoutMs = racerProbeTimeoutMs)
+    private val downloader = ResumableFileDownloader(this.http, retryPolicy)
 
     /** 该发行版是否提供 lxc-images 兜底镜像。 */
     fun supports(distributionId: String): Boolean = lxcPathFor(distributionId) != null
@@ -39,14 +57,25 @@ class LxcImagesClient(
         val lxcPath = lxcPathFor(distribution.id)
             ?: error("lxc-images 暂不支持发行版 ${distribution.id}")
         cacheDir.mkdirs()
+        val ranked = racer.rank(
+            mirrorBases.map { base ->
+                MirrorCandidate(id = base, probeUrl = "$base/$lxcPath/arm64/default/", payload = base)
+            },
+        )
         var lastFailure: Throwable? = null
-        for (base in MIRROR_BASES) {
+        for (mirror in ranked) {
+            val base = mirror.candidate.payload
             try {
                 val buildDir = resolveLatestBuild(base, lxcPath)
                 val expectedSha = fetchExpectedSha256(base, lxcPath, buildDir)
-                val blob = downloadRootfs(base, lxcPath, buildDir, expectedSha, cacheDir, onProgress)
+                val target = File(cacheDir, "sha256-$expectedSha.rootfs.tar.xz")
+                val url = buildUrl(base, lxcPath, buildDir, "rootfs.tar.xz")
+                val label = "lxc-images(${urlHost(base)})"
+                val blob = downloader.download(url, target, expectedSha, label, onProgress)
                 applyLayer(blob, MEDIA_TYPE_ROOTFS_TAR_XZ)
                 return@withContext "lxc-$PROOT_DISTRO_VERSION-${distribution.id}-$buildDir"
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: Throwable) {
                 lastFailure = failure
                 logger.w("lxc-images 镜像源 $base 不可用（${distribution.id}）", failure)
@@ -84,72 +113,12 @@ class LxcImagesClient(
         return expected
     }
 
-    private suspend fun downloadRootfs(
-        mirrorBase: String,
-        lxcPath: String,
-        buildDir: String,
-        expectedSha: String,
-        cacheDir: File,
-        onProgress: suspend (DownloadProgress) -> Unit,
-    ): File {
-        val target = File(cacheDir, "sha256-$expectedSha.rootfs.tar.xz")
-        if (target.isFile && sha256(target) == expectedSha) {
-            logger.i("lxc-images layer cache hit: ${target.name}")
-            return target
-        }
-        val partial = File(cacheDir, "sha256-$expectedSha.part")
-        val url = buildUrl(mirrorBase, lxcPath, buildDir, "rootfs.tar.xz")
-        // 断点续传：中断残留的 .part 通过 Range 续传，避免大文件整包重下
-        val existing = if (partial.isFile) partial.length() else 0L
-        val request = Request.Builder().url(url).header("User-Agent", PROOT_DISTRO_USER_AGENT)
-            .apply { if (existing > 0) header("Range", "bytes=$existing-") }
-            .build()
-        http.newCall(request).execute().use { response ->
-            val append = response.code == 206
-            if (response.code != 206 && response.code != 200) {
-                check(false) { "下载 lxc-images rootfs 失败 HTTP ${response.code}" }
-            }
-            val md = MessageDigest.getInstance("SHA-256")
-            if (append && existing > 0) {
-                partial.inputStream().use { input -> hashInto(md, input) }
-            } else if (existing > 0) {
-                partial.delete()
-            }
-            val total = response.header("Content-Length")?.toLongOrNull()?.takeIf { it > 0 }
-                ?.let { if (append) existing + it else it }
-            var count = if (append) existing else 0L
-            response.body.byteStream().use { input ->
-                FileOutputStream(partial, append).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        md.update(buffer, 0, read)
-                        count += read
-                        onProgress(DownloadProgress(count, total))
-                    }
-                }
-            }
-            val actual = md.digest().joinToString("") { "%02x".format(it) }
-            check(actual == expectedSha) { "lxc-images rootfs 摘要校验失败：期望 $expectedSha，实际 $actual" }
-        }
-        atomicReplaceFile(partial, target)
-        return target
-    }
-
-    private fun hashInto(md: MessageDigest, input: InputStream) {
-        val buffer = ByteArray(64 * 1024)
-        while (true) {
-            val n = input.read(buffer)
-            if (n < 0) break
-            md.update(buffer, 0, n)
-        }
-    }
-
     /** 时间戳目录名中的冒号需要编码，避免部分 HTTP 栈拒绝路径。 */
     private fun buildUrl(mirrorBase: String, lxcPath: String, buildDir: String, fileName: String): String =
         "$mirrorBase/$lxcPath/arm64/default/${buildDir.replace(":", "%3A")}/$fileName"
+
+    private fun urlHost(baseUrl: String): String =
+        baseUrl.substringAfter("://").substringBefore('/').ifBlank { baseUrl }
 
     private fun fetchText(url: String, client: OkHttpClient): String {
         val request = Request.Builder().url(url).header("User-Agent", PROOT_DISTRO_USER_AGENT).build()
@@ -166,23 +135,12 @@ class LxcImagesClient(
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
 
-    private fun sha256(file: File): String {
-        val md = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(64 * 1024)
-            while (true) {
-                val n = input.read(buffer)
-                if (n < 0) break
-                md.update(buffer, 0, n)
-            }
-        }
-        return md.digest().joinToString("") { "%02x".format(it) }
-    }
-
     private companion object {
-        /** 依次尝试的镜像源：国内加速优先，官方源兜底（覆盖 TUNA 未同步的发行版）。 */
+        /** 镜像源候选集合：并发测速后优选延迟最低的可达节点，官方源兜底。 */
         val MIRROR_BASES = listOf(
             "https://mirrors.tuna.tsinghua.edu.cn/lxc-images/images",
+            "https://mirrors.ustc.edu.cn/lxc-images/images",
+            "https://mirrors.bfsu.edu.cn/lxc-images/images",
             "https://images.linuxcontainers.org/images",
         )
         const val MEDIA_TYPE_ROOTFS_TAR_XZ = "application/x-tar.xz"

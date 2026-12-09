@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
 import top.wkbin.taixu.runtime.closeRuntimeResources
 import top.wkbin.taixu.runtime.environment.ExecutionEnvironmentContext
 import kotlinx.coroutines.currentCoroutineContext
@@ -46,7 +47,7 @@ class ProcessShellExecutor internal constructor(
         timeoutMs: Long,
         onOutput: ((String) -> Unit)?,
     ): CommandResult = withContext(Dispatchers.IO) {
-        val startedAt = System.currentTimeMillis()
+        val startedAtNanos = System.nanoTime()
         var acquired: ShellProcessOwner? = null
         val capture = currentCoroutineContext()[CommandOutputCapture]?.start(captureDirectory())
         val registration = currentCoroutineContext()[ExecutionEnvironmentContext]?.own { acquired?.close() }
@@ -98,7 +99,7 @@ class ProcessShellExecutor internal constructor(
                 exitCode = exitCode,
                 stdout = drained?.get(0).orEmpty(),
                 stderr = drained?.get(1).orEmpty(),
-                durationMs = System.currentTimeMillis() - startedAt,
+                durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos).coerceAtLeast(0L),
             )
         } catch (timeout: TimeoutCancellationException) {
             try {
@@ -129,7 +130,7 @@ class ProcessShellExecutor internal constructor(
                         }
                         append("Command timed out after ${timeoutMs}ms")
                     },
-                    durationMs = System.currentTimeMillis() - startedAt,
+                    durationMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNanos).coerceAtLeast(0L),
                     outputDiagnostic = "Command timed out after ${timeoutMs}ms",
                 )
             } catch (failure: Throwable) {

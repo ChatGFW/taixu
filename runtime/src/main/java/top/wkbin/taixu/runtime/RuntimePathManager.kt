@@ -1,6 +1,7 @@
 package top.wkbin.taixu.runtime
 
 import android.content.Context
+import top.wkbin.taixu.runtime.proot.ProotProcessOwnership
 import top.wkbin.taixu.runtime.proot.ProotTempFilesCleaner
 import top.wkbin.taixu.runtime.rootfs.RootfsValidator
 import java.io.File
@@ -251,6 +252,10 @@ class RuntimePathManager(
         return buildMap {
             putAll(GuestResourceBudget.environmentFor(appContext))
             put("PROOT_L2S_DIR", File(rfs, ".l2s").apply { mkdirs() }.absolutePath)
+            put(
+                ProotProcessOwnership.ENV_MARKER,
+                runCatching { rfs.canonicalPath }.getOrElse { rfs.absolutePath },
+            )
             if (isUsableNativeArtifact(bundledProotLoaderFile, MIN_PROOT_LOADER_BYTES)) {
                 put("PROOT_LOADER", bundledProotLoaderFile.absolutePath)
             }

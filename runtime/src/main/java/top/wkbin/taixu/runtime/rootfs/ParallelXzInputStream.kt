@@ -11,6 +11,7 @@ import java.util.concurrent.TimeUnit
 import org.tukaani.xz.BasicArrayCache
 import org.tukaani.xz.MemoryLimitException
 import org.tukaani.xz.SeekableFileInputStream
+import org.tukaani.xz.SeekableInputStream
 import org.tukaani.xz.SeekableXZInputStream
 import org.tukaani.xz.XZInputStream
 
@@ -127,16 +128,26 @@ class ParallelXzInputStream private constructor(
          * 打开指定 `.xz` 文件流；满足多 Block 且在内存预算内时返回双线程预解码流，
          * 否则自动降级到标准顺序 [XZInputStream]。
          */
-        fun open(file: File): InputStream {
+        fun open(file: File): InputStream =
+            open(
+                openSeekable = { SeekableFileInputStream(file) },
+                openSequential = { file.inputStream().buffered() },
+            )
+
+        /** 面向自定义可定位流（如 [AssetSeekableInputStream]）的通用并行 XZ 打开入口。 */
+        fun open(
+            openSeekable: () -> SeekableInputStream,
+            openSequential: () -> InputStream,
+        ): InputStream {
             var first: SeekableXZInputStream? = null
             var second: SeekableXZInputStream? = null
             val cache = BasicArrayCache()
             try {
-                first = openSeekable(file, cache)
+                first = openSeekable(openSeekable, cache)
                 val count = first.blockCount
                 if (count < 2 || (0 until count).any { first.getBlockSize(it) !in 1..MAX_BLOCK_BYTES }) {
                     first.close()
-                    return XZInputStream(file.inputStream().buffered())
+                    return XZInputStream(openSequential())
                 }
                 val sizes = IntArray(count) { first.getBlockSize(it).toInt() }
                 // 预读每个 Block 首字节，校验所有 Block 字典内存均不超限
@@ -144,12 +155,12 @@ class ParallelXzInputStream private constructor(
                     first.seekToBlock(idx)
                     first.read()
                 }
-                second = openSeekable(file, cache)
+                second = openSeekable(openSeekable, cache)
                 return ParallelXzInputStream(arrayOf(first, second), sizes)
             } catch (_: MemoryLimitException) {
                 runCatching { first?.close() }
                 runCatching { second?.close() }
-                return XZInputStream(file.inputStream().buffered())
+                return XZInputStream(openSequential())
             } catch (err: Throwable) {
                 runCatching { first?.close() }.onFailure { err.addSuppressed(it) }
                 runCatching { second?.close() }.onFailure { err.addSuppressed(it) }
@@ -157,8 +168,11 @@ class ParallelXzInputStream private constructor(
             }
         }
 
-        private fun openSeekable(file: File, cache: BasicArrayCache): SeekableXZInputStream {
-            val raw = SeekableFileInputStream(file)
+        private fun openSeekable(
+            openStream: () -> SeekableInputStream,
+            cache: BasicArrayCache,
+        ): SeekableXZInputStream {
+            val raw = openStream()
             return try {
                 SeekableXZInputStream(raw, DECODER_MEMORY_LIMIT_KIB, true, cache)
             } catch (err: Throwable) {
