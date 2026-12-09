@@ -36,10 +36,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import top.wkbin.taixu.navigation.ShareImagePreparer
 import top.wkbin.taixu.core.datastore.AppearancePreferences
 import top.wkbin.taixu.core.model.AppUpdateInfo
 import top.wkbin.taixu.core.network.AppUpdateManager
@@ -236,6 +238,17 @@ class MainActivity : AppCompatActivity() {
         TwinPhonePresence.consumeOpenTwinIntent(intentToHandle)
         ShareIntentExtractor.extractSharedText(intentToHandle)?.let { sharedText ->
             globalNavigationBus.navigateTo(AppNavigationTarget.SharedText(sharedText))
+            return
+        }
+        ShareIntentExtractor.extractSharedImages(intentToHandle)?.let { payload ->
+            lifecycleScope.launch(Dispatchers.IO) {
+                val staged = ShareImagePreparer.stageSharedImages(this@MainActivity, payload.uris)
+                if (staged.isNotEmpty()) {
+                    globalNavigationBus.navigateTo(
+                        AppNavigationTarget.SharedImages(staged.map { it.absolutePath }, payload.caption),
+                    )
+                }
+            }
             return
         }
         val navigateTo = intentToHandle.getStringExtra("navigate_to")

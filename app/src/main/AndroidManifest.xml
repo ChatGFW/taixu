@@ -19,6 +19,8 @@
     <!-- MCP 被控端常驻：外部 AI 客户端需随时可连，长时间保活不适用 dataSync 的 6 小时硬超时 -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Agent 执行期间持有 PARTIAL_WAKE_LOCK 进程锁，防止息屏后 CPU 休眠冻结推理/工具执行 -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 设置页"电池优化与后台运行"入口：申请豁免电池优化 -->
@@ -85,11 +87,21 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="taixu" android:host="oauth" android:path="/mcp" />
             </intent-filter>
-            <!-- 系统分享入口：任意 App「分享给太墟」，仅接收纯文本 -->
+            <!-- 系统分享入口：文本、截图与多图分享给太墟 -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
         <!-- 应用内 APK 更新安装文件提供器 -->
@@ -173,6 +185,18 @@
         <receiver
             android:name=".service.adb.AdbNotificationReceiver"
             android:exported="false" />
+        <receiver
+            android:name="top.wkbin.taixu.runtime.reminder.ReminderAlarmReceiver"
+            android:exported="false" />
+        <receiver
+            android:name="top.wkbin.taixu.runtime.reminder.ReminderBootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
         <!-- Shower 虚拟屏：接收 shower-server（shell uid 独立进程）广播交出的 IShowerService Binder，
              必须 exported=true（发送方不在本应用进程）；action 与预编译 shower-server.jar 内协议绑定，不可改名 -->
         <receiver
@@ -213,6 +237,24 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/taixu_gui_accessibility_service" />
         </service>
+        <!-- 系统通知收件箱监听服务：需用户在系统设置显式开启通知使用权且内置开关启用 -->
+        <service
+            android:name="top.wkbin.taixu.runtime.notice.TaiXuNotificationListenerService"
+            android:exported="true"
+            android:label="@string/taixu_app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- 本地 GUI 操控全链路自检靶场：仅校验进程内有效 Ticket 后展示 -->
+        <activity
+            android:name="top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckTargetActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleInstance"
+            android:theme="@android:style/Theme.Material.Light.NoActionBar" />
         <!-- 系统下拉控制中心快捷磁贴：一键开启太墟新对话 -->
         <service
             android:name=".service.QuickNewChatTileService"

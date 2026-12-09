@@ -22,6 +22,7 @@ import top.wkbin.taixu.runtime.bridge.adb.EmbeddedAdbManager
 import top.wkbin.taixu.runtime.gui.GuiSafetyBlockedException
 import top.wkbin.taixu.runtime.gui.HostGuiController
 import top.wkbin.taixu.runtime.gui.ScrollDirection
+import top.wkbin.taixu.runtime.notice.NoticeInboxCenter
 import top.wkbin.taixu.runtime.privilege.BinderOutcome
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
 import top.wkbin.taixu.runtime.privilege.ShizukuSystemApis
@@ -147,6 +148,12 @@ class HostCapabilityToolBackend(
                 }
             }
             "app_list" -> executeCachedApps(args)
+            "notifications_inbox" -> true to NoticeInboxCenter.readRecentSummary(
+                packageFilter = JsonArgs.optionalString(args, "package"),
+                limit = JsonArgs.optionalLong(args, "limit", 15L, 1L, 50L).toInt(),
+            )
+            "reminder_list" -> HostReminderActionExecutor.list(args)
+            "reminder_manage" -> HostReminderActionExecutor.manage(args)
             "screen_observe" -> {
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val onlyInteractive = args["only_interactive"]?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: true

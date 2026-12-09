@@ -37,7 +37,7 @@ class HostCapabilityDirectoryTest {
     private val executorActions = setOf(
         "status", "exec", "settings_get", "settings_put", "package_list", "package_disable",
         "package_enable", "package_uninstall_user", "app_list", "app_freeze", "app_unfreeze",
-        "app_grant_permission", "logcat", "device_status", "screen_observe", "screen_click",
+        "app_grant_permission", "logcat", "device_status", "notifications_inbox", "reminder_list", "reminder_manage", "screen_observe", "screen_click",
         "screen_double_click", "screen_long_press", "screen_swipe", "screen_scroll",
         "screen_input_text", "paste_text", "screen_key", "app_launch", "screen_capture",
         "virtual_screen_ensure", "virtual_screen_launch", "virtual_screen_screenshot",

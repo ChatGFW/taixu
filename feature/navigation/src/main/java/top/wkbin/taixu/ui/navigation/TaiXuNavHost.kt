@@ -125,26 +125,16 @@ fun TaiXuNavHost(
 
     LaunchedEffect(globalNavigationBus) {
         globalNavigationBus?.events?.collect { target ->
-            when (target) {
-                AppNavigationTarget.AdbLogcat -> activeStack.openSettingsPath(SystemDevSettingsDestination, AdbLogcatDestination)
-                is AppNavigationTarget.WorkflowRun -> {
-                    navigateMain(MainDestination.Agent)
-                    activeStack.pushRaw(WorkflowDestination(executionId = target.executionId))
-                }
-                AppNavigationTarget.AgentSettings -> activeStack.openSettingsPath(AgentSettingsDestination)
-                is AppNavigationTarget.SharedText -> {
-                    navigateMain(MainDestination.Agent)
-                    chatViewModel.onSharedTextReceived(target.text)
-                }
-                is AppNavigationTarget.AgentSession -> {
-                    navigateMain(MainDestination.Agent)
-                    val groupId = target.groupId
-                    val sessionId = target.sessionId
-                    if (groupId != null) activeStack.pushRaw(GroupChatDestination(groupId))
-                    else if (!sessionId.isNullOrBlank() && sessionId != "all") chatViewModel.switchSession(sessionId)
-                }
-                AppNavigationTarget.NewChat -> { navigateMain(MainDestination.Agent); showNewSession = true }
-            }
+            dispatchGlobalNavigationTarget(
+                target = target,
+                navigateToAgent = { navigateMain(MainDestination.Agent) },
+                openAdbLogcat = { activeStack.openSettingsPath(SystemDevSettingsDestination, AdbLogcatDestination) },
+                openAgentSettings = { activeStack.openSettingsPath(AgentSettingsDestination) },
+                openWorkflowRun = { id -> activeStack.pushRaw(WorkflowDestination(executionId = id)) },
+                openGroupChat = { gid -> activeStack.pushRaw(GroupChatDestination(gid)) },
+                requestNewChat = { showNewSession = true },
+                chatViewModel = chatViewModel,
+            )
             globalNavigationBus.clearLatest(target)
         }
     }

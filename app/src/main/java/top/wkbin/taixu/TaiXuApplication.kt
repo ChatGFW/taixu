@@ -40,8 +40,11 @@ import top.wkbin.taixu.harness.projection.SessionMessageProjector
 import top.wkbin.taixu.harness.session.SessionTreeStore
 import top.wkbin.taixu.harness.skill.PhoneAppVersionResolverRegistry
 import top.wkbin.taixu.harness.workflow.WorkflowRunManager
+import top.wkbin.taixu.runtime.BackgroundAudioKeepAlive
 import top.wkbin.taixu.runtime.RuntimePathManager
+import top.wkbin.taixu.runtime.notice.NoticeInboxCenter
 import top.wkbin.taixu.runtime.prefetch.SandboxBootPrefetcher
+import top.wkbin.taixu.runtime.reminder.ReminderCenter
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 import top.wkbin.taixu.service.AgentForegroundService
@@ -111,6 +114,9 @@ class TaiXuApplication : Application(), Configuration.Provider {
             modules(taiXuModule)
         }
         PhoneAppVersionResolverRegistry.install(this)
+        BackgroundAudioKeepAlive.initialize(this)
+        NoticeInboxCenter.initialize(this)
+        ReminderCenter.initialize(this)
         configureCursorWindowSize()
         crashReporter.install()
         recoverPendingDataBackup()
@@ -156,6 +162,8 @@ class TaiXuApplication : Application(), Configuration.Provider {
                 launch { runCatching { networkChangeBridgeLazy.value.start() } }
                 // 沙箱热点文件页缓存预热：后台异步预读 PRoot / 动态链接器 / bash，不阻塞主线程与首帧
                 launch { runCatching { bootPrefetcherLazy.value.prefetchInstalledDistros() } }
+                // 离线闹钟提醒恢复：补发关机/重开机期间错过的到期提醒，并重新注册未来闹钟
+                launch { runCatching { ReminderCenter.recoverAfterBoot(this@TaiXuApplication) } }
             }
             appStatsPreferences.incrementLaunchCount()
             // Bot 定时排期：进程重启后收敛旧唤醒链，只保留最近一次触发。
@@ -200,6 +208,11 @@ class TaiXuApplication : Application(), Configuration.Provider {
             // 控制器 + FGS 联动。工作流 agent 会话由工作流体系自管，已在恢复中排除。
             val workflowRunManager = workflowRunManagerLazy.value
             appForegroundTracker.register(this@TaiXuApplication)
+            launch {
+                appForegroundTracker.inForeground.collectLatest { inForeground ->
+                    BackgroundAudioKeepAlive.onForegroundChanged(inForeground)
+                }
+            }
             workflowRunUiController.start()
             workflowApprovalNotifier.start(this@TaiXuApplication)
             runCatching { workflowRunManager.reconcileInterruptedRuns() }

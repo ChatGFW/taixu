@@ -10,7 +10,7 @@ internal object TrustedToolRiskPolicy {
     }
     val hostRules: Map<String, Rule> = buildMap {
         register(Rule("low", "", readOnly = true),
-            "status", "settings_get", "package_list", "app_list", "logcat", "device_status", "screen_observe")
+            "status", "settings_get", "package_list", "app_list", "logcat", "device_status", "screen_observe", "notifications_inbox", "reminder_list")
         register(Rule("high", "操作将操控真实 Android 屏幕或启动应用。", assistedAuto = true),
             "screen_click", "screen_swipe", "screen_input_text", "screen_key", "app_launch")
         register(Rule("high", HOST_REASON, assistedAuto = true),
@@ -21,6 +21,7 @@ internal object TrustedToolRiskPolicy {
         register(Rule("critical", HOST_REASON), "exec")
         register(Rule("critical", "操作将为指定 Android 用户卸载应用；系统应用通常可用 install-existing 恢复，但其数据可能丢失。"), "package_uninstall_user")
         register(Rule("high", "操作将修改真实 Android 系统设置。"), "settings_put")
+        register(Rule("medium", "操作将创建或取消本地定时提醒闹钟。", assistedAuto = true), "reminder_manage")
         register(Rule("high", "操作将改变真实 Android 应用的启用状态。"), "package_disable", "package_enable", "app_freeze", "app_unfreeze")
         register(Rule("high", "操作将为真实 Android 应用授予权限。"), "app_grant_permission")
         register(Rule("high", "操作会把真实 Android 屏幕内容写入指定文件。"), "screen_capture")

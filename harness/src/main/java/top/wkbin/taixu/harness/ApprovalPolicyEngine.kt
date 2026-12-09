@@ -170,7 +170,7 @@ class ApprovalPolicyEngine(
             if (action in HostCapabilityDirectory.READ_ONLY_ACTIONS) {
                 null
             } else {
-                "宿主操作仅允许只读查询（status / settings_get / package_list / app_list / logcat / device_status / screen_observe），不允许改动真实 Android 系统。"
+                "宿主操作仅允许只读查询（status / settings_get / package_list / app_list / logcat / device_status / notifications_inbox / reminder_list / screen_observe），不允许改动真实 Android 系统。"
             }
         }
         HarnessTool.MCP -> when {

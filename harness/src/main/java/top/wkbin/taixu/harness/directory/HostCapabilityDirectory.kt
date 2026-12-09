@@ -39,7 +39,7 @@ object HostCapabilityDirectory {
 
     /** 保留在 provider 工具面的高频动作。 */
     val DIRECT_ACTIONS: List<String> = listOf(
-        "status", "exec", "settings_get", "package_list", "app_list", "logcat", "device_status",
+        "status", "exec", "settings_get", "package_list", "app_list", "logcat", "device_status", "notifications_inbox", "reminder_list",
         "screen_observe", "screen_click", "screen_double_click", "screen_long_press",
         "screen_swipe", "screen_scroll", "screen_input_text", "paste_text", "screen_key", "app_launch",
         // 多步手机 GUI 必须走分身虚拟屏，放进 direct 以免模型只会点主屏 screen_*/app_launch。
@@ -66,6 +66,12 @@ object HostCapabilityDirectory {
         DeferredAction("app_freeze", "冻结真实 Android 应用（需 Shizuku 或 Root）。", listOf("package"), listOf("package")),
         DeferredAction("app_unfreeze", "解冻真实 Android 应用（需 Shizuku 或 Root）。", listOf("package"), listOf("package")),
         DeferredAction("app_grant_permission", "为真实 Android 应用授予运行时权限（需 Shizuku 或 Root）。", listOf("package", "permission"), listOf("package", "permission")),
+        DeferredAction(
+            "reminder_manage",
+            "创建或取消离线精确定时闹钟提醒（create 需传 text + delay_minutes 或 local_date/local_time；cancel 需传 id）。",
+            listOf("op", "text", "local_date", "local_time", "delay_minutes", "zone_id", "id"),
+            listOf("op"),
+        ),
         DeferredAction(
             "screen_capture", "把真实主屏截图写入指定 path（需 Shizuku 或 Root）。", listOf("path"), listOf("path"),
         ),
@@ -278,6 +284,12 @@ object HostCapabilityDirectory {
         "namespace" to jsonObj("""{"type":"string","enum":["system","secure","global"],"description":"设置命名空间"}"""),
         "key" to jsonObj("""{"type":"string","description":"screen_key 的按键名(back/home/recents/enter/delete/paste/power)"}"""),
         "value" to jsonObj("""{"type":"string","description":"settings_put 的值"}"""),
+        "op" to jsonObj("""{"type":"string","enum":["create","cancel"],"description":"reminder_manage 操作类型"}"""),
+        "local_date" to jsonObj("""{"type":"string","description":"本地日期 YYYY-MM-DD（如 2026-12-10）"}"""),
+        "local_time" to jsonObj("""{"type":"string","description":"本地时间 HH:MM（如 08:30）"}"""),
+        "delay_minutes" to jsonObj("""{"type":"integer","minimum":1,"maximum":43200,"description":"从现在起延迟多少分钟触发"}"""),
+        "zone_id" to jsonObj("""{"type":"string","description":"可选 IANA 时区名（如 Asia/Shanghai）"}"""),
+        "id" to jsonObj("""{"type":"string","description":"要取消的提醒 ID"}"""),
         "text" to jsonObj("""{"type":"string","description":"要输入/替换的文本"}"""),
         "x" to jsonObj("""{"type":"integer","description":"虚拟屏点击 X（0-1000 相对位置，左上角 0,0）"}"""),
         "y" to jsonObj("""{"type":"integer","description":"虚拟屏点击 Y（0-1000 相对位置）"}"""),
