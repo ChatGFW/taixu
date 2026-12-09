@@ -22,10 +22,18 @@ class ContainerBackendPreferences(private val dataStore: DataStore<Preferences>)
     constructor(context: Context) : this(context.applicationContext.settingsDataStore)
 
     val enabled: Flow<Boolean> = dataStore.data.map { it[ENABLED] ?: false }
+    val tawcrootEnabled: Flow<Boolean> = dataStore.data.map { it[TAWCROOT_ENABLED] ?: false }
 
     suspend fun setEnabled(value: Boolean) {
         dataStore.edit { it[ENABLED] = value }
     }
 
-    private companion object { val ENABLED = booleanPreferencesKey("container_backend_enabled") }
+    suspend fun setTawcrootEnabled(value: Boolean) {
+        dataStore.edit { it[TAWCROOT_ENABLED] = value }
+    }
+
+    private companion object {
+        val ENABLED = booleanPreferencesKey("container_backend_enabled")
+        val TAWCROOT_ENABLED = booleanPreferencesKey("tawcroot_backend_enabled")
+    }
 }

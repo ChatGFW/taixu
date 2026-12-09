@@ -2,6 +2,7 @@ package top.wkbin.taixu.runtime.backend
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.runtime.droidspaces.DroidspacesCommandBuilder
 import top.wkbin.taixu.runtime.proot.ProotCommandBuilder
@@ -44,8 +45,13 @@ class ModeBackendSelector(
     private val droidspaces: DroidspacesCommandBuilder,
     private val modes: Flow<ExecutionMode>,
     private val containerBackend: Flow<Boolean>,
+    private val tawcroot: GuestCommandBuilder? = null,
+    private val tawcrootBackend: Flow<Boolean> = flowOf(false),
 ) : BackendSelector {
 
-    override suspend fun active(): GuestCommandBuilder =
-        if (modes.first() == ExecutionMode.ROOT && containerBackend.first()) droidspaces else proot
+    override suspend fun active(): GuestCommandBuilder = when {
+        modes.first() == ExecutionMode.ROOT && containerBackend.first() -> droidspaces
+        tawcroot != null && tawcrootBackend.first() -> tawcroot
+        else -> proot
+    }
 }

@@ -20,6 +20,7 @@ import top.wkbin.taixu.runtime.LinuxRuntime
 import top.wkbin.taixu.runtime.bridge.FullAccessGrant
 import top.wkbin.taixu.runtime.bridge.HostAccessScope
 import top.wkbin.taixu.runtime.bridge.SandboxCredentialStore
+import top.wkbin.taixu.runtime.tawcroot.TawcrootAvailability
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeTextButton
@@ -31,6 +32,7 @@ internal fun DeveloperAccessSettings(developer: Boolean, change: (Boolean) -> Un
         SettingsRow(icon = RuntimeIconName.Terminal, title = "开发者控制台", subtitle = "实时查看 PRoot 进程与命令追踪",
             onClick = onOpenDeveloper)
         ContainerBackendToggle()
+        TawcrootBackendToggle()
         if (hostControls) HostAccessSettings()
     }
 }
@@ -54,6 +56,33 @@ private fun ContainerBackendToggle() {
         },
         checked = enabled,
         change = { value -> scope.launch { preferences.setEnabled(value) } },
+    )
+}
+
+/**
+ * 可选 tawcroot 无 ptrace 执行引擎开关（seccomp + SIGSYS）。默认关 → 使用稳定 PRoot；
+ * 不支持的条件（如 QEMU/API<29/单文件挂载）自动无缝回退 PRoot。
+ */
+@Composable
+private fun TawcrootBackendToggle() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = koinInject<ContainerBackendPreferences>()
+    val enabled by preferences.tawcrootEnabled.collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
+    val nativeDir = context.applicationInfo?.nativeLibraryDir
+    val ready = remember(nativeDir) { TawcrootAvailability.check(nativeDir) == TawcrootAvailability.Status.READY }
+    val summary = remember(nativeDir, enabled) {
+        if (!ready) TawcrootAvailability.statusSummary(nativeDir)
+        else if (enabled) "已开启：非 ROOT 沙箱优先走 seccomp+SIGSYS（libtawcroot.so），不支持命令自动回退 PRoot"
+        else "默认关闭：使用传统 ptrace PRoot；开启后免 ptrace 提速 npm/pip/git 编译（实验）"
+    }
+    ToggleRow(
+        icon = RuntimeIconName.Cpu,
+        title = "tawcroot 无 ptrace 加速（实验）",
+        subtitle = summary,
+        checked = enabled && ready,
+        enabled = ready,
+        change = { value -> scope.launch { preferences.setTawcrootEnabled(value) } },
     )
 }
 

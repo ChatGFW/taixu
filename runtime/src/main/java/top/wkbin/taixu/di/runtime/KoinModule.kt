@@ -45,11 +45,14 @@ import top.wkbin.taixu.runtime.gui.GuiAccessibilityEnabler
 import top.wkbin.taixu.runtime.gui.HostGuiController
 import top.wkbin.taixu.runtime.gui.HostGuiToolkit
 import top.wkbin.taixu.runtime.gui.WorkflowGuiHudBridge
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckDrivers
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckRunner
 import top.wkbin.taixu.runtime.privilege.PrivilegeManager
 import top.wkbin.taixu.runtime.privilege.ShizukuHostServiceClient
 import top.wkbin.taixu.runtime.privilege.ShizukuSystemApis
 import top.wkbin.taixu.runtime.proot.ProotCommandBuilder
 import top.wkbin.taixu.runtime.proot.ProotInstaller
+import top.wkbin.taixu.runtime.tawcroot.TawcrootCommandBuilder
 import top.wkbin.taixu.runtime.pty.NativePtyManager
 import top.wkbin.taixu.runtime.pty.ScriptPtyManager
 import top.wkbin.taixu.runtime.remote.RemoteSystemService
@@ -97,12 +100,17 @@ val runtimeModule = module {
     single<DroidspacesCommandBuilder> {
         DroidspacesCommandBuilder(environmentResolver = get(), logger = get())
     }
+    single<TawcrootCommandBuilder> {
+        TawcrootCommandBuilder(prootFallback = get<ProotCommandBuilder>(), environmentResolver = get(), context = get(), logger = get())
+    }
     single<BackendSelector> {
         ModeBackendSelector(
             proot = get<ProotCommandBuilder>(),
             droidspaces = get<DroidspacesCommandBuilder>(),
             modes = get<RuntimePreferences>().effectiveExecutionMode,
             containerBackend = get<ContainerBackendPreferences>().enabled,
+            tawcroot = get<TawcrootCommandBuilder>(),
+            tawcrootBackend = get<ContainerBackendPreferences>().tawcrootEnabled,
         )
     }
 
@@ -311,6 +319,12 @@ val runtimeModule = module {
         VirtualScreenToolkit(
             context = get(),
             coordinator = get(),
+        )
+    }
+
+    single<PhoneSelfCheckRunner> {
+        PhoneSelfCheckDrivers.createRunner(
+            get(), get(), get(), get(), get(), get(), get(),
         )
     }
 

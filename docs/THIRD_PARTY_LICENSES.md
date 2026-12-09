@@ -11,6 +11,7 @@
 | `ccch1mneyyy/dsh-go` 运行时构建模式 | `tools/bundled-rootfs/` 的输入 pin、GPG 校验、固定 `SOURCE_DATE_EPOCH`、归一化打包与可复现比对思路 | [上游仓库](https://github.com/ccch1mneyyy/dsh-go)，参考 `runtime/build-runtime.sh` | AGPL-3.0；脚本为独立重写，未复制上游源码。本仓库为 GPL-3.0，若将来与 AGPL-3.0 代码组合分发，按 GPLv3 §13 处理并保留上游来源与许可证地址 |
 | Termux PRoot | Android ARM64 PRoot 启动器 | Termux 主仓库二进制包，版本和 SHA-256 见 `ProotInstaller` | 必须随对应二进制包核对许可证、NOTICE 和源码获取地址；APK 仅携带当前 ARM64 构建 |
 | `libandroid-shmem.so` / `libtalloc.so` | PRoot 动态库依赖 | 与 PRoot 构建匹配的 Termux 包 | 不能只因为文件是 `.so` 就假定可自由再分发；发布前核对上游包的许可证文本 |
+| `wmww/tawc` (`libtawcroot.so`) | 可选实验性无 `ptrace` 容器加速执行器（`seccomp + SIGSYS` 路径翻译） | [wmww/tawc](https://github.com/wmww/tawc) @ `a49a4075228f4801dadc1eee584aed33fe8ea4ce`（归档 SHA-256 `74487243bde86c303e786e79cd4a13e98c3279cae4ab7725dcf5fa51c0b530c1`），辅以 `tools/tawcroot/*.diff` 兼容补丁 | MIT License；由 `tools/tawcroot/build.py` 经 NDK 编译为 16 KiB 对齐 ARM64 静态可执行库；保留上游 MIT 版权与补丁修改说明 |
 | `zstd-jni` | Android ARM64 `.tar.zst` 解压 | Maven Central，`1.5.5-4` AAR | 按上游 zstd-jni 的许可证和 NOTICE 分发 |
 | RTK | Agent 安全前台命令的输出精简 | `rtk-ai/rtk` `v0.47.0`，随 APK 携带 `aarch64-unknown-linux-gnu` 可执行文件；归档 SHA-256 `960ceb5f1f5f0b0939b32b5b1d41dec6d9a7113137b0703c68dca0d169a260fc` | Apache License 2.0；完整许可证随 APK 置于 `assets/licenses/rtk-LICENSE`。仅在 Linux/glibc ARM64 沙箱中使用，无法运行或不支持的命令会回退原始命令 |
 | Node.js ARM64 Runtime | OpenClaw 需要的 Node 22 fallback | Node.js 官方 `v22.22.3` Linux ARM64 tar.xz，SHA-256 固定在 `RuntimeBinaryInstaller` | Node.js 官方许可证/NOTICE；在线下载，不内置 APK；发布前保留对应版权和源码获取信息 |
