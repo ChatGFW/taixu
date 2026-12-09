@@ -1,7 +1,9 @@
 package top.wkbin.taixu.ui.chat
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,11 +106,16 @@ internal fun ChatWorkbenchSheetBody(
 
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        LocalWorkbenchNavigation.current?.invoke(onDismiss)
-        if (quickEntries.isNotEmpty()) {
-            WorkbenchQuickDock(quickEntries)
+        val nav = LocalWorkbenchNavigation.current
+        if (nav != null || quickEntries.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                nav?.invoke(onDismiss)
+                if (quickEntries.isNotEmpty()) {
+                    WorkbenchQuickDock(quickEntries)
+                }
+            }
         }
         if (runtimeControls.isNotEmpty()) {
             Column {
@@ -127,23 +134,17 @@ internal fun ChatWorkbenchSheetBody(
     }
 }
 
-/** 顶部快捷入口栏：常规字号下收进一张圆角卡片内等分横排；大字号退化为网格避免截断。 */
+/** 顶部快捷入口栏：常规字号且 ≤4 项时单卡等分横排；超过 4 项或大字号改走对齐网格避免断行空洞。 */
 @Composable
 private fun WorkbenchQuickDock(actions: List<WorkbenchAction>) {
-    if (LocalDensity.current.fontScale > 1.3f) {
+    if (LocalDensity.current.fontScale > 1.3f || actions.size > 4) {
         WorkbenchActionGrid(actions)
         return
     }
-    val columns = if (actions.size <= 4) actions.size else 3
-    RuntimeSheetCard(contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            actions.chunked(columns).forEach { row ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    row.forEach { action ->
-                        WorkbenchQuickDockItem(action, Modifier.weight(1f))
-                    }
-                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
-                }
+    RuntimeSheetCard(contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            actions.forEach { action ->
+                WorkbenchQuickDockItem(action, Modifier.weight(1f))
             }
         }
     }
@@ -164,10 +165,19 @@ private fun WorkbenchQuickDockItem(action: WorkbenchAction, modifier: Modifier =
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Box(
-            Modifier.size(38.dp).squircleBackground(iconContainer, 12.dp),
+            Modifier.size(32.dp).squircleBackground(iconContainer, 10.dp),
             contentAlignment = Alignment.Center,
         ) {
-            RuntimeIcon(action.icon, Modifier.size(20.dp), iconTint)
+            RuntimeIcon(action.icon, Modifier.size(18.dp), iconTint)
+            if (accent) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(5.dp)
+                        .background(colors.primary, CircleShape),
+                )
+            }
         }
         Text(
             text = action.label,
@@ -206,11 +216,18 @@ private fun SessionContentCard(
                     checked = toggle.enabled,
                     onCheckedChange = { toggle.onToggle() },
                     startAction = {
-                        RuntimeIcon(
-                            if (toggle.enabled) RuntimeIconName.VolumeOn else RuntimeIconName.VolumeOff,
-                            Modifier.padding(end = 14.dp).size(20.dp),
-                            if (toggle.enabled) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val badgeBg = if (toggle.enabled) RuntimeTheme.colorScheme.secondaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh
+                        val badgeTint = if (toggle.enabled) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant
+                        Box(
+                            Modifier.padding(end = 10.dp).size(32.dp).squircleBackground(badgeBg, 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RuntimeIcon(
+                                if (toggle.enabled) RuntimeIconName.VolumeOn else RuntimeIconName.VolumeOff,
+                                Modifier.size(18.dp),
+                                badgeTint,
+                            )
+                        }
                     },
                     insideMargin = WorkbenchRowMargin,
                 )
@@ -224,7 +241,7 @@ private fun SessionContentCard(
             rows.forEachIndexed { index, row ->
                 if (index > 0) {
                     HorizontalDivider(
-                        Modifier.padding(horizontal = 14.dp),
+                        Modifier.padding(start = 54.dp, end = 12.dp),
                         color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                     )
                 }
@@ -304,9 +321,9 @@ private data class WorkbenchAction(
 private fun WorkbenchActionGrid(actions: List<WorkbenchAction>) {
     if (actions.isEmpty()) return
     val columns = if (LocalDensity.current.fontScale > 1.3f) 1 else 2
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         actions.chunked(columns).forEach { row ->
-            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { action ->
                     WorkbenchActionTile(action, Modifier.weight(1f).fillMaxHeight())
                 }
@@ -326,10 +343,10 @@ private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Mo
         modifier = modifier,
         containerColor = if (accent) colors.tertiaryContainer else null,
         onClick = action.onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 36.dp),
+            Modifier.fillMaxWidth().heightIn(min = 34.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -356,14 +373,20 @@ private fun WorkbenchActionTile(action: WorkbenchAction, modifier: Modifier = Mo
     }
 }
 
-private val WorkbenchRowMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+private val WorkbenchRowMargin = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
 
 @Composable
 private fun WorkbenchRow(icon: RuntimeIconName, title: String, onClick: () -> Unit) {
     RuntimeArrowPreference(
         title = title,
         startAction = {
-            RuntimeIcon(icon, Modifier.padding(end = 14.dp).size(20.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+            Box(
+                Modifier.padding(end = 10.dp).size(32.dp)
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RuntimeIcon(icon, Modifier.size(18.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+            }
         },
         onClick = onClick,
         insideMargin = WorkbenchRowMargin,

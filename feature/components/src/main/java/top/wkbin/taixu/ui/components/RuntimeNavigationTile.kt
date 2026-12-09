@@ -1,6 +1,7 @@
 package top.wkbin.taixu.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,24 +17,43 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
-/** Shared destination: one touch target, stable icon/label alignment and selected state. */
+/** Shared destination tile: aligns 32dp squircle icon badge and label baseline with WorkbenchActionTile. */
 @Composable
 fun RuntimeNavigationTile(title: String, icon: RuntimeIconName, onClick: () -> Unit,
     modifier: Modifier = Modifier, active: Boolean = false, showChevron: Boolean = false) {
-    val tint = if (active) RuntimeTheme.colorScheme.onSecondaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant
-    RuntimeCard(
+    val colors = RuntimeTheme.colorScheme
+    val tint = if (active) colors.onSecondaryContainer else colors.onSurface
+    val iconContainer = if (active) colors.onSecondaryContainer.copy(alpha = 0.12f) else colors.surfaceContainerHigh
+    val iconTint = if (active) colors.onSecondaryContainer else colors.onSurface.copy(alpha = 0.85f)
+    RuntimeSheetCard(
         modifier = modifier.heightIn(min = 48.dp).semantics { selected = active },
-        onClick = onClick, shape = RuntimeTheme.shapes.medium,
-        containerColor = if (active) RuntimeTheme.colorScheme.secondaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 13.dp),
+        onClick = onClick,
+        containerColor = if (active) colors.secondaryContainer else null,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            RuntimeIcon(icon, Modifier.size(20.dp), tint)
-            Text(title, Modifier.weight(1f), style = RuntimeTheme.typography.labelLarge,
-                fontWeight = if (active) FontWeight.Medium else FontWeight.Medium,
-                color = tint, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (showChevron) RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(16.dp), tint)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 34.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier.size(32.dp).squircleBackground(iconContainer, 10.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RuntimeIcon(icon, Modifier.size(18.dp), iconTint)
+            }
+            Text(
+                title,
+                Modifier.weight(1f),
+                style = RuntimeTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
+                color = tint,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (showChevron) RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(16.dp), iconTint)
         }
     }
 }

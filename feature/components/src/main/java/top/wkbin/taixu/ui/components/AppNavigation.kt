@@ -24,13 +24,13 @@ fun AppNavigationSection(
     onDismiss: () -> Unit = {},
 ) {
     val pluginMenu = LocalPluginMenuContent.current
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RuntimeNavigationTile(stringResource(R.string.components_drawer_tab_system), MainDestination.Home.icon,
                 { onDismiss(); onNavigate(MainDestination.Home) }, Modifier.weight(1f),
                 active = selected == MainDestination.Home && !LocalPluginDestinationActive.current)
             RuntimeNavigationTile(stringResource(R.string.components_tools), RuntimeIconName.Wrench,
-                { onDismiss(); onOpenTools() }, Modifier.weight(1.5f))
+                { onDismiss(); onOpenTools() }, Modifier.weight(1f))
         }
         if (pluginMenu != null) pluginMenu(onDismiss) else {
             RuntimeNavigationTile(stringResource(R.string.components_local_terminal), RuntimeIconName.Terminal,

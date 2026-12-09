@@ -3,7 +3,6 @@ package top.wkbin.taixu.plugin.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -22,15 +21,14 @@ fun PluginEntryLinks(plugins: List<NativePagePlugin>, controller: PluginControll
     val states by controller.states.collectAsState()
     val entries = plugins.filter { states[it.descriptor.id]?.phase == PluginPhase.RUNNING }
         .flatMap { plugin -> plugin.entries.filter { it.location == location }.map { plugin to it } }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         entries.chunked(2).forEach { pair ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 pair.forEach { (plugin, entry) ->
                     RuntimeNavigationTile(entry.title(), plugin.icon,
                         { onOpen(PluginExtensionRef(plugin.descriptor.id, entry.pageId)) }, Modifier.weight(1f),
                         active = selectedPage == PluginExtensionRef(plugin.descriptor.id, entry.pageId))
                 }
-                if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
