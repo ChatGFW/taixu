@@ -16,8 +16,11 @@ import top.wkbin.taixu.runtime.WorkspaceManager
 import top.wkbin.taixu.runtime.terminal.TerminalSessionClientRouter
 import top.wkbin.taixu.runtime.terminal.TerminalSessionHandle
 import top.wkbin.taixu.runtime.terminal.TerminalSessionManager
+import top.wkbin.taixu.runtime.terminal.TerminalTranscriptSnapshot
+import top.wkbin.taixu.runtime.terminal.TerminalTranscriptStore
 import android.content.Context
 import top.wkbin.taixu.feature.terminal.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import top.wkbin.taixu.core.datastore.FirstUseGuidePreferences
 import top.wkbin.taixu.core.datastore.RemoteServerRepository
@@ -46,8 +50,12 @@ class TerminalViewModel(
     private val linuxRuntime: LinuxRuntime,
     private val remoteServers: RemoteServerRepository,
     private val workspaceCatalog: SessionWorkspaceCatalog,
+    private val transcriptStore: TerminalTranscriptStore? = null,
 ) : ViewModel() {
     private var initialized = false
+
+    private val _recentSnapshots = MutableStateFlow(transcriptStore?.listRecent().orEmpty())
+    val recentSnapshots: StateFlow<List<TerminalTranscriptSnapshot>> = _recentSnapshots.asStateFlow()
 
     val firstUseGuidesShown: StateFlow<Set<String>> = firstUseGuidePreferences.firstUseGuidesShown
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
@@ -222,14 +230,80 @@ class TerminalViewModel(
         }
     }
 
-    fun switchSession(id: String) = terminalManager.switchTo(id)
+    fun switchSession(id: String) {
+        captureActiveSnapshot()
+        terminalManager.switchTo(id)
+    }
 
     fun closeSession(id: String, onResult: ((Boolean) -> Unit)? = null) {
+        captureActiveSnapshot()
         viewModelScope.launch {
             val success = runCatching { terminalManager.closeSession(id) }
                 .onFailure { _error.value = it.message ?: context.getString(R.string.terminal_error_close_session) }
                 .isSuccess
             onResult?.invoke(success)
+        }
+    }
+
+    fun captureActiveSnapshot() {
+        val store = transcriptStore ?: return
+        val handle = handles.value.firstOrNull { it.id == activeId.value } ?: handles.value.firstOrNull() ?: return
+        val transcript = runCatching {
+            handle.termuxSession.emulator?.screen?.transcriptTextWithoutJoinedLines
+        }.getOrNull().orEmpty()
+        if (transcript.isBlank()) return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) {
+                store.save(
+                    sessionId = handle.id,
+                    label = handle.label,
+                    distroId = handle.distributionId,
+                    workingDirectory = handle.workingDirectory,
+                    rawTranscript = transcript,
+                )
+            }
+            _recentSnapshots.value = withContext(Dispatchers.IO) { store.listRecent() }
+        }
+    }
+
+    fun reopenFromSnapshot(snapshot: TerminalTranscriptSnapshot) {
+        createSession(
+            label = "${snapshot.label}(恢复)",
+            workingDirectory = snapshot.workingDirectory,
+            distroId = snapshot.distroId,
+        )
+        dismissSnapshot(snapshot.sessionId)
+    }
+
+    fun dismissSnapshot(sessionId: String) {
+        val store = transcriptStore ?: return
+        viewModelScope.launch {
+            _recentSnapshots.value = withContext(Dispatchers.IO) {
+                store.delete(sessionId)
+                store.listRecent()
+            }
+        }
+    }
+
+    fun clearAllSnapshots() {
+        val store = transcriptStore ?: return
+        viewModelScope.launch {
+            withContext(Dispatchers.IO) { store.clearAll() }
+            _recentSnapshots.value = emptyList()
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        val store = transcriptStore ?: return
+        val handle = handles.value.firstOrNull { it.id == activeId.value } ?: handles.value.firstOrNull() ?: return
+        val transcript = runCatching {
+            handle.termuxSession.emulator?.screen?.transcriptTextWithoutJoinedLines
+        }.getOrNull().orEmpty()
+        if (transcript.isNotBlank()) {
+            runCatching {
+                store.save(handle.id, handle.label, handle.distributionId, handle.workingDirectory, transcript)
+            }
         }
     }
 

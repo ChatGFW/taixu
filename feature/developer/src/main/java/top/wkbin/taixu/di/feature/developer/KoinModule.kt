@@ -2,6 +2,7 @@ package top.wkbin.taixu.di.feature.developer
 
 import org.koin.dsl.module
 import top.wkbin.taixu.ui.developer.DeveloperViewModel
+import top.wkbin.taixu.ui.developer.RuntimeReliabilityViewModel
 import top.wkbin.taixu.ui.developer.SessionDiagnosticsViewModel
 import org.koin.core.module.dsl.viewModel
 
@@ -22,6 +23,16 @@ val featureDeveloperModule = module {
             toolManager = get(),
             logger = get(),
             embeddedAdbManager = get(),
+        )
+    }
+    viewModel<RuntimeReliabilityViewModel> {
+        RuntimeReliabilityViewModel(
+            recoveryCoordinator = get(),
+            safeModeTracker = get(),
+            lkgStore = get(),
+            snapshotArchive = get(),
+            pathManager = get(),
+            runtimePreferences = get(),
         )
     }
 }

@@ -262,41 +262,15 @@ internal fun LocalDeveloperScreen(
                 onClearLogs = { viewModel?.clearAgentLogs() },
             )
 
-            SectionHeader("命令诊断", "在隔离的 Linux 环境中执行一次性 Shell 命令")
-            RuntimeCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    IconTile(RuntimeIconName.Terminal)
-                    Column(Modifier.weight(1f)) {
-                        Text("Shell Runner", style = RuntimeTheme.typography.titleMedium)
-                        Text("适合快速诊断，不会创建持久终端会话", style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                RuntimeFilledTextField(
-                    value = commandInput,
-                    onValueChange = { arg0 -> viewModel?.onCommandInputChanged(arg0) },
-                    modifier = Modifier.fillMaxWidth(),
-                    labelText = resolveLocalizedString("Shell 命令"),
-                    singleLine = true,
-                    textStyle = RuntimeTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                )
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = { viewModel?.runCommand() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                    RuntimeIcon(RuntimeIconName.Play, Modifier.size(18.dp)); Spacer(Modifier.size(7.dp)); Text("执行命令")
-                }
-                commandResult?.let { result ->
-                    Spacer(Modifier.height(14.dp))
-                    val sem = semanticColors()
-                    Column(
-                        Modifier.fillMaxWidth().squircleBackground(sem.terminalSurface, 16.dp).padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text("exit ${result.exitCode}  •  ${result.durationMs} ms", style = RuntimeTheme.typography.labelMedium, color = if (result.exitCode == 0) sem.success else RuntimeTheme.colorScheme.error)
-                        Text(result.stdout.ifBlank { "(no stdout)" }, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = sem.terminalText)
-                        if (result.stderr.isNotBlank()) { Text(result.stderr, style = RuntimeTheme.typography.bodySmall, fontFamily = FontFamily.Monospace, color = RuntimeTheme.colorScheme.error) }
-                    }
-                }
-            }
+            RuntimeReliabilityPanel()
+
+            DeveloperShellRunnerCard(
+                commandInput = commandInput,
+                busy = busy,
+                commandResult = commandResult,
+                onCommandInputChanged = { viewModel?.onCommandInputChanged(it) },
+                onRunCommand = { viewModel?.runCommand() },
+            )
             Spacer(Modifier.height(8.dp))
         }
     }

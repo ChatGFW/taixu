@@ -40,6 +40,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.roundToInt
 import org.koin.compose.viewmodel.koinViewModel
@@ -159,6 +161,10 @@ fun TerminalScreen(
         bridge.terminalView?.onScreenUpdated()
     }
 
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        viewModel?.captureActiveSnapshot()
+    }
+
     val navigateBack = {
         if (!isLeaving) {
             isLeaving = true
@@ -190,6 +196,7 @@ fun TerminalScreen(
             )
 
             TerminalRestoreWarnings(viewModel)
+            TerminalSnapshotBanner(viewModel)
 
             Box(
                 modifier = Modifier

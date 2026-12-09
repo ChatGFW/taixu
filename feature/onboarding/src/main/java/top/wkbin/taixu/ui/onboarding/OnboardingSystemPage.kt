@@ -36,6 +36,7 @@ import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 import androidx.compose.foundation.layout.heightIn
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator
+import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 
 private data class SetupOption(val id: String, val label: String)
@@ -49,6 +50,8 @@ internal fun SystemSetupPage(viewModel: OnboardingViewModel?, modifier: Modifier
     val state by viewModel?.runtimeState?.collectAsStateWithLifecycle() ?: previewStateOf(RuntimeState.Ready)
     val importing by viewModel?.isImporting?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val importError by viewModel?.importError?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val mirrorLatencies by viewModel?.mirrorLatencies?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val probingMirrors by viewModel?.probingMirrors?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val installing = state is RuntimeState.Initializing || importing
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
@@ -76,6 +79,60 @@ internal fun SystemSetupPage(viewModel: OnboardingViewModel?, modifier: Modifier
                     enabled = !installing) { viewModel?.selectDistribution(it) }
                 SetupDropdown(stringResource(R.string.onboarding_mirror), mirror, mirrorOptions,
                     enabled = !installing) { viewModel?.selectMirror(it) }
+            }
+        }
+        item {
+            RuntimeCard(
+                containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+                contentPadding = PaddingValues(12.dp),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (probingMirrors) "正在并发测速各镜像节点…" else "镜像源实时连通性探测",
+                            style = RuntimeTheme.typography.titleSmall,
+                            color = RuntimeTheme.colorScheme.onSurface,
+                        )
+                        RuntimeOutlinedButton(
+                            onClick = { viewModel?.probeMirrors() },
+                            enabled = !probingMirrors && !installing,
+                        ) {
+                            Text(if (mirrorLatencies.isEmpty()) "一键测速" else "重新测速")
+                        }
+                    }
+                    if (mirrorLatencies.isNotEmpty()) {
+                        val reachable = mirrorLatencies.filter { it.reachable }
+                        val reachableText = reachable
+                            .take(4)
+                            .joinToString(" · ") { "${it.label}(${it.channel}) ${it.latencyMs}ms" }
+                            .ifBlank { "暂未探测到可达镜像，请检查网络或切换镜像线路" }
+                        Text(
+                            text = reachableText,
+                            style = RuntimeTheme.typography.bodySmall,
+                            color = if (reachable.isNotEmpty()) {
+                                RuntimeTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                RuntimeTheme.colorScheme.error
+                            },
+                        )
+                        val fastestOci = reachable.firstOrNull { it.channel == "OCI" }
+                        val recommended = when {
+                            fastestOci?.id == "daocloud" -> "china" to "国内加速（DaoCloud）"
+                            fastestOci?.id == "dockerhub" -> "official" to "官方源（Docker Hub）"
+                            reachable.isNotEmpty() -> "auto" to "自动优选"
+                            else -> null
+                        }
+                        if (recommended != null && recommended.first != mirror && !installing) {
+                            RuntimeTextButton(
+                                onClick = { viewModel?.selectMirror(recommended.first) },
+                            ) { Text("切换至推荐线路：${recommended.second}") }
+                        }
+                    }
+                }
             }
         }
         if (state is RuntimeState.Initializing) {

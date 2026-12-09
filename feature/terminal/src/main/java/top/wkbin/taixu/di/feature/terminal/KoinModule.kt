@@ -17,6 +17,7 @@ val featureTerminalModule = module {
             linuxRuntime = get(),
             remoteServers = get(),
             workspaceCatalog = get(),
+            transcriptStore = getOrNull(),
         )
     }
 }

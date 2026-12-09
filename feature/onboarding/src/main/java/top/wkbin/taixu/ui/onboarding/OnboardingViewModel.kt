@@ -31,6 +31,8 @@ import top.wkbin.taixu.core.model.PluginBundle
 import top.wkbin.taixu.core.tools.AiProfileBackupCodec
 import top.wkbin.taixu.core.tools.AiProfileWriter
 import top.wkbin.taixu.core.tools.ToolManager
+import top.wkbin.taixu.runtime.rootfs.MirrorLatencyItem
+import top.wkbin.taixu.runtime.rootfs.RootfsMirrorProbeService
 import top.wkbin.taixu.runtime.tools.InstallEvent
 
 data class OnboardingStatus(val loaded: Boolean = false, val completed: Boolean = false)
@@ -43,6 +45,7 @@ class OnboardingViewModel(
     private val modelDiscovery: AgentModelDiscovery,
     private val profileWriter: AiProfileWriter,
     private val profileBackupCodec: AiProfileBackupCodec,
+    private val mirrorProbeService: RootfsMirrorProbeService? = null,
 ) : ViewModel() {
     val providerCatalog = providerCatalogRepository.providers
 
@@ -86,6 +89,22 @@ class OnboardingViewModel(
     val isImporting = _isImporting.asStateFlow()
     private val _importError = MutableStateFlow<String?>(null)
     val importError = _importError.asStateFlow()
+    private val _mirrorLatencies = MutableStateFlow<List<MirrorLatencyItem>>(emptyList())
+    val mirrorLatencies: StateFlow<List<MirrorLatencyItem>> = _mirrorLatencies.asStateFlow()
+    private val _probingMirrors = MutableStateFlow(false)
+    val probingMirrors: StateFlow<Boolean> = _probingMirrors.asStateFlow()
+
+    fun probeMirrors() {
+        val service = mirrorProbeService ?: return
+        if (_probingMirrors.value) return
+        viewModelScope.launch {
+            _probingMirrors.value = true
+            _mirrorLatencies.value = runCatching {
+                service.probeMirrors(_distribution.value)
+            }.getOrDefault(emptyList())
+            _probingMirrors.value = false
+        }
+    }
 
     init {
         viewModelScope.launch {

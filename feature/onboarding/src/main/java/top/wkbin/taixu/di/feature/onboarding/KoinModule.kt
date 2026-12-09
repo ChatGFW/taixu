@@ -15,6 +15,7 @@ val featureOnboardingModule = module {
             modelDiscovery = get(),
             profileWriter = get(),
             profileBackupCodec = get(),
+            mirrorProbeService = getOrNull(),
         )
     }
 }

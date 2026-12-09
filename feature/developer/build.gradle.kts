@@ -11,5 +11,6 @@ dependencies {
     implementation(project(":core:datastore"))
     implementation(project(":tools"))
     implementation(project(":runtime"))
+    implementation(libs.androidx.activity.compose)
     testImplementation(libs.junit)
 }
