@@ -6,6 +6,7 @@ import android.os.Build
 import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
+import top.wkbin.taixu.core.common.text.safeTake
 
 /**
  * 内存级无障碍节点树直读器（对齐 Twoyi 0.7.5 `readTree -> RawDeviceState` 混合感知）：
@@ -91,7 +92,14 @@ object AccessibilityNodeTreeReader {
 
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
-        val text = node.text?.toString()?.trim().orEmpty()
+        val rawText = node.text?.toString()?.trim().orEmpty()
+        val text = if (node.isPassword) {
+            ""
+        } else {
+            rawText.ifEmpty {
+                AccessibilityEventTextCache.textFor(node)?.trim().orEmpty()
+            }
+        }
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
         val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             node.hintText?.toString()?.trim().orEmpty()
@@ -151,7 +159,7 @@ object AccessibilityNodeTreeReader {
             if (observation.packageName.isNotBlank()) {
                 append("当前应用：").append(observation.packageName)
                 if (observation.activityName.isNotBlank()) {
-                    append("（").append(observation.activityName.take(40)).append('）')
+                    append("（").append(observation.activityName.safeTake(40)).append('）')
                 }
                 appendLine()
             }
@@ -160,8 +168,8 @@ object AccessibilityNodeTreeReader {
                 val rx = ((node.centerX.toLong() * 1000L) / w).coerceIn(0L, 1000L)
                 val ry = ((node.centerY.toLong() * 1000L) / h).coerceIn(0L, 1000L)
                 append("[#").append(node.id).append("] ")
-                val safeText = ScreenPiiMasker.mask(node.text).replace('\n', ' ').take(48)
-                val safeDesc = ScreenPiiMasker.mask(node.contentDesc).replace('\n', ' ').take(48)
+                val safeText = ScreenPiiMasker.mask(node.text).replace('\n', ' ').safeTake(48)
+                val safeDesc = ScreenPiiMasker.mask(node.contentDesc).replace('\n', ' ').safeTake(48)
                 if (safeText.isNotBlank()) append("text=\"").append(safeText).append("\" ")
                 if (safeDesc.isNotBlank() && safeDesc != safeText) append("desc=\"").append(safeDesc).append("\" ")
                 val shortId = node.resourceId.substringAfterLast('/')

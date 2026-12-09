@@ -23,6 +23,7 @@ import top.wkbin.taixu.harness.ApiMessage
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessMessage
 import top.wkbin.taixu.harness.ProviderClient
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.SkillSuggestion
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.ToolResult
@@ -164,22 +165,22 @@ class SkillEvolutionAdvisor(
             val sb = StringBuilder()
             messages.drop(lastUserIndex).forEach { msg ->
                 when (msg) {
-                    is UserMessage -> sb.append("[用户请求]\n").append(msg.text.take(2000)).append('\n')
+                    is UserMessage -> sb.append("[用户请求]\n").append(msg.text.safeTake(2000)).append('\n')
                     is ToolCall -> sb.append("[调用工具] ")
                         .append(msg.tool.name)
                         .append(' ')
-                        .append(msg.args.toString().take(200))
+                        .append(msg.args.toString().safeTake(200))
                         .append('\n')
                     is ToolResult -> sb.append("[工具结果] success=")
                         .append(msg.success)
                         .append(" 输出摘录：")
-                        .append(msg.output.take(300).replace('\n', ' '))
+                        .append(msg.output.safeTake(300).replace('\n', ' '))
                         .append('\n')
-                    is AssistantText -> sb.append("[助手结论]\n").append(msg.text.take(1500)).append('\n')
+                    is AssistantText -> sb.append("[助手结论]\n").append(msg.text.safeTake(1500)).append('\n')
                     else -> {}
                 }
             }
-            return sb.toString().takeIf { it.isNotBlank() }?.take(MAX_DIGEST_CHARS)
+            return sb.toString().takeIf { it.isNotBlank() }?.safeTake(MAX_DIGEST_CHARS)
         }
 
         internal fun buildAdvisorUserPrompt(digest: String, skills: List<AgentSkill>): String = buildString {
@@ -191,7 +192,7 @@ class SkillEvolutionAdvisor(
             } else {
                 skills.forEach { skill ->
                     append("- ").append(skill.name).append("（id=").append(skill.id).append("）：")
-                        .append(skill.description.take(80)).append('\n')
+                        .append(skill.description.safeTake(80)).append('\n')
                 }
             }
             append("\n请按系统提示的规则只输出一个 JSON 对象。")
@@ -226,11 +227,11 @@ class SkillEvolutionAdvisor(
             }.getOrNull()?.let { proposal ->
                 // 内容上限护栏：异常模型输出不至于撑爆转写与上下文
                 proposal.copy(
-                    name = proposal.name.take(20),
-                    description = proposal.description.take(80),
-                    trigger = proposal.trigger?.take(20),
-                    system_prompt = proposal.systemPrompt.take(8000),
-                    reason = proposal.reason.take(200),
+                    name = proposal.name.safeTake(20),
+                    description = proposal.description.safeTake(80),
+                    trigger = proposal.trigger?.safeTake(20),
+                    system_prompt = proposal.systemPrompt.safeTake(8000),
+                    reason = proposal.reason.safeTake(200),
                 )
             }
         }

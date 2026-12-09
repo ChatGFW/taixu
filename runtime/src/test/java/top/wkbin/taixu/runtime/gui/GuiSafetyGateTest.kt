@@ -215,4 +215,37 @@ class GuiSafetyGateTest {
         val clearedText = clipboard.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
         assertEquals("", clearedText)
     }
+
+    @Test
+    fun disambiguatesSensitiveActionWordsAndEnforcesLocaleAndActionDeadline() {
+        // 剥离边缘噪声后识别确认词，放行只读历史/非出站入口
+        assertEquals("确认支付", GuiSafetyRules.detectSensitiveConfirmWord("确认支付 ¥23.50"))
+        assertEquals("去付款", GuiSafetyRules.detectSensitiveConfirmWord("去付款 >"))
+        assertEquals("发送", GuiSafetyRules.detectSensitiveConfirmWord("发送(3)"))
+        assertEquals("pay", GuiSafetyRules.detectSensitiveConfirmWord(resourceId = "com.shop:id/payButton"))
+
+        assertEquals(null, GuiSafetyRules.detectSensitiveConfirmWord("支付宝"))
+        assertEquals(null, GuiSafetyRules.detectSensitiveConfirmWord("购买记录"))
+        assertEquals(null, GuiSafetyRules.detectSensitiveConfirmWord("获取验证码"))
+        assertEquals(null, GuiSafetyRules.detectSensitiveConfirmWord("payment history"))
+        assertEquals(null, GuiSafetyRules.detectSensitiveConfirmWord("buyer profile", resourceId = "com.app:id/display"))
+
+        // 英文/简中按标题白名单放行非敏感设置页；繁中/其他 Locale 保守整包拦截
+        assertFalse(GuiSafetyRules.isProtectedPage("com.android.settings", listOf("WLAN"), java.util.Locale.SIMPLIFIED_CHINESE))
+        assertTrue(GuiSafetyRules.isProtectedPage("com.android.settings", listOf("WLAN"), java.util.Locale.TRADITIONAL_CHINESE))
+        assertTrue(GuiSafetyRules.isProtectedPage("com.android.settings", listOf("WLAN"), java.util.Locale.JAPANESE))
+
+        assertTrue(GuiSafetyRules.isSearchInput("android.widget.SearchView", imeSearch = false))
+        assertFalse(GuiSafetyRules.isSearchInput("android.widget.EditText", imeSearch = false))
+        assertTrue(GuiSafetyRules.isSearchInput("android.widget.EditText", imeSearch = true))
+
+        // ActionDeadline：超期前允许，超时拒绝并阻止物理派发
+        var clock = 1_000L
+        val deadline = GuiActionDeadline(deadlineElapsedMs = 1_500L, nowElapsedMs = { clock })
+        assertTrue(deadline.permits())
+        clock = 1_500L
+        assertFalse(deadline.permits())
+        val failed = runCatching { deadline.markBeforeDispatch() }.exceptionOrNull()
+        assertTrue(failed is GuiActionDeadline.Expired)
+    }
 }

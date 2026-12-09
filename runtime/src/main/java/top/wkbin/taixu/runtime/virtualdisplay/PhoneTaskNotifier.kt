@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import top.wkbin.taixu.core.common.text.safeTake
 
 /**
  * 分身任务通知：通道 twin_task_progress|result|need，通知 id 71/72/73。
@@ -26,7 +27,7 @@ internal class PhoneTaskNotifier(private val context: Context) {
         // 正文「短标题 · 第 N 步」，标题为任务名。
         val body = buildString {
             val label = step.trim()
-            if (label.isNotEmpty()) append(label.take(40))
+            if (label.isNotEmpty()) append(label.safeTake(40))
             if (stepIndex > 0) {
                 if (isNotEmpty()) append(" · ")
                 append("第").append(stepIndex).append("步")
@@ -36,7 +37,7 @@ internal class PhoneTaskNotifier(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_PROGRESS)
             .setSmallIcon(smallIcon())
             .setContentTitle(title.ifBlank { "分身任务进行中" })
-            .setContentText(body.take(80))
+            .setContentText(body.safeTake(80))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(0, 0, true)
@@ -59,8 +60,8 @@ internal class PhoneTaskNotifier(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_NEED)
             .setSmallIcon(smallIcon())
             .setContentTitle("分身任务已暂停")
-            .setContentText(body.take(80))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(200)))
+            .setContentText(body.safeTake(80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.safeTake(200)))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -81,8 +82,8 @@ internal class PhoneTaskNotifier(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_NEED)
             .setSmallIcon(smallIcon())
             .setContentTitle("分身需要你接手")
-            .setContentText(body.take(80))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(200)))
+            .setContentText(body.safeTake(80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.safeTake(200)))
             .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(launchIntent())
@@ -138,8 +139,8 @@ internal class PhoneTaskNotifier(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_NEED)
             .setSmallIcon(smallIcon())
             .setContentTitle(title)
-            .setContentText(body.take(80))
-            .setStyle(NotificationCompat.BigTextStyle().bigText((body.take(160) + "\n" + detail).take(220)))
+            .setContentText(body.safeTake(80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText((body.safeTake(160) + "\n" + detail).safeTake(220)))
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -165,8 +166,8 @@ internal class PhoneTaskNotifier(private val context: Context) {
         val builder = NotificationCompat.Builder(context, CHANNEL_RESULT)
             .setSmallIcon(smallIcon())
             .setContentTitle(title)
-            .setContentText(body.take(80))
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body.take(200)))
+            .setContentText(body.safeTake(80))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body.safeTake(200)))
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(launchIntent())

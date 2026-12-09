@@ -45,8 +45,12 @@ internal object TwinPhonePip {
     @Volatile
     var cachedPipMode: TwinPhonePipMode = TwinPhonePipMode.TASK_ONLY
 
+    @Volatile
+    var cachedVirtualDisplayEnabled: Boolean = false
+
     /** 按用户「离开时画中画」策略决定是否进入系统 PiP。 */
     fun shouldOfferPip(): Boolean {
+        if (!cachedVirtualDisplayEnabled) return false
         return when (cachedPipMode) {
             TwinPhonePipMode.OFF -> false
             TwinPhonePipMode.ALWAYS -> TwinPhonePresence.phoneSurfaceOpen.value ||

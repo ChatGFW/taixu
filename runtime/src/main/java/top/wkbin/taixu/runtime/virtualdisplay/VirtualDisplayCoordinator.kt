@@ -38,6 +38,7 @@ class VirtualDisplayCoordinator(
     privilegeManager: PrivilegeManager,
     private val logger: AppLogger,
     private val accessibilityEnabler: top.wkbin.taixu.runtime.gui.GuiAccessibilityEnabler? = null,
+    private val twinPhonePreferences: top.wkbin.taixu.core.datastore.TwinPhonePreferences? = null,
 ) {
 
     private val sessions = ConcurrentHashMap<String, ShowerController>()
@@ -104,6 +105,10 @@ class VirtualDisplayCoordinator(
     }
 
     private suspend fun ensureDisplayLocked(sessionId: String, bitrateKbps: Int?): Int? {
+        if (twinPhonePreferences?.isVirtualDisplayEnabled() == false) {
+            creationFailures[sessionId] = "虚拟屏分身已在设置中禁用；请前往设置 → 手机操作模型启用"
+            return null
+        }
         // 手机任务全局单飞期间禁止另建 VD，避免双屏抢 Surface 黑屏。
         val owner = phoneTasks.activeSession()
         if (owner != null && owner != sessionId) {

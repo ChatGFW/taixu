@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import top.wkbin.taixu.core.common.text.safeTake
 
 /**
  * Cross-module bridge for the workflow HUD overlay.
@@ -68,7 +69,7 @@ class WorkflowGuiHudBridge() {
             current?.copy(
                 nodeTitle = nodeTitle,
                 stepLabel = stepLabel,
-                detail = detail.take(240),
+                detail = detail.safeTake(240),
                 phase = if (current.phase == Phase.ACTING) Phase.ACTING else Phase.THINKING,
                 overlayVisible = screenOpDepth.get() == 0,
             )
@@ -80,7 +81,7 @@ class WorkflowGuiHudBridge() {
             current?.copy(
                 phase = Phase.THINKING,
                 stepLabel = stepLabel,
-                detail = detail.take(240),
+                detail = detail.safeTake(240),
                 overlayVisible = screenOpDepth.get() == 0,
             )
         }
@@ -124,7 +125,7 @@ class WorkflowGuiHudBridge() {
             current?.copy(
                 phase = if (success) Phase.SUCCESS else Phase.FAILED,
                 stepLabel = if (success) "已完成" else "失败",
-                detail = message.take(280),
+                detail = message.safeTake(280),
                 overlayVisible = true,
                 active = false,
             )
@@ -138,7 +139,7 @@ class WorkflowGuiHudBridge() {
             current?.copy(
                 phase = Phase.CANCELLED,
                 stepLabel = "已停止",
-                detail = message.take(280),
+                detail = message.safeTake(280),
                 overlayVisible = true,
                 active = false,
             )

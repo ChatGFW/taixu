@@ -2,6 +2,7 @@ package top.wkbin.taixu.runtime.virtualdisplay
 
 import android.content.Context
 import android.content.Intent
+import top.wkbin.taixu.core.common.text.safeTake
 
 /**
  * 分身任务通知与暂停/继续入口（从 [VirtualDisplayCoordinator] 拆出，压尺寸棘轮）。
@@ -22,7 +23,7 @@ internal class PhoneTaskPublisher(
 
     /** 进度通知标题用整单任务名，步骤文案放正文。 */
     fun setTaskTitle(title: String?) {
-        taskTitle = title?.trim()?.take(40)?.ifBlank { DEFAULT_TITLE } ?: DEFAULT_TITLE
+        taskTitle = title?.trim()?.safeTake(40)?.ifBlank { DEFAULT_TITLE } ?: DEFAULT_TITLE
     }
 
     fun progress(step: String, stepIndex: Int = 0) {

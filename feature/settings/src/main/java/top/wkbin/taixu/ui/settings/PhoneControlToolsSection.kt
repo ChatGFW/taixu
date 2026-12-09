@@ -28,6 +28,7 @@ import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.datastore.TwinPhonePipMode
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeCard
+import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeRadioPreference
 import top.wkbin.taixu.ui.components.RuntimeSectionTitle
@@ -36,6 +37,8 @@ import top.wkbin.taixu.ui.settings.LocalizedText as Text
 
 @Composable
 internal fun PhoneControlToolsSection(
+    virtualDisplayEnabled: Boolean,
+    onToggleVirtualDisplay: (Boolean) -> Unit,
     pipMode: TwinPhonePipMode,
     onSelectPipMode: (TwinPhonePipMode) -> Unit,
 ) {
@@ -45,8 +48,18 @@ internal fun PhoneControlToolsSection(
     var showTrajectoryViewer by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RuntimeSectionTitle("离开时画中画与文件诊断")
-        RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
+        RuntimeSectionTitle("虚拟屏分身与文件诊断")
+        RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
+            ToggleRow(
+                icon = RuntimeIconName.Phone,
+                title = "启用虚拟屏分身",
+                subtitle = "关闭后隐藏聊天页顶部「分身」切换入口、不拉起虚拟屏服务并禁用虚拟屏工具",
+                checked = virtualDisplayEnabled,
+                change = onToggleVirtualDisplay,
+            )
+        }
+        if (virtualDisplayEnabled) {
+            RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
             RuntimeRadioPreference(
                 title = "总是启用画中画",
                 summary = "停留在分身页或任务运行中离开太墟时，自动收成系统小窗",
@@ -65,6 +78,7 @@ internal fun PhoneControlToolsSection(
                 selected = pipMode == TwinPhonePipMode.OFF,
                 onClick = { onSelectPipMode(TwinPhonePipMode.OFF) },
             )
+        }
         }
         RuntimeCard(modifier = Modifier.fillMaxWidth()) {
             Column(

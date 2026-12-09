@@ -25,6 +25,7 @@ internal class PhoneAgentStepExecutor(
         val success: Boolean,
         val message: String,
         val resolvedRelativePoint: Pair<Int, Int>? = null,
+        val resolvedNode: GuiNode? = null,
     )
 
     suspend fun perform(
@@ -45,27 +46,32 @@ internal class PhoneAgentStepExecutor(
             return toolkit.execute(session, primitive, canInject)
         }
 
-        fun resolveTargetPixels(rawX: Int, rawY: Int, index: Int?): Pair<Pair<Int, Int>, Pair<Int, Int>?>? {
+        fun resolveTargetPixels(rawX: Int, rawY: Int, index: Int?): Triple<Pair<Int, Int>, Pair<Int, Int>, GuiNode?>? {
             if (index != null) {
                 val node = observation?.nodes?.firstOrNull { it.id == index } ?: return null
                 val relX = ((node.centerX.toLong() * 1000L) / (size.first - 1).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
                 val relY = ((node.centerY.toLong() * 1000L) / (size.second - 1).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
-                return (node.centerX to node.centerY) to (relX to relY)
+                return Triple(node.centerX to node.centerY, relX to relY, node)
             }
             if (rawX !in 0..1000 || rawY !in 0..1000) return null
-            return (phoneAgentPoint(rawX, size.first) to phoneAgentPoint(rawY, size.second)) to (rawX to rawY)
+            val px = phoneAgentPoint(rawX, size.first)
+            val py = phoneAgentPoint(rawY, size.second)
+            val hitNode = observation?.nodes
+                ?.filter { !it.bounds.isEmpty && it.bounds.contains(px, py) }
+                ?.minByOrNull { it.bounds.width().toLong() * it.bounds.height().toLong() }
+            return Triple(px to py, rawX to rawY, hitNode)
         }
 
-        suspend fun focusIndexedFieldIfRequested(index: Int?): Pair<ActionExecOutcome?, Pair<Int, Int>?> {
-            if (index == null) return null to null
+        suspend fun focusIndexedFieldIfRequested(index: Int?): Triple<ActionExecOutcome?, Pair<Int, Int>?, GuiNode?> {
+            if (index == null) return Triple(null, null, null)
             val node: GuiNode = observation?.nodes?.firstOrNull { it.id == index }
-                ?: return ActionExecOutcome(false, "当前画面不存在 index=$index 的控件，请重新观察索引列表或改用坐标") to null
+                ?: return Triple(ActionExecOutcome(false, "当前画面不存在 index=$index 的控件，请重新观察索引列表或改用坐标"), null, null)
             val relX = ((node.centerX.toLong() * 1000L) / (size.first - 1).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
             val relY = ((node.centerY.toLong() * 1000L) / (size.second - 1).coerceAtLeast(1)).toInt().coerceIn(0, 1000)
             val tapRes = executePrimitive(GuiPrimitive.Tap(node.centerX, node.centerY))
-            if (!tapRes.success) return ActionExecOutcome(false, "聚焦控件 [#$index] 失败：${tapRes.message}") to null
+            if (!tapRes.success) return Triple(ActionExecOutcome(false, "聚焦控件 [#$index] 失败：${tapRes.message}"), null, null)
             delay(180)
-            return null to (relX to relY)
+            return Triple(null, relX to relY, node)
         }
 
         return when (action) {
@@ -73,19 +79,19 @@ internal class PhoneAgentStepExecutor(
                 val resolved = resolveTargetPixels(action.x, action.y, action.index)
                     ?: return ActionExecOutcome(false, "找不到 index=${action.index} 的控件，请核对当前索引列表")
                 val res = executePrimitive(GuiPrimitive.Tap(resolved.first.first, resolved.first.second))
-                ActionExecOutcome(res.success, res.message, resolved.second)
+                ActionExecOutcome(res.success, res.message, resolved.second, resolved.third)
             }
             is PhoneAgentAction.DoubleTap -> {
                 val resolved = resolveTargetPixels(action.x, action.y, action.index)
                     ?: return ActionExecOutcome(false, "找不到 index=${action.index} 的控件，请核对当前索引列表")
                 val res = executePrimitive(GuiPrimitive.DoubleTap(resolved.first.first, resolved.first.second))
-                ActionExecOutcome(res.success, res.message, resolved.second)
+                ActionExecOutcome(res.success, res.message, resolved.second, resolved.third)
             }
             is PhoneAgentAction.LongPress -> {
                 val resolved = resolveTargetPixels(action.x, action.y, action.index)
                     ?: return ActionExecOutcome(false, "找不到 index=${action.index} 的控件，请核对当前索引列表")
                 val res = executePrimitive(GuiPrimitive.LongPress(resolved.first.first, resolved.first.second))
-                ActionExecOutcome(res.success, res.message, resolved.second)
+                ActionExecOutcome(res.success, res.message, resolved.second, resolved.third)
             }
             is PhoneAgentAction.Swipe -> {
                 val res = executePrimitive(
@@ -99,20 +105,20 @@ internal class PhoneAgentStepExecutor(
                 ActionExecOutcome(res.success, res.message)
             }
             is PhoneAgentAction.Type -> {
-                val (focusErr, focusRel) = focusIndexedFieldIfRequested(action.index)
+                val (focusErr, focusRel, focusNode) = focusIndexedFieldIfRequested(action.index)
                 if (focusErr != null) return focusErr
                 val res = toolkit.setText(session, action.text, canInject)
-                ActionExecOutcome(res.success, res.message, focusRel)
+                ActionExecOutcome(res.success, res.message, focusRel, focusNode)
             }
             is PhoneAgentAction.TypeSecret -> {
                 val vault = services?.secretVault
                     ?: return ActionExecOutcome(false, "零明文凭据保险箱未初始化")
                 val secret = vault.resolveSecret(action.secretId)
                     ?: return ActionExecOutcome(false, "未找到凭据 ID「${action.secretId}」，请检查可用凭据列表或改用 Take_over")
-                val (focusErr, focusRel) = focusIndexedFieldIfRequested(action.index)
+                val (focusErr, focusRel, focusNode) = focusIndexedFieldIfRequested(action.index)
                 if (focusErr != null) return focusErr
                 val res = toolkit.typeSecret(session, secret, canInject)
-                ActionExecOutcome(res.success, "${res.message} (id=${action.secretId})", focusRel)
+                ActionExecOutcome(res.success, "${res.message} (id=${action.secretId})", focusRel, focusNode)
             }
             is PhoneAgentAction.Launch -> {
                 val requested = action.app.trim()

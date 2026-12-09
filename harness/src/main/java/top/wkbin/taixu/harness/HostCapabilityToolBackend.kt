@@ -61,6 +61,7 @@ class HostCapabilityToolBackend(
     private val secretRedactor: SecretRedactor,
     private val eventBus: HarnessEventBus? = null,
     private val phoneSkillCoordinator: PhoneSkillCoordinator? = null,
+    private val twinPhonePreferences: top.wkbin.taixu.core.datastore.TwinPhonePreferences? = null,
 ) : ToolBackend<HostToolRequest, Pair<Boolean, String>> {
 
     override suspend fun execute(request: HostToolRequest): Pair<Boolean, String> {
@@ -99,7 +100,11 @@ class HostCapabilityToolBackend(
             }
         }
         val manager = privilegeManager ?: return false to "未初始化宿主权限执行器"
+        val virtualScreenEnabled = twinPhonePreferences?.isVirtualDisplayEnabled() ?: true
         if (VirtualScreenHostActions.handles(action)) {
+            if (!virtualScreenEnabled) {
+                return false to "虚拟屏分身已在设置中禁用；请前往设置 → 手机操作模型启用，或直接操作主屏。"
+            }
             return virtualScreenHostActions { metadata["image_payload"] = it }.execute(action, args)
         }
 
@@ -152,7 +157,7 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_click" -> {
-                refuseMainScreenSteal(args, "screen_click")?.let { return it }
+                refuseMainScreenSteal(args, "screen_click", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val x = JsonArgs.requireInt(args, "x")
                 val y = JsonArgs.requireInt(args, "y")
@@ -163,7 +168,7 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_double_click" -> {
-                refuseMainScreenSteal(args, "screen_double_click")?.let { return it }
+                refuseMainScreenSteal(args, "screen_double_click", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 gui.doubleClick(JsonArgs.requireInt(args, "x"), JsonArgs.requireInt(args, "y")).fold(
                     onSuccess = { true to it },
@@ -171,7 +176,7 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_long_press" -> {
-                refuseMainScreenSteal(args, "screen_long_press")?.let { return it }
+                refuseMainScreenSteal(args, "screen_long_press", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val duration = JsonArgs.optionalLong(args, "duration_ms", 800L, 200L, 5_000L)
                 gui.longPress(JsonArgs.requireInt(args, "x"), JsonArgs.requireInt(args, "y"), duration).fold(
@@ -180,7 +185,7 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_swipe" -> {
-                refuseMainScreenSteal(args, "screen_swipe")?.let { return it }
+                refuseMainScreenSteal(args, "screen_swipe", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val x1 = JsonArgs.requireInt(args, "x1")
                 val y1 = JsonArgs.requireInt(args, "y1")
@@ -194,7 +199,7 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_scroll" -> {
-                refuseMainScreenSteal(args, "screen_scroll")?.let { return it }
+                refuseMainScreenSteal(args, "screen_scroll", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val direction = when (JsonArgs.requireString(args, "direction").lowercase()) {
                     "up" -> ScrollDirection.UP
@@ -211,12 +216,12 @@ class HostCapabilityToolBackend(
                 )
             }
             "screen_input_text", "paste_text" -> {
-                refuseMainScreenSteal(args, action)?.let { return it }
+                refuseMainScreenSteal(args, action, virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 gui.inputText(JsonArgs.requireString(args, "text")).fold({ true to it }, ::guiError)
             }
             "screen_type_secret" -> {
-                refuseMainScreenSteal(args, action)?.let { return it }
+                refuseMainScreenSteal(args, action, virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 val id = JsonArgs.requireString(args, "secret_id").trim()
                 val secret = phoneAgentServices?.secretVault?.resolveSecret(id)
@@ -224,12 +229,12 @@ class HostCapabilityToolBackend(
                 gui.inputSecret(secret).fold({ true to "$it (id=$id)" }, ::guiError)
             }
             "screen_key" -> {
-                refuseMainScreenSteal(args, "screen_key")?.let { return it }
+                refuseMainScreenSteal(args, "screen_key", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 gui.sendKey(JsonArgs.requireString(args, "key")).fold({ true to it }, ::guiError)
             }
             "app_launch" -> {
-                refuseMainScreenSteal(args, "app_launch")?.let { return it }
+                refuseMainScreenSteal(args, "app_launch", virtualScreenEnabled)?.let { return it }
                 val gui = hostGuiController ?: return false to "未初始化 GUI 控制器"
                 gui.launchApp(requireHostIdentifier(args, "package", PACKAGE_NAME)).fold({ true to it }, ::guiError)
             }

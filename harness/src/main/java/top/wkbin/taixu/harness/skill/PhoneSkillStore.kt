@@ -1,7 +1,12 @@
 package top.wkbin.taixu.harness.skill
 
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlinx.serialization.json.Json
+import top.wkbin.taixu.runtime.gui.GuiTaskJournalStore
 
 /**
  * 手机操控技能持久化存储与任务匹配索引。
@@ -80,6 +85,60 @@ class PhoneSkillStore(private val rootDir: File) {
         File(File(rootDir, ".archive"), name).deleteRecursively()
         return deleted
     }
+
+    @Synchronized
+    fun journalFile(): File = File(rootDir, ".task-journal.json")
+
+    @Synchronized
+    fun saveScript(name: String, script: PhoneSkillScript): Result<Unit> = runCatching<Unit> {
+        require(PhoneSkillValidator.NAME_REGEX.matches(name)) { "技能标识不合法：$name" }
+        script.validate()
+        val dir = skillDir(name).apply { mkdirs() }
+        val encoded = PhoneSkillScript.JSON.encodeToString(PhoneSkillScript.serializer(), script) + "\n"
+        val target = File(dir, SCRIPT_FILE)
+        val tmp = File(dir, "$SCRIPT_FILE.tmp")
+        FileOutputStream(tmp).use { out ->
+            out.write(encoded.toByteArray(Charsets.UTF_8))
+            out.fd.sync()
+        }
+        try {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        } catch (_: UnsupportedOperationException) {
+            Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+
+    @Synchronized
+    fun readScript(name: String): PhoneSkillScript? {
+        if (!PhoneSkillValidator.NAME_REGEX.matches(name)) return null
+        val file = File(skillDir(name), SCRIPT_FILE)
+        if (!file.isFile) return null
+        return runCatching {
+            PhoneSkillScript.JSON.decodeFromString(PhoneSkillScript.serializer(), file.readText(Charsets.UTF_8))
+                .also { it.validate() }
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun hasScript(name: String): Boolean =
+        PhoneSkillValidator.NAME_REGEX.matches(name) && File(skillDir(name), SCRIPT_FILE).isFile
+
+    @Synchronized
+    fun deleteScript(name: String): Boolean =
+        PhoneSkillValidator.NAME_REGEX.matches(name) && File(skillDir(name), SCRIPT_FILE).delete()
+
+    fun openTaskJournal(): GuiTaskJournalStore = GuiTaskJournalStore(journalFile())
+
+    @Synchronized
+    fun renameScriptParameter(skillName: String, oldName: String, newName: String): Result<PhoneSkillScript> =
+        runCatching {
+            val existing = readScript(skillName) ?: error("技能「$skillName」尚无确定性脚本")
+            val renamed = existing.renameParameter(oldName, newName)
+            saveScript(skillName, renamed).getOrThrow()
+            renamed
+        }
 
     @Synchronized
     fun getRecord(name: String): PhoneSkillRecord? {
@@ -176,6 +235,7 @@ class PhoneSkillStore(private val rootDir: File) {
     }
 
     companion object {
+        private const val SCRIPT_FILE = "script.json"
         private const val MAX_ARCHIVES_PER_SKILL = 5
         private const val MAX_DRAFTS = 20
     }

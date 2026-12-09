@@ -7,7 +7,12 @@ import kotlinx.serialization.json.jsonPrimitive
  * 主屏 GUI 默认拒绝：防止模型用 app_launch/screen_* 抢走真机前台。
  * 仅当显式 main_screen=true（用户要求操作当前真机）时放行。
  */
-internal fun refuseMainScreenSteal(args: JsonObject, action: String): Pair<Boolean, String>? {
+internal fun refuseMainScreenSteal(
+    args: JsonObject,
+    action: String,
+    virtualScreenEnabled: Boolean = true,
+): Pair<Boolean, String>? {
+    if (!virtualScreenEnabled) return null
     val allow = args["main_screen"]?.jsonPrimitive?.content
         ?.equals("true", ignoreCase = true) == true
     if (allow) return null

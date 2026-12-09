@@ -16,27 +16,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import org.koin.compose.viewmodel.koinViewModel
-import top.wkbin.taixu.core.datastore.AgentPreferences
-import top.wkbin.taixu.core.datastore.GuiSecretMeta
-import top.wkbin.taixu.core.datastore.GuiSecretVault
 import top.wkbin.taixu.core.datastore.PhoneAgentEndpoint
 import top.wkbin.taixu.core.datastore.TwinPhonePipMode
-import top.wkbin.taixu.core.datastore.TwinPhonePreferences
-import top.wkbin.taixu.core.tools.AgentModelConnectionTester
-import top.wkbin.taixu.harness.skill.PhoneSkillRecord
-import top.wkbin.taixu.harness.skill.PhoneSkillStore
 import top.wkbin.taixu.runtime.gui.GuiSafetyMode
 import top.wkbin.taixu.runtime.gui.GuiSafetyUnlocks
-import top.wkbin.taixu.runtime.gui.HostGuiController
 import top.wkbin.taixu.ui.components.NoticeBanner
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeButton
@@ -48,89 +33,8 @@ import top.wkbin.taixu.ui.components.RuntimeSettingsScaffold
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
-import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Scaffold
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
-class PhoneAgentSettingsViewModel(
-    private val preferences: AgentPreferences,
-    private val connectionTester: AgentModelConnectionTester,
-    private val skillStore: PhoneSkillStore? = null,
-    private val guiController: HostGuiController? = null,
-    private val secretVault: GuiSecretVault? = null,
-    private val twinPhonePreferences: TwinPhonePreferences? = null,
-) : ViewModel() {
-    val config: Flow<PhoneAgentEndpoint> = preferences.phoneAgentConfig
-    val pipMode: Flow<TwinPhonePipMode> = twinPhonePreferences?.pipMode ?: kotlinx.coroutines.flow.flowOf(TwinPhonePipMode.TASK_ONLY)
-    val secrets: StateFlow<List<GuiSecretMeta>> = secretVault?.entries ?: MutableStateFlow(emptyList())
-    private val _testing = MutableStateFlow(false)
-    val testing: StateFlow<Boolean> = _testing.asStateFlow()
-    private val _skills = MutableStateFlow(skillStore?.listAll().orEmpty())
-    val skills: StateFlow<List<PhoneSkillRecord>> = _skills.asStateFlow()
-    private val _safetyMode = MutableStateFlow(guiController?.safetyGate?.mode ?: GuiSafetyMode.TASK)
-    val safetyMode: StateFlow<GuiSafetyMode> = _safetyMode.asStateFlow()
-    private val _safetyUnlocks = MutableStateFlow(guiController?.safetyGate?.unlocks ?: GuiSafetyUnlocks())
-    val safetyUnlocks: StateFlow<GuiSafetyUnlocks> = _safetyUnlocks.asStateFlow()
-
-    fun setSafetyMode(mode: GuiSafetyMode) {
-        if (guiController?.safetyGate?.configure(newMode = mode) != false) {
-            _safetyMode.value = mode
-        }
-    }
-
-    fun setSafetyUnlocks(unlocks: GuiSafetyUnlocks) {
-        if (guiController?.safetyGate?.configure(newUnlocks = unlocks) != false) {
-            _safetyUnlocks.value = unlocks
-        }
-    }
-
-    fun setPipMode(mode: TwinPhonePipMode) {
-        viewModelScope.launch { twinPhonePreferences?.setPipMode(mode) }
-    }
-
-    fun refreshSkills() { _skills.value = skillStore?.listAll().orEmpty() }
-    fun acceptDraft(name: String) { skillStore?.acceptDraft(name); refreshSkills() }
-    fun disableSkill(name: String) { skillStore?.disable(name); refreshSkills() }
-    fun restoreSkill(name: String) { skillStore?.restore(name); refreshSkills() }
-    fun deleteSkill(name: String) { skillStore?.delete(name); refreshSkills() }
-    fun readSkillBody(name: String): String? = skillStore?.readBody(name)
-
-    fun save(value: PhoneAgentEndpoint) {
-        viewModelScope.launch { preferences.setPhoneAgentConfig(value) }
-    }
-
-    fun saveGuiSecret(id: String, label: String, secret: String, onDone: (String?) -> Unit) {
-        val vault = secretVault ?: run { onDone("凭据保险箱未初始化"); return }
-        viewModelScope.launch {
-            runCatching { vault.put(id, label, secret) }
-                .onSuccess { onDone(null) }
-                .onFailure { onDone(it.message ?: "保存凭据失败") }
-        }
-    }
-
-    fun removeGuiSecret(id: String) {
-        viewModelScope.launch { runCatching { secretVault?.remove(id) } }
-    }
-
-    fun test(baseUrl: String, model: String, apiKey: String, onResult: (String) -> Unit) {
-        val error = phoneAgentConfigError(baseUrl, model, apiKey)
-        if (error != null) {
-            onResult(error)
-            return
-        }
-        viewModelScope.launch {
-            _testing.value = true
-            val result = runCatching {
-                connectionTester.test(baseUrl.trim(), model.trim(), apiKey.trim())
-            }.fold(
-                onSuccess = { "连接成功" },
-                onFailure = { it.message?.take(180) ?: "连接失败，请检查接口地址、密钥与网络" },
-            )
-            _testing.value = false
-            onResult(result)
-        }
-    }
-}
 
 @Composable
 internal fun PhoneAgentSettingsEntry(
@@ -156,9 +60,11 @@ fun PhoneAgentSettingsScreen(
     var message by remember { mutableStateOf<String?>(null) }
     val testing by viewModel?.testing?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val skills by viewModel?.skills?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val journalRecovery by viewModel?.journalRecovery?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val guiSecrets by viewModel?.secrets?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val safetyMode by viewModel?.safetyMode?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyMode.TASK)
     val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
+    val virtualDisplayEnabled by viewModel?.virtualDisplayEnabled?.collectAsStateWithLifecycle(false) ?: previewStateOf(false)
     val pipMode by viewModel?.pipMode?.collectAsStateWithLifecycle(TwinPhonePipMode.TASK_ONLY) ?: previewStateOf(TwinPhonePipMode.TASK_ONLY)
     val context = androidx.compose.ui.platform.LocalContext.current
     var restrictedState by remember { mutableStateOf(RestrictedSettingsHelper.readState(context)) }
@@ -280,9 +186,24 @@ fun PhoneAgentSettingsScreen(
         }
         item(key = "phone-control-tools") {
             PhoneControlToolsSection(
+                virtualDisplayEnabled = virtualDisplayEnabled,
+                onToggleVirtualDisplay = { viewModel?.setVirtualDisplayEnabled(it) },
                 pipMode = pipMode,
                 onSelectPipMode = { viewModel?.setPipMode(it) },
             )
+        }
+        journalRecovery?.let { recovery ->
+            item(key = "gui-journal-refusal") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NoticeBanner(text = recovery.refusal, isError = true)
+                    RuntimeOutlinedButton(
+                        onClick = { viewModel?.acknowledgeJournal() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(if (recovery.isStorageError) "重试读取/恢复 GUI 任务日志" else "确认异常并解除 GUI 任务日志锁定")
+                    }
+                }
+            }
         }
         item(key = "phone-skills") {
             PhoneSkillsSection(
@@ -292,15 +213,14 @@ fun PhoneAgentSettingsScreen(
                 onDisable = { viewModel?.disableSkill(it) },
                 onRestore = { viewModel?.restoreSkill(it) },
                 onDelete = { viewModel?.deleteSkill(it) },
+                readScript = { viewModel?.readSkillScript(it) },
+                onRenameParam = { skillName, oldName, newName ->
+                    viewModel?.renameSkillParameter(skillName, oldName, newName)
+                        ?: Result.failure(IllegalStateException("未绑定视图模型"))
+                },
+                onExportBundleJson = { viewModel?.exportSkillBundleJson() ?: Result.failure(IllegalStateException("未绑定视图模型")) },
+                onImportBundleJson = { raw -> viewModel?.importSkillBundleJson(raw) ?: Result.failure(IllegalStateException("未绑定视图模型")) },
             )
         }
     }
-}
-
-private fun phoneAgentConfigError(baseUrl: String, model: String, apiKey: String): String? {
-    val url = baseUrl.trim()
-    if (url.isBlank() || model.isBlank() || apiKey.isBlank()) return "接口地址、模型名和密钥都要填写"
-    val local = url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")
-    if (!url.startsWith("https://") && !local) return "外部接口必须使用 https://"
-    return null
 }

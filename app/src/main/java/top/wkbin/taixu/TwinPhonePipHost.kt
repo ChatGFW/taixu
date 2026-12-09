@@ -32,17 +32,20 @@ internal class TwinPhonePipHost(
                     val coordinator = runCatching {
                         GlobalContext.get().get<VirtualDisplayCoordinator>()
                     }.getOrNull() ?: return@repeatOnLifecycle
-                    val pipModeFlow = runCatching {
-                        GlobalContext.get().get<TwinPhonePreferences>().pipMode
-                    }.getOrNull() ?: kotlinx.coroutines.flow.flowOf(TwinPhonePipMode.TASK_ONLY)
+                    val twinPrefs = runCatching {
+                        GlobalContext.get().get<TwinPhonePreferences>()
+                    }.getOrNull()
+                    val pipModeFlow = twinPrefs?.pipMode ?: kotlinx.coroutines.flow.flowOf(TwinPhonePipMode.TASK_ONLY)
+                    val enabledFlow = twinPrefs?.virtualDisplayEnabled ?: kotlinx.coroutines.flow.flowOf(false)
                     combine(
                         TwinPhonePresence.miniPinned,
                         coordinator.phoneTasks.runningSession,
                         coordinator.phoneTasks.waiting,
                         TwinPhonePresence.phoneSurfaceOpen,
-                        pipModeFlow,
-                    ) { _, _, _, _, mode ->
+                        combine(pipModeFlow, enabledFlow) { mode, enabled -> mode to enabled },
+                    ) { _, _, _, _, (mode, enabled) ->
                         TwinPhonePip.cachedPipMode = mode
+                        TwinPhonePip.cachedVirtualDisplayEnabled = enabled
                     }.collect {
                         TwinPhonePip.syncParams(activity)
                     }

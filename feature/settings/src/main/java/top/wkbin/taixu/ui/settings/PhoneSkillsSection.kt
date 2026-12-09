@@ -1,12 +1,12 @@
 package top.wkbin.taixu.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,15 +14,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.harness.skill.PhoneSkillDisableReason
 import top.wkbin.taixu.harness.skill.PhoneSkillRecord
+import top.wkbin.taixu.harness.skill.PhoneSkillScript
 import top.wkbin.taixu.harness.skill.PhoneSkillState
+import top.wkbin.taixu.ui.components.NoticeBanner
 import top.wkbin.taixu.ui.components.RuntimeActionRow
-import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
@@ -40,30 +40,78 @@ internal fun PhoneSkillsSection(
     onDisable: (String) -> Unit,
     onRestore: (String) -> Unit,
     onDelete: (String) -> Unit,
+    readScript: (String) -> PhoneSkillScript? = { null },
+    onRenameParam: (String, String, String) -> Result<PhoneSkillScript> = { _, _, _ ->
+        Result.failure(UnsupportedOperationException())
+    },
+    onExportBundleJson: (() -> Result<String>)? = null,
+    onImportBundleJson: ((String) -> Result<String>)? = null,
 ) {
-    var previewSkill by remember { mutableStateOf<Pair<PhoneSkillRecord, String>?>(null) }
+    val context = LocalContext.current
+    var previewSkill by remember { mutableStateOf<Triple<PhoneSkillRecord, String, PhoneSkillScript?>?>(null) }
+    var bundleNotice by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
 
-    previewSkill?.let { (record, body) ->
-        RuntimeAlertDialog(
-            onDismissRequest = { previewSkill = null },
-            title = { Text(record.displayName, fontWeight = FontWeight.Medium) },
-            text = {
-                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                    Text(
-                        body,
-                        style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = RuntimeTheme.colorScheme.onSurface,
-                    )
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { uri ->
+        if (uri == null || onExportBundleJson == null) return@rememberLauncherForActivityResult
+        onExportBundleJson()
+            .onSuccess { jsonText ->
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(jsonText.toByteArray(Charsets.UTF_8)) }
+                        ?: error("无法写入所选文件")
+                }.onSuccess {
+                    bundleNotice = "已导出脱敏手机技能包（含确定性脚本）" to false
+                }.onFailure { err ->
+                    bundleNotice = (err.message ?: "导出技能包失败") to true
                 }
-            },
-            confirmButton = {
-                RuntimeTextButton(onClick = { previewSkill = null }) { Text("关闭") }
-            },
+            }
+            .onFailure { err -> bundleNotice = (err.message ?: "导出技能包失败") to true }
+    }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || onImportBundleJson == null) return@rememberLauncherForActivityResult
+        runCatching {
+            val raw = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+                ?: error("无法读取所选技能包")
+            onImportBundleJson(raw).getOrThrow()
+        }.onSuccess { summary ->
+            bundleNotice = summary to false
+        }.onFailure { err ->
+            bundleNotice = (err.message ?: "导入技能包失败") to true
+        }
+    }
+
+    previewSkill?.let { (record, body, script) ->
+        PhoneSkillScriptDialog(
+            record = record,
+            body = body,
+            initialScript = script,
+            onRenameParam = { oldName, newName -> onRenameParam(record.name, oldName, newName) },
+            onDismiss = { previewSkill = null },
         )
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RuntimeSectionTitle("自动沉淀手机技能 (${skills.size})")
+        if (onExportBundleJson != null || onImportBundleJson != null) {
+            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                onExportBundleJson?.let {
+                    RuntimeOutlinedButton(
+                        onClick = { exportLauncher.launch("taixu-phone-skills.json") },
+                        enabled = skills.isNotEmpty(),
+                    ) { Text("导出技能包") }
+                }
+                onImportBundleJson?.let {
+                    RuntimeOutlinedButton(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) },
+                    ) { Text("导入技能包") }
+                }
+            }
+        }
+        bundleNotice?.let { (msg, isErr) -> NoticeBanner(text = msg, isError = isErr) }
         if (skills.isEmpty()) {
             RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
                 Text(
@@ -74,9 +122,13 @@ internal fun PhoneSkillsSection(
             }
         } else {
             skills.forEach { skill ->
+                val compiledScript = remember(skill.name, skill.updatedAtMs) { readScript(skill.name) }
                 PhoneSkillItemCard(
                     skill = skill,
-                    onInspect = { previewSkill = skill to (readBody(skill.name) ?: "（正文缺失）") },
+                    scriptStepCount = compiledScript?.steps?.size,
+                    onInspect = {
+                        previewSkill = Triple(skill, readBody(skill.name) ?: "（正文缺失）", readScript(skill.name))
+                    },
                     onAcceptDraft = { onAcceptDraft(skill.name) },
                     onDisable = { onDisable(skill.name) },
                     onRestore = { onRestore(skill.name) },
@@ -90,6 +142,7 @@ internal fun PhoneSkillsSection(
 @Composable
 private fun PhoneSkillItemCard(
     skill: PhoneSkillRecord,
+    scriptStepCount: Int?,
     onInspect: () -> Unit,
     onAcceptDraft: () -> Unit,
     onDisable: () -> Unit,
@@ -121,6 +174,7 @@ private fun PhoneSkillItemCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 StatusBadge(badge)
+                scriptStepCount?.let { count -> StatusBadge("脚本 ${count} 步") }
             }
             Text(
                 skill.description,

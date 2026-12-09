@@ -34,6 +34,26 @@ object RestrictedSettingsHelper {
     internal const val PACKAGE_SOURCE_LOCAL_FILE = 3
     internal const val PACKAGE_SOURCE_DOWNLOADED_FILE = 4
 
+    @Volatile
+    private var packageSourceLoaded = false
+
+    @Volatile
+    private var cachedPackageSource: Int? = null
+
+    private fun readPackageSourceCached(context: Context): Int? {
+        if (!packageSourceLoaded) {
+            cachedPackageSource = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    context.packageManager.getInstallSourceInfo(context.packageName).packageSource
+                } else {
+                    null
+                }
+            }.getOrNull()
+            packageSourceLoaded = true
+        }
+        return cachedPackageSource
+    }
+
     fun evaluateState(sdkInt: Int, mode: Int?, packageSource: Int?): RestrictedSettingsState {
         if (sdkInt < Build.VERSION_CODES.TIRAMISU) return RestrictedSettingsState.CLEAR
         return when (mode) {
@@ -60,13 +80,7 @@ object RestrictedSettingsHelper {
                 context.packageName,
             )
         }.getOrNull() ?: return RestrictedSettingsState.UNKNOWN
-        val source = runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getInstallSourceInfo(context.packageName).packageSource
-            } else {
-                null
-            }
-        }.getOrNull()
+        val source = if (mode == AppOpsManager.MODE_DEFAULT) readPackageSourceCached(context) else null
         return evaluateState(Build.VERSION.SDK_INT, mode, source)
     }
 

@@ -38,6 +38,7 @@ import top.wkbin.taixu.harness.groupchat.GroupChatDispatcher
 import top.wkbin.taixu.harness.model.ModelsDevUpdater
 import top.wkbin.taixu.harness.projection.SessionMessageProjector
 import top.wkbin.taixu.harness.session.SessionTreeStore
+import top.wkbin.taixu.harness.skill.PhoneAppVersionResolverRegistry
 import top.wkbin.taixu.harness.workflow.WorkflowRunManager
 import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.runtime.prefetch.SandboxBootPrefetcher
@@ -109,6 +110,7 @@ class TaiXuApplication : Application(), Configuration.Provider {
             androidContext(this@TaiXuApplication)
             modules(taiXuModule)
         }
+        PhoneAppVersionResolverRegistry.install(this)
         configureCursorWindowSize()
         crashReporter.install()
         recoverPendingDataBackup()

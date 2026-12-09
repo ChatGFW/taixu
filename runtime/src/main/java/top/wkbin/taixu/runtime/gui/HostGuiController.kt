@@ -85,11 +85,13 @@ class HostGuiController(
         }
     }
 
+    fun uiCoordinateRevision(): Long = UiSettleSignal.coordinateRevision()
+
     /**
-     * 动作执行后等待界面稳定。
-     * 有 AccessibilityService 且收到过窗口事件时：先观察一个短窗口，若期间没有窗口状态变化，
-     * 说明界面根本没动（纯文字输入、点击无效等），立即返回；若正在切换则等到事件静默，上限 maxMs。
-     * 无服务或从未收到过事件时回退固定等待，行为与改造前一致。
+     * 动作执行后事件驱动等待界面稳定。
+     * 有 AccessibilityService 且收到过窗口事件时：在 [settleWindowMs] 内未观察到事件则立即返回；
+     * 若发生界面切换则持续等到连续 [quietMs] 无新事件，上限 [maxMs]。
+     * 无服务或从未收到过事件时回退固定等待 [fallbackMs]，行为与改造前一致。
      */
     suspend fun awaitUiSettled(
         settleWindowMs: Long = 350L,
@@ -101,17 +103,17 @@ class HostGuiController(
             delay(fallbackMs)
             return
         }
-        val start = SystemClock.uptimeMillis()
-        val before = UiSettleSignal.lastEventAt()
-        delay(settleWindowMs)
-        if (UiSettleSignal.lastEventAt() == before) return
-        while (SystemClock.uptimeMillis() - start < maxMs) {
-            if (SystemClock.uptimeMillis() - UiSettleSignal.lastEventAt() >= quietMs) return
-            delay(40L)
-        }
+        UiSettleSignal.awaitSettled(
+            settleWindowMs = settleWindowMs,
+            quietMs = quietMs,
+            maxMs = maxMs,
+        )
     }
 
-    suspend fun execute(action: GuiPrimitive): Result<String> {
+    suspend fun execute(
+        action: GuiPrimitive,
+        deadline: GuiActionDeadline? = null,
+    ): Result<String> {
         val verdict = safetyGate.evaluateAndConfirm(action, confirmPrompter)
         if (!verdict.allowed) {
             return Result.failure(GuiSafetyBlockedException(verdict))
@@ -119,6 +121,7 @@ class HostGuiController(
         hud.beginScreenOp(actionHudLabel(action))
         return try {
             runCatching {
+                deadline?.markBeforeDispatch()
                 val result = toolkit.execute(action, secret = safetyGate.isCurrentSecretTarget())
                 if (result.success) result.toAgentLine() else error(result.toAgentLine())
             }
@@ -211,11 +214,14 @@ class HostGuiController(
         }
     }
 
-    /**
-     * 截取当前屏幕并保存至指定路径
-     */
+    /** 截取当前屏幕并保存至指定路径（截图期间隐藏 HUD 浮窗） */
     suspend fun captureScreenshot(targetPath: String): Result<String> = withContext(Dispatchers.IO) {
-        captureHostScreenshot(targetPath) { privilegeManager.executeShellCommand(it) }
+        hud.beginScreenOp("截屏中…")
+        try {
+            captureHostScreenshot(targetPath) { privilegeManager.executeShellCommand(it) }
+        } finally {
+            hud.endScreenOp()
+        }
     }
 
     /** 通过 Context 发送广播；失败时由调用方决定是否回退特权 am broadcast。 */
@@ -270,13 +276,14 @@ class HostGuiController(
 
     suspend fun waitForForeground(packageName: String, timeoutMs: Long = 15_000L): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(500L)
-            while (System.currentTimeMillis() < deadline) {
+            val deadlineMs = SystemClock.elapsedRealtime() + timeoutMs.coerceAtLeast(500L)
+            val deadline = GuiActionDeadline(deadlineMs)
+            while (deadline.permits()) {
                 val (pkg, activity) = getForegroundInfo()
-                if (pkg.equals(packageName, ignoreCase = true)) {
-                    return@runCatching "前台已就绪：$pkg/$activity"
-                }
-                delay(400)
+                if (pkg.equals(packageName, ignoreCase = true)) return@runCatching "前台已就绪：$pkg/$activity"
+                val slice = (deadlineMs - SystemClock.elapsedRealtime()).coerceIn(1L, 400L)
+                if (AccessibilityGestureBridge.isAvailable() && UiSettleSignal.hasSignal()) UiSettleSignal.awaitNextChange(slice)
+                else delay(slice)
             }
             val (pkg, activity) = getForegroundInfo()
             error("等待前台超时：期望 $packageName，当前 $pkg/$activity")

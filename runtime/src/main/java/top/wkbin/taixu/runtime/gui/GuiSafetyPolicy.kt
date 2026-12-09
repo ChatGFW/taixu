@@ -1,5 +1,7 @@
 package top.wkbin.taixu.runtime.gui
 
+import java.util.Locale
+
 /**
  * 手机 GUI 自动化原生安全围栏规则（纯 Kotlin，可直接在 JVM 单测验证）。
  *
@@ -168,31 +170,49 @@ object GuiSafetyRules {
         "uninstall",
     )
 
-    fun isProtectedPage(packageName: String?, titles: List<String>): Boolean {
+    fun isProtectedPage(
+        packageName: String?,
+        titles: List<String>,
+        locale: Locale = Locale.getDefault(),
+    ): Boolean {
         val pkg = packageName?.trim()?.takeIf { it.isNotEmpty() } ?: return false
         if (pkg in PROTECTED_PACKAGES) return true
         if (pkg !in SETTINGS_PACKAGES) return false
+        // 标题白名单仅覆盖英文与简体中文；繁中/其他语言环境下整页保守拦截设置应用，避免漏拦高危子页
+        if (!supportsSettingsTitles(locale)) return true
         return titles.any { title ->
             PROTECTED_TITLE_WORDS.any { keyword -> title.contains(keyword, ignoreCase = true) }
         }
+    }
+
+    internal fun supportsSettingsTitles(locale: Locale?): Boolean {
+        if (locale == null) return false
+        if (locale.language == "en") return true
+        if (locale.language != "zh") return false
+        if (locale.country in listOf("TW", "HK", "MO")) return false
+        return locale.script.isEmpty() || locale.script == "Hans"
+    }
+
+    /** 仅凭系统 SearchView 类名或输入法 Search 动作识别搜索框，不轻信第三方文字伪装。 */
+    fun isSearchInput(className: String?, imeSearch: Boolean = false): Boolean = imeSearch || when (className) {
+        "android.widget.SearchView",
+        "android.widget.SearchView\$SearchAutoComplete",
+        "androidx.appcompat.widget.SearchView",
+        "androidx.appcompat.widget.SearchView\$SearchAutoComplete",
+        "android.support.v7.widget.SearchView",
+        "android.support.v7.widget.SearchView\$SearchAutoComplete",
+        -> true
+        else -> false
     }
 
     fun isSecretField(
         label: String? = null,
         resourceId: String? = null,
         className: String? = null,
-    ): Boolean {
-        if (className?.contains("Password", ignoreCase = true) == true) return true
-        val combined = listOfNotNull(label, resourceId).joinToString(" ")
-        if (combined.isBlank()) return false
-        return SECRET_FIELD_WORDS.any { word -> combined.contains(word, ignoreCase = true) }
-    }
+    ): Boolean = GuiSafetyWords.isSecretField(label = label, resourceId = resourceId, className = className)
 
-    fun detectSensitiveConfirmWord(label: String? = null, resourceId: String? = null): String? {
-        val combined = listOfNotNull(label, resourceId).joinToString(" ")
-        if (combined.isBlank()) return null
-        return SENSITIVE_CONFIRM_WORDS.firstOrNull { word -> combined.contains(word, ignoreCase = true) }
-    }
+    fun detectSensitiveConfirmWord(label: String? = null, resourceId: String? = null): String? =
+        GuiSafetyWords.detectConfirmWord(label = label, resourceId = resourceId)
 
     /**
      * 仅提取顶部标题区域的静态文本，避免把设置首页滚动列表里的内容项误判成页面标题。

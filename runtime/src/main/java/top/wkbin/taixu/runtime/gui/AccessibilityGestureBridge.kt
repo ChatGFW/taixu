@@ -2,6 +2,8 @@ package top.wkbin.taixu.runtime.gui
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.accessibilityservice.InputMethod
+import android.annotation.TargetApi
 import android.graphics.Path
 import android.os.Build
 import android.os.Bundle
@@ -13,6 +15,12 @@ import java.lang.ref.WeakReference
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
@@ -84,7 +92,7 @@ object AccessibilityGestureBridge {
 }
 
 /**
- * 最近的窗口状态变化时间戳（uptimeMillis），用作"界面是否已经变了"的轻量信号。
+ * 最近的窗口状态变化信号与事件驱动等待器。
  * 复用 service 已订阅的 typeWindowStateChanged，不额外订阅高频的 ContentChanged
  * （滚动时事件量极大，会带来功耗与卡顿），也不抓取任何节点。
  */
@@ -92,39 +100,150 @@ internal object UiSettleSignal {
     @Volatile
     private var lastEventAt = 0L
 
-    fun mark() {
+    @Volatile
+    private var coordinateRev = 0L
+
+    @Volatile
+    private var lastPkg = ""
+
+    private val _sequence = MutableStateFlow(0L)
+    val sequenceFlow: StateFlow<Long> get() = _sequence
+
+    @Synchronized
+    fun mark(
+        packageName: String? = null,
+        windowChanged: Boolean = true,
+    ) {
         lastEventAt = SystemClock.uptimeMillis()
+        val pkg = packageName?.trim().orEmpty()
+        val pkgChanged = pkg.isNotEmpty() && pkg != lastPkg
+        if (pkgChanged) {
+            lastPkg = pkg
+        }
+        if (windowChanged || pkgChanged) {
+            coordinateRev += 1L
+        }
+        _sequence.value = _sequence.value + 1L
     }
 
     fun lastEventAt(): Long = lastEventAt
 
-    fun hasSignal(): Boolean = lastEventAt > 0L
+    fun hasSignal(): Boolean = _sequence.value > 0L
+
+    fun sequence(): Long = _sequence.value
+
+    fun coordinateRevision(): Long = coordinateRev
+
+    fun lastPackage(): String = lastPkg
+
+    /**
+     * 事件驱动等待界面进入静默状态：
+     * 1) 在 [settleWindowMs] 内未收到任何窗口变化事件 -> 立即判定静止并返回 true；
+     * 2) 收到事件后立即转入静默窗口检测：连续 [quietMs] 无新事件 -> 返回 true；
+     * 3) 若持续抖动超过 [maxMs] -> 超时返回 false。
+     */
+    suspend fun awaitSettled(
+        settleWindowMs: Long = 350L,
+        quietMs: Long = 200L,
+        maxMs: Long = 1_500L,
+    ): Boolean {
+        val startSeq = _sequence.value
+        val firstChange = withTimeoutOrNull(settleWindowMs.coerceAtLeast(1L)) {
+            _sequence.first { it != startSeq }
+        } ?: return true
+
+        var seenSeq = firstChange
+        val deadlineMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) + maxMs.coerceAtLeast(1L)
+        while (true) {
+            val remaining = deadlineMs - TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
+            if (remaining <= 0L) return false
+            val slice = minOf(quietMs.coerceAtLeast(1L), remaining)
+            val next = withTimeoutOrNull(slice) {
+                _sequence.first { it != seenSeq }
+            } ?: return true
+            seenSeq = next
+        }
+    }
+
+    suspend fun awaitNextChange(timeoutMs: Long): Boolean {
+        val before = _sequence.value
+        return withTimeoutOrNull(timeoutMs.coerceAtLeast(1L)) {
+            _sequence.first { it != before }
+        } != null
+    }
+
+    @Synchronized
+    fun resetForTest() {
+        lastEventAt = 0L
+        coordinateRev = 0L
+        lastPkg = ""
+        _sequence.value = 0L
+    }
 }
 
 /**
  * Thin accessibility service used only as a global gesture injector.
  * Does not scrape UI; screen observation still uses privileged uiautomator dump.
- * 事件回调仅记录时间戳，供 [HostGuiController.awaitUiSettled] 判断界面稳定。
+ * 事件回调仅记录时间戳与包名修订号，供 [HostGuiController.awaitUiSettled] 判断界面稳定。
  */
 class TaiXuGuiAccessibilityService : AccessibilityService() {
+    private val focusObservation = FocusInputObservation()
+    private var focusInputMethod: FocusInputMethod33? = null
+
+    @Volatile
+    private var destroyed = false
+
+    @TargetApi(33)
+    override fun onCreateInputMethod(): InputMethod =
+        FocusInputMethod33(this, focusObservation).also {
+            focusInputMethod = it
+            if (destroyed) focusObservation.retire()
+        }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
+        destroyed = false
         instance = WeakReference(this)
         AccessibilityGestureBridge.attach(this)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { focusInputMethod?.reconnect() }
+        }
         Log.i(TAG, "GUI accessibility gesture service connected")
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        UiSettleSignal.mark()
+        if (event != null) {
+            AccessibilityEventTextCache.record(event)
+        }
+        val eventType = event?.eventType ?: AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+        val windowChanged = (
+            eventType and (
+                AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
+                    AccessibilityEvent.TYPE_WINDOWS_CHANGED
+                )
+            ) != 0
+        UiSettleSignal.mark(
+            packageName = event?.packageName?.toString(),
+            windowChanged = windowChanged,
+        )
     }
 
     override fun onInterrupt() = Unit
 
     override fun onDestroy() {
+        destroyed = true
+        focusObservation.retire()
+        focusInputMethod = null
         AccessibilityGestureBridge.detach(this)
         if (instance?.get() === this) instance = null
         super.onDestroy()
         Log.i(TAG, "GUI accessibility gesture service destroyed")
+    }
+
+    @TargetApi(33)
+    internal fun captureFocusInput33(): FocusCapturedInput33? {
+        if (destroyed || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return null
+        return focusInputMethod?.capture()
     }
 
     companion object {
@@ -176,6 +295,16 @@ class TaiXuGuiAccessibilityService : AccessibilityService() {
         fun observeDisplay(displayId: Int = 0, onlyInteractive: Boolean = true): ScreenObservation? {
             val service = instance?.get() ?: return null
             return AccessibilityNodeTreeReader.readDisplayObservation(service, displayId, onlyInteractive)
+        }
+
+        internal suspend fun commitFocusedText33(text: String): FocusInputCommitOutcome {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                return FocusInputCommitOutcome(FocusInputCommitStatus.UNAVAILABLE, "需要 Android 13+")
+            }
+            return FocusInputDispatcher33.commitWithReadback(
+                captureOnMain = { withContext(Dispatchers.Main) { instance?.get()?.captureFocusInput33() } },
+                text = text,
+            )
         }
     }
 }

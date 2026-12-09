@@ -2,6 +2,7 @@ package top.wkbin.taixu.runtime.gui
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -169,6 +170,9 @@ class HostGuiToolkit(
         // 0) 首选无障碍直接设值：支持任意 Unicode，且能读回校验，不依赖剪贴板与键盘快捷键
         trySetFocusedText(text, preview, secret, attempts)?.let { return it }
 
+        // 0.5) API 33+ 无障碍 InputMethod 单次焦点注入（不改剪贴板）
+        tryCommitFocusedText33(text, preview, attempts)?.let { return it }
+
         // 1) 剪贴板粘贴（快且稳），敏感场景附加 EXTRA_IS_SENSITIVE 并在结束后清理剪贴板
         val clipOk = GuiClipboardHelper.writeClip(context, text, secret)
         attempts += GuiAttempt(
@@ -266,6 +270,30 @@ class HostGuiToolkit(
         }
         // 曾被接受但始终读不回目标文本：不再降级，避免追加式后端写出重复内容
         return GuiExecResult(true, "已设置文本（${text.length} 字，读回校验未通过）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
+    }
+
+    private suspend fun tryCommitFocusedText33(
+        text: String,
+        preview: String,
+        attempts: MutableList<GuiAttempt>,
+    ): GuiExecResult? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || !AccessibilityGestureBridge.isAvailable()) return null
+        val outcome = TaiXuGuiAccessibilityService.commitFocusedText33(text)
+        return when (outcome.status) {
+            FocusInputCommitStatus.COMMITTED_VERIFIED,
+            FocusInputCommitStatus.COMMITTED_UNVERIFIED,
+            -> {
+                attempts += GuiAttempt(GuiBackendId.ACCESSIBILITY, true, outcome.detail)
+                GuiExecResult(true, "已通过无障碍输入法写入（${text.length} 字）：$preview", GuiBackendId.ACCESSIBILITY, attempts)
+            }
+
+            FocusInputCommitStatus.UNAVAILABLE,
+            FocusInputCommitStatus.FAILED,
+            -> {
+                attempts += GuiAttempt(GuiBackendId.ACCESSIBILITY, false, outcome.detail)
+                null
+            }
+        }
     }
 
     /**
