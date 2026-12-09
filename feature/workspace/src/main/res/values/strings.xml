@@ -108,6 +108,9 @@
     <string name="workspace_git_import_description">导入到目标目录后以仓库内容为准，不会生成模板文件</string>
     <string name="workspace_git_clone_in_progress">正在从 GitHub 拉取项目</string>
     <string name="workspace_git_clone_connecting">正在连接仓库…</string>
+    <string name="workspace_archive_import_in_progress">正在导入项目压缩包</string>
+    <string name="workspace_archive_import_preparing">正在读取压缩包…</string>
+    <string name="workspace_archive_import_progress">已解压 %1$d 个条目 · %2$s</string>
     <string name="workspace_internal_storage">内部空间</string>
     <string name="workspace_shared_space">共享空间</string>
     <string name="workspace_location_project">工程专属目录  /workspace/%1$s</string>

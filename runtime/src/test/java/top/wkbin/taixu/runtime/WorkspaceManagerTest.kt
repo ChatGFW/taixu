@@ -1,5 +1,6 @@
 package top.wkbin.taixu.runtime
 
+import android.content.Context
 import android.content.ContextWrapper
 import android.content.pm.ApplicationInfo
 import top.wkbin.taixu.core.database.WorkspaceRepository
@@ -11,8 +12,10 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -400,6 +403,111 @@ class WorkspaceManagerTest {
         assertTrue(target.listFiles().orEmpty().isEmpty())
     }
 
+    @Test
+    fun nestedMetadataProjectIsRecoveredWithoutPollutingParentDirectory() = runTest {
+        val nested = File(workspaceDir, "projects/my-app").apply { mkdirs() }
+        writeWorkspaceProjectMetadata(nested, "my-app", ProjectType.ANDROID, ProjectImportSource.LOCAL_ARCHIVE)
+        nested.resolve("settings.gradle.kts").writeText("rootProject.name = \"my-app\"")
+
+        val listed = manager.listProjects()
+        val observed = manager.observeProjects().first()
+
+        assertEquals(listOf("my-app"), listed.map { it.name })
+        assertEquals(ProjectType.ANDROID, listed.single().projectType)
+        assertEquals("/workspace/projects/my-app", listed.single().linuxPath)
+        assertEquals(listOf("my-app"), observed.map { it.name })
+        assertTrue(workspaceDao.listAll().none { it.name == "projects" })
+    }
+
+    @Test
+    fun nonStandardDirectoryNameWithMetadataIsRecovered() = runTest {
+        val oddDir = File(workspaceDir, "_my app").apply { mkdirs() }
+        writeWorkspaceProjectMetadata(oddDir, "my-app", ProjectType.FLUTTER, ProjectImportSource.LOCAL_ARCHIVE)
+        oddDir.resolve("pubspec.yaml").writeText("name: my_app\n")
+
+        val listed = manager.listProjects()
+
+        assertEquals(listOf("my-app"), listed.map { it.name })
+        assertEquals(ProjectType.FLUTTER, listed.single().projectType)
+    }
+
+    @Test
+    fun staleChildRecordDoesNotShadowLiveProjectAndStaleInternalRecordIsCleaned() = runTest {
+        val demoDir = File(workspaceDir, "demo").apply { mkdirs() }
+        demoDir.resolve("README.md").writeText("hello")
+        workspaceDao.upsert(WorkspaceEntity("demo", demoDir.absolutePath, 1000L))
+        workspaceDao.upsert(WorkspaceEntity("stale-sub", File(demoDir, "sub").absolutePath, 1001L))
+        workspaceDao.upsert(WorkspaceEntity("ghost", File(workspaceDir, "ghost").absolutePath, 1002L))
+
+        val observedBeforeSync = manager.observeProjects().first()
+        assertEquals(listOf("demo"), observedBeforeSync.map { it.name })
+
+        val listed = manager.listProjects()
+        assertEquals(listOf("demo"), listed.map { it.name })
+        assertTrue(workspaceDao.findByName("stale-sub") == null)
+        assertTrue(workspaceDao.findByName("ghost") == null)
+
+        assertTrue(manager.createProject("ghost").isSuccess)
+    }
+
+    @Test
+    fun corruptedEntityOutsideWorkspaceDoesNotBreakProjectObservation() = runTest {
+        val validDir = File(workspaceDir, "valid-proj").apply { mkdirs() }
+        workspaceDao.upsert(WorkspaceEntity("valid-proj", validDir.absolutePath, 1000L))
+        val outsideDir = temporaryFolder.newFolder("outside-proj")
+        workspaceDao.upsert(WorkspaceEntity("outside-proj", outsideDir.absolutePath, 1001L))
+
+        val observed = manager.observeProjects().first()
+        val listed = manager.listProjects()
+
+        assertEquals(listOf("valid-proj"), observed.map { it.name })
+        assertEquals(listOf("valid-proj"), listed.map { it.name })
+    }
+
+    @Test
+    fun extractProjectArchiveHandlesDotSlashRootEntries() {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            zip.putNextEntry(ZipEntry("./"))
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("./README.md"))
+            zip.write("# demo".toByteArray())
+            zip.closeEntry()
+            zip.putNextEntry(ZipEntry("./src/main.kt"))
+            zip.write("fun main() {}".toByteArray())
+            zip.closeEntry()
+        }
+        val target = File(workspaceDir, "dotslash-target").apply { mkdirs() }
+
+        manager.extractProjectArchive(ByteArrayInputStream(bytes.toByteArray()), "project.zip", target)
+
+        assertEquals("# demo", target.resolve("README.md").readText())
+        assertEquals("fun main() {}", target.resolve("src/main.kt").readText())
+    }
+
+    @Test
+    fun extractProjectArchiveCancelsPromptlyAndCleansStaging() {
+        val archive = zipOf("a.txt" to "1", "b.txt" to "2")
+        val target = File(workspaceDir, "cancel-target").apply { mkdirs() }
+        var checks = 0
+
+        val thrown = runCatching {
+            manager.extractProjectArchive(
+                input = ByteArrayInputStream(archive),
+                fileName = "project.zip",
+                directory = target,
+                checkActive = {
+                    checks++
+                    if (checks >= 2) throw CancellationException("cancelled")
+                },
+            )
+        }.exceptionOrNull()
+
+        assertTrue(thrown is CancellationException)
+        assertFalse(target.resolve(".taixu-import-staging").exists())
+        assertTrue(target.listFiles().orEmpty().isEmpty())
+    }
+
     private fun zipOf(vararg entries: Pair<String, String>): ByteArray {
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { zip ->
@@ -420,6 +528,7 @@ class WorkspaceManagerTest {
     }
 
     private class TestContext(private val baseDir: File) : ContextWrapper(null) {
+        override fun getApplicationContext(): Context = this
         override fun getFilesDir(): File = baseDir
         override fun getApplicationInfo(): ApplicationInfo = ApplicationInfo().apply {
             nativeLibraryDir = File(baseDir, "lib").apply { mkdirs() }.absolutePath

@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import top.wkbin.taixu.feature.workspace.R
 import top.wkbin.taixu.runtime.ApkImportSource
@@ -93,6 +94,10 @@ internal fun LocalWorkspaceScreen(
     val firstUseGuidesShown by viewModel?.firstUseGuidesShown?.collectAsStateWithLifecycle() ?: previewStateOf(emptySet())
     val context = LocalContext.current
     val pluginDebug = rememberWorkspacePluginDebugAction(onOpenToolCenter)
+    LifecycleResumeEffect(viewModel) {
+        viewModel?.refresh()
+        onPauseOrDispose {}
+    }
 
     // 弹窗开关用 rememberSaveable，旋转后不丢失向导进度（S3）
     var showCreate by rememberSaveable { mutableStateOf(false) }
@@ -112,12 +117,7 @@ internal fun LocalWorkspaceScreen(
     // APK 逆向模板：系统文件管理器选择 .apk
     val apkPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             val displayName = queryDisplayName(context, uri) ?: "target.apk"
             createWizard.apkSource = ApkImportSource.FromFileUri(uri.toString(), displayName)
         }
@@ -132,9 +132,7 @@ internal fun LocalWorkspaceScreen(
     }
     val templateImportPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             viewModel?.importProjectTemplate(uri.toString())
         }
     }
@@ -149,12 +147,7 @@ internal fun LocalWorkspaceScreen(
         val project = pendingExportProject
         pendingExportProject = null
         if (uri != null && project != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-                )
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION) }
             viewModel?.exportProject(project, uri.toString())
         }
     }

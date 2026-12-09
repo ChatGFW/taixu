@@ -373,45 +373,34 @@ class WorkspaceViewModel(
         }
     }
 
-    fun importLocalProject(
-        name: String,
-        directoryPath: String,
-        projectType: ProjectType,
-        source: ProjectArchiveSource,
-    ) {
-        if (_busy.value) return
-        viewModelScope.launch {
-            _busy.value = true
-            val result = workspaceManager.importProjectArchive(name, directoryPath, projectType, source)
-            _message.value = result.errorOrNull()?.message ?: context.getString(R.string.workspace_project_imported)
-            _messageIsError.value = result.isFailure
-            if (result.isSuccess) workspaceManager.listProjects()
-            _busy.value = false
+    fun importLocalProject(name: String, directoryPath: String, projectType: ProjectType, source: ProjectArchiveSource) =
+        runProjectImport(GithubImportProgress(context.getString(R.string.workspace_archive_import_preparing), null)) {
+            workspaceManager.importProjectArchive(name, directoryPath, projectType, source) { entries, bytes ->
+                _githubImportProgress.value = workspaceArchiveImportProgress(context, entries, bytes)
+            }
         }
-    }
 
-    fun importGithubProject(
-        name: String,
-        directoryPath: String,
-        projectType: ProjectType,
-        gitUrl: String,
-        transport: GitTransport,
-    ) {
-        if (_busy.value) return
-        viewModelScope.launch {
-            _busy.value = true
-            _githubImportProgress.value = GithubImportProgress(
-                text = context.getString(R.string.workspace_git_clone_connecting),
-                percent = null,
-            )
-            val result = workspaceManager.importGithubProject(name, directoryPath, projectType, gitUrl, transport) { chunk ->
+    fun importGithubProject(name: String, directoryPath: String, projectType: ProjectType, gitUrl: String, transport: GitTransport) =
+        runProjectImport(GithubImportProgress(context.getString(R.string.workspace_git_clone_connecting), null)) {
+            workspaceManager.importGithubProject(name, directoryPath, projectType, gitUrl, transport) { chunk ->
                 workspaceImportProgress(chunk)?.let { _githubImportProgress.value = it }
             }
-            _message.value = result.errorOrNull()?.message ?: context.getString(R.string.workspace_project_imported)
-            _messageIsError.value = result.isFailure
-            if (result.isSuccess) workspaceManager.listProjects()
-            _githubImportProgress.value = null
-            _busy.value = false
+        }
+
+    private fun runProjectImport(initialProgress: GithubImportProgress, block: suspend () -> AppResult<WorkspaceProject>) {
+        if (_busy.value) return
+        _busy.value = true
+        _githubImportProgress.value = initialProgress
+        viewModelScope.launch {
+            try {
+                val result = block()
+                _message.value = result.errorOrNull()?.message ?: context.getString(R.string.workspace_project_imported)
+                _messageIsError.value = result.isFailure
+                if (result.isSuccess) workspaceManager.listProjects()
+            } finally {
+                _githubImportProgress.value = null
+                _busy.value = false
+            }
         }
     }
 

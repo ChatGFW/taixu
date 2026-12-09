@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -31,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -42,12 +40,10 @@ import top.wkbin.taixu.runtime.GitTransport
 import top.wkbin.taixu.runtime.ProjectArchiveSource
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
-import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeDropdownField
-import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton as OutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 
@@ -141,53 +137,13 @@ internal fun ImportProjectDialog(
                 modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // GitHub 拉取进度：git 克隆可能耗时数分钟，实时展示最新进度与百分比
+                // 导入进行中：保持弹窗打开展示实时进度，完成后由 LaunchedEffect 统一关闭
                 if (state.importInProgress) {
-                    Surface(
-                        shape = RuntimeTheme.shapes.small,
-                        color = RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                RuntimeCircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Text(
-                                    stringResource(R.string.workspace_git_clone_in_progress),
-                                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = RuntimeTheme.colorScheme.primary,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                githubImportProgress?.percent?.let { percent ->
-                                    Text(
-                                        "$percent%",
-                                        style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = RuntimeTheme.colorScheme.primary,
-                                    )
-                                }
-                            }
-                            val clonePercent = githubImportProgress?.percent
-                            LinearProgressIndicator(
-                                progress = clonePercent?.let { percent -> { percent / 100f } },
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RuntimeTheme.shapes.tiny),
-                            )
-                            githubImportProgress?.let { progress ->
-                                Text(
-                                    progress.text,
-                                    style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
+                    val progressTitle = stringResource(
+                        if (state.importMode == ProjectImportMode.LOCAL) R.string.workspace_archive_import_in_progress
+                        else R.string.workspace_git_clone_in_progress,
+                    )
+                    WorkspaceImportProgressCard(title = progressTitle, progress = githubImportProgress)
                 }
                 Text(
                     stringResource(R.string.workspace_import_source),
@@ -371,9 +327,9 @@ internal fun ImportProjectDialog(
                 onClick = {
                     if (state.importMode == ProjectImportMode.LOCAL) {
                         state.archiveSource?.let {
+                            state.importInProgress = true
                             viewModel.importLocalProject(state.importProjectName, state.importDirectoryPath, state.importProjectType, it)
                         }
-                        resetImportDialog()
                     } else {
                         // 拉取期间保持弹窗打开展示 git 克隆进度，完成后由 LaunchedEffect 统一关闭
                         state.importInProgress = true
