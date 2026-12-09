@@ -7,6 +7,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
+import top.wkbin.taixu.core.common.text.safeTake
 
 /**
  * 页面上报事件（envelope `{v, tab, seq, ts, kind, data}`）解析为强类型。
@@ -140,16 +141,16 @@ object HookEventParser {
     private fun JsonObject.long(key: String): Long? = this[key]?.jsonPrimitive?.longOrNull
 
     private fun JsonObject.clampStr(key: String, default: String = ""): String =
-        strOrNull(key)?.take(MAX_STRING_FIELD) ?: default
+        strOrNull(key)?.safeTake(MAX_STRING_FIELD) ?: default
 
     private fun JsonObject.strOrNull(key: String): String? =
-        str(key)?.takeIf { it.isNotEmpty() }?.take(MAX_STRING_FIELD)
+        str(key)?.takeIf { it.isNotEmpty() }?.safeTake(MAX_STRING_FIELD)
 
     private fun JsonObject.headers(key: String): Map<String, String> {
         val obj = this[key] as? JsonObject ?: return emptyMap()
         return obj.entries
             .take(MAX_HEADERS)
-            .mapNotNull { (k, v) -> v.jsonPrimitive.contentOrNull?.let { k to it.take(4096) } }
+            .mapNotNull { (k, v) -> v.jsonPrimitive.contentOrNull?.let { k to it.safeTake(4096) } }
             .toMap()
     }
 }

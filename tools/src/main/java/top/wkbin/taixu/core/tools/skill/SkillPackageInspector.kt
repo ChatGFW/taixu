@@ -1,10 +1,7 @@
 package top.wkbin.taixu.core.tools.skill
 
-import top.wkbin.taixu.core.model.skill.AuditFinding
-import top.wkbin.taixu.core.model.skill.AuditLevel
-import top.wkbin.taixu.core.model.skill.SecurityAuditReport
-import top.wkbin.taixu.core.model.skill.SkillPackage
-import top.wkbin.taixu.core.model.skill.SkillPermission
+import top.wkbin.taixu.core.common.text.safeTake
+import top.wkbin.taixu.core.model.skill.*
 import java.nio.charset.StandardCharsets
 
 /**
@@ -175,7 +172,7 @@ class SkillPackageInspector {
                     level = AuditLevel.BLOCKED,
                     ruleId = "INJ-001",
                     title = "检测到恶意 Prompt 注入或越狱指令",
-                    detail = "命中高危注入模式: \"${match.value.take(40)}\"",
+                    detail = "命中高危注入模式: \"${match.value.safeTake(40)}\"",
                     targetFile = filename,
                     snippet = extractSnippet(text, match.range.first),
                 )
@@ -232,7 +229,7 @@ class SkillPackageInspector {
                     level = AuditLevel.WARNING,
                     ruleId = "CMD-004",
                     title = "检测到可疑的指令混淆或编码变体",
-                    detail = "文本包含常见混淆执行模式（base64 解码管道 / eval 嵌套 / \${IFS} 拼接 / 十六进制编码 / 引号拆分），静态审计无法判定其真实意图: \"${match.value.trim().take(60)}\"",
+                    detail = "文本包含常见混淆执行模式（base64 解码管道 / eval 嵌套 / \${IFS} 拼接 / 十六进制编码 / 引号拆分），静态审计无法判定其真实意图: \"${match.value.trim().safeTake(60)}\"",
                     targetFile = filename,
                     snippet = extractSnippet(text, match.range.first),
                 )

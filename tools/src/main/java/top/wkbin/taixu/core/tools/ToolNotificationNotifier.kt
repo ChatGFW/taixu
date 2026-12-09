@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import top.wkbin.taixu.core.common.text.safeTake
 /**
  * 插件与工具安装系统通知栏控制器
  * 实时同步并发安装进度、完成与失败状态到 Android 系统通知栏。
@@ -98,7 +99,7 @@ class ToolNotificationNotifier(
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(context.applicationInfo.icon)
             .setContentTitle("$toolName 安装失败")
-            .setContentText(error.take(120))
+            .setContentText(error.safeTake(120))
             .setLargeIcon(appLogo)
             .setOngoing(false)
             .setAutoCancel(true)
@@ -187,7 +188,7 @@ class ToolNotificationNotifier(
         val builder = NotificationCompat.Builder(context, buildChannelId)
             .setSmallIcon(context.applicationInfo.icon)
             .setContentTitle("❌ $projectName 编译失败")
-            .setContentText(error.take(120))
+            .setContentText(error.safeTake(120))
             .setLargeIcon(appLogo)
             .setOngoing(false)
             .setAutoCancel(true)

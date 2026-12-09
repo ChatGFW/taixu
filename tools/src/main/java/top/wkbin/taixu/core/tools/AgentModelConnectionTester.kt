@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.core.network.withOpenCodeSessionHeaders
 
 class AgentModelConnectionTester(private val http: OkHttpClient, private val external: ExternalProviderProbe? = null) {
@@ -53,7 +54,7 @@ class AgentModelConnectionTester(private val http: OkHttpClient, private val ext
             .build()
         http.newCall(request.withOpenCodeSessionHeaders()).execute().use { response ->
             val text = response.body.string()
-            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.take(240)}" }
+            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.safeTake(240)}" }
         }
     }
 
@@ -65,7 +66,7 @@ class AgentModelConnectionTester(private val http: OkHttpClient, private val ext
             .post(body.toRequestBody("application/json".toMediaType())).build()
         http.newCall(request.withOpenCodeSessionHeaders()).execute().use { response ->
             val text = response.body.string()
-            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.take(240)}" }
+            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.safeTake(240)}" }
         }
     }
 
@@ -79,7 +80,7 @@ class AgentModelConnectionTester(private val http: OkHttpClient, private val ext
             .post(body.toRequestBody("application/json".toMediaType())).build()
         http.newCall(request.withOpenCodeSessionHeaders()).execute().use { response ->
             val text = response.body.string()
-            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.take(240)}" }
+            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.safeTake(240)}" }
         }
     }
 
@@ -92,7 +93,7 @@ class AgentModelConnectionTester(private val http: OkHttpClient, private val ext
             .post(body.toRequestBody("application/json".toMediaType())).build()
         http.newCall(request.withOpenCodeSessionHeaders()).execute().use { response ->
             val text = response.body.string()
-            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.take(240)}" }
+            check(response.isSuccessful) { "连接失败 HTTP ${response.code}：${text.safeTake(240)}" }
         }
     }
 }

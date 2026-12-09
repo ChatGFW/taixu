@@ -1,14 +1,8 @@
 package top.wkbin.taixu.runtime.browser.tools
 
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.put
+import kotlinx.serialization.json.*
+import top.wkbin.taixu.core.common.text.safeTake
 import java.util.UUID
 import top.wkbin.taixu.core.browser.ActionPolicyInitiator
 import top.wkbin.taixu.core.browser.BrowserCapability
@@ -249,19 +243,19 @@ class BrowserMcpTools(
             buildJsonObject {
                 put("ref", JsonPrimitive(ref))
                 put("tag", JsonPrimitive(r.tag))
-                r.type?.take(50)?.let { put("type", JsonPrimitive(it)) }
-                r.role?.take(50)?.let { put("role", JsonPrimitive(it)) }
-                r.name?.take(200)?.let { put("name", JsonPrimitive(it)) }
-                r.text?.take(500)?.let { put("text", JsonPrimitive(it)) }
-                r.placeholder?.take(200)?.let { put("placeholder", JsonPrimitive(it)) }
-                r.ariaLabel?.take(200)?.let { put("ariaLabel", JsonPrimitive(it)) }
+                r.type?.safeTake(50)?.let { put("type", JsonPrimitive(it)) }
+                r.role?.safeTake(50)?.let { put("role", JsonPrimitive(it)) }
+                r.name?.safeTake(200)?.let { put("name", JsonPrimitive(it)) }
+                r.text?.safeTake(500)?.let { put("text", JsonPrimitive(it)) }
+                r.placeholder?.safeTake(200)?.let { put("placeholder", JsonPrimitive(it)) }
+                r.ariaLabel?.safeTake(200)?.let { put("ariaLabel", JsonPrimitive(it)) }
             }
         })
         return InvokeResult.okMessage(buildJsonObject {
             put("ok", JsonPrimitive(true))
             put("tab", JsonPrimitive(snap.tabId))
-            put("url", JsonPrimitive(snap.url.take(1024)))
-            put("title", JsonPrimitive(snap.title.take(500)))
+            put("url", JsonPrimitive(snap.url.safeTake(1024)))
+            put("title", JsonPrimitive(snap.title.safeTake(500)))
             put("domFingerprint", JsonPrimitive(snap.domFingerprint))
             put("interactiveCount", JsonPrimitive(snap.interactiveRefs.size))
             put("refs", refsArray)

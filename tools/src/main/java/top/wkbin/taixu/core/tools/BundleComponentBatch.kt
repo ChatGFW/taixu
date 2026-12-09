@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import top.wkbin.taixu.core.common.text.safeTakeLast
 import top.wkbin.taixu.core.database.InstallLogEntity
 import top.wkbin.taixu.core.model.BuiltinPluginBundles
 import top.wkbin.taixu.runtime.BackgroundTaskRegistry
@@ -189,10 +190,10 @@ internal class BundleComponentBatch(
                 ),
                 distroId = distroId,
             )
-            result.stdout.trim().takeIf { it.isNotBlank() }?.let { appendLog(it.takeLast(4000)) }
-            result.stderr.trim().takeIf { it.isNotBlank() }?.let { appendLog(it.takeLast(4000)) }
+            result.stdout.trim().takeIf { it.isNotBlank() }?.let { appendLog(it.safeTakeLast(4000)) }
+            result.stderr.trim().takeIf { it.isNotBlank() }?.let { appendLog(it.safeTakeLast(4000)) }
             if (!result.isSuccess) {
-                error("步骤执行失败: ${result.stderr.ifBlank { result.stdout }.takeLast(800)}")
+                error("步骤执行失败: ${result.stderr.ifBlank { result.stdout }.safeTakeLast(800)}")
             }
         }
     }

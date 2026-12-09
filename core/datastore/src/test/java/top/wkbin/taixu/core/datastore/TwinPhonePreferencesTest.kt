@@ -24,12 +24,18 @@ class TwinPhonePreferencesTest {
             )
             val prefs = TwinPhonePreferences(dataStore)
             assertEquals(TwinPhonePipMode.TASK_ONLY, prefs.pipMode.first())
+            assertEquals(false, prefs.isVirtualDisplayEnabled())
 
             prefs.setPipMode(TwinPhonePipMode.ALWAYS)
             assertEquals(TwinPhonePipMode.ALWAYS, prefs.pipMode.first())
 
             prefs.setPipMode(TwinPhonePipMode.OFF)
             assertEquals(TwinPhonePipMode.OFF, prefs.pipMode.first())
+
+            prefs.setVirtualDisplayEnabled(true)
+            assertEquals(true, prefs.isVirtualDisplayEnabled())
+            prefs.setVirtualDisplayEnabled(false)
+            assertEquals(false, prefs.isVirtualDisplayEnabled())
         } finally {
             scope.cancel()
             tempDir.deleteRecursively()

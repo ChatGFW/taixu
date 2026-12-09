@@ -5,6 +5,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.OkHttpClient
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.core.network.withOpenCodeSessionHeaders
 
 /** 单项探针结果：success + 可展示细节（失败原因或成功摘要）。 */
@@ -82,7 +83,7 @@ class AgentConnectionThreeWayProbe(private val http: OkHttpClient) {
                 if (seen.contains("\"") && (line.startsWith("data:") || line.startsWith("event:"))) break
             }
             check(lines > 0 && (seen.contains("data:") || seen.contains("event:"))) {
-                "未收到 SSE 事件帧：${seen.take(160)}"
+                "未收到 SSE 事件帧：${seen.toString().safeTake(160)}"
             }
         }
     }
@@ -104,14 +105,14 @@ class AgentConnectionThreeWayProbe(private val http: OkHttpClient) {
         val request = baseRequest(url, apiKey, isAnthropic).post(body.toRequestBody("application/json".toMediaType())).build()
         http.newCall(request.withOpenCodeSessionHeaders()).execute().use { response ->
             val text = response.body.string()
-            check(response.isSuccessful) { "HTTP ${response.code}：${text.take(160)}" }
+            check(response.isSuccessful) { "HTTP ${response.code}：${text.safeTake(160)}" }
             // 探针只判定「结构化工具调用出现与否」，字符串标记即可（org.json 在 JVM 单测不可用）
             val called = when {
                 useResponsesApi -> text.contains("function_call")
                 isAnthropic -> text.contains("tool_use")
                 else -> text.contains("tool_calls")
             }
-            check(called) { "响应未包含结构化工具调用：${text.take(160)}" }
+            check(called) { "响应未包含结构化工具调用：${text.safeTake(160)}" }
         }
     }
 

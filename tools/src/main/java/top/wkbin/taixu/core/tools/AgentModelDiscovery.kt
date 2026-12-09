@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import top.wkbin.taixu.core.common.text.safeTake
 
 class AgentModelDiscovery(
     private val http: OkHttpClient,
@@ -49,7 +50,7 @@ class AgentModelDiscovery(
         http.newCall(request).execute().use { response ->
             val body = response.body.string()
             if (!response.isSuccessful) {
-                throw ModelDiscoveryResponseException("获取模型失败 HTTP ${response.code}：${body.take(200)}")
+                throw ModelDiscoveryResponseException("获取模型失败 HTTP ${response.code}：${body.safeTake(200)}")
             }
             val mediaType = response.body.contentType()
             if (looksLikeHtml(body)) {
@@ -74,7 +75,7 @@ class AgentModelDiscovery(
     }
 
     private fun looksLikeHtml(body: String): Boolean {
-        val prefix = body.trimStart().take(32).lowercase()
+        val prefix = body.trimStart().safeTake(32).lowercase()
         return prefix.startsWith("<!doctype html") || prefix.startsWith("<html")
     }
 
