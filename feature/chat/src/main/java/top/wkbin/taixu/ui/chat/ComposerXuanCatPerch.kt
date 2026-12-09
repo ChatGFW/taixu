@@ -1,11 +1,16 @@
 package top.wkbin.taixu.ui.chat
 
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -66,6 +71,9 @@ internal fun ComposerXuanCatPerch(
     val voice = previewOrNull { koinInject<VoiceCaptureController>() }
     val vad by voice?.snapshot?.collectAsStateWithLifecycle() ?: previewStateOf(VoiceVadSnapshot())
     val speech = rememberComposerVoiceInput(onVoiceText)
+    val haptics = LocalHapticFeedback.current
+    val cancelThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
+    var cancellingVoice by remember { mutableStateOf(false) }
     LaunchedEffect(speech.hint) {
         if (speech.hint != null) {
             delay(2_500L)
@@ -118,7 +126,8 @@ internal fun ComposerXuanCatPerch(
         else -> XuanCatMood.IDLE
     }
     val bubble: String? = when {
-        speech.listening -> speech.partial.ifBlank { "在听，松手结束…" }
+        speech.listening && cancellingVoice -> "松手取消语音"
+        speech.listening -> speech.partial.ifBlank { "在听，松手结束（上滑取消）" }
         speech.hint != null -> speech.hint
         awaitingApproval -> "等你批准喵，点我去看"
         petting -> PERCH_WHISPERS[(petEpoch - 1).coerceAtLeast(0) % PERCH_WHISPERS.size]
@@ -140,15 +149,24 @@ internal fun ComposerXuanCatPerch(
         verticalAlignment = Alignment.Top,
     ) {
         AnimatedVisibility(visible = bubble != null, enter = fadeIn(), exit = fadeOut()) {
+            val isCancelling = speech.listening && cancellingVoice
             Surface(
                 shape = RoundedCornerShape(12.dp, 12.dp, 2.dp, 12.dp),
-                color = RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+                color = if (isCancelling) {
+                    RuntimeTheme.colorScheme.errorContainer
+                } else {
+                    RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
+                },
                 modifier = Modifier.widthIn(max = 220.dp),
             ) {
                 Text(
                     text = bubble.orEmpty(),
                     style = RuntimeTheme.typography.labelSmall,
-                    color = RuntimeTheme.colorScheme.onSecondaryContainer,
+                    color = if (isCancelling) {
+                        RuntimeTheme.colorScheme.onErrorContainer
+                    } else {
+                        RuntimeTheme.colorScheme.onSecondaryContainer
+                    },
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -157,19 +175,54 @@ internal fun ComposerXuanCatPerch(
         }
         Box(
             modifier = Modifier.pointerInput(awaitingApproval) {
-                detectTapGestures(
-                    onPress = {
-                        // 按住超过长按阈值开始语音输入，松手结束；短按走 onTap。
-                        val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { tryAwaitRelease() }
-                        if (released == null) {
-                            speech.start()
-                            tryAwaitRelease()
-                            speech.stop()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val deadline = SystemClock.uptimeMillis() + viewConfiguration.longPressTimeoutMillis
+                    var activated = false
+                    var releasedEarly = false
+                    var movedTooFar = false
+                    try {
+                        while (!releasedEarly && !movedTooFar) {
+                            val remaining = deadline - SystemClock.uptimeMillis()
+                            if (remaining <= 0L) {
+                                activated = true
+                                break
+                            }
+                            val event = withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                            if (event == null) {
+                                activated = true
+                                break
+                            }
+                            val pointer = event.changes.firstOrNull { it.id == down.id }
+                            if (pointer == null || !pointer.pressed) {
+                                releasedEarly = true
+                            } else if ((pointer.position - down.position).getDistance() > viewConfiguration.touchSlop) {
+                                movedTooFar = true
+                            }
                         }
-                    },
-                    onLongPress = {},
-                    onTap = { if (awaitingApproval) onRevealApproval() else petEpoch++ },
-                )
+
+                        if (!activated) {
+                            if (releasedEarly && !movedTooFar) {
+                                if (awaitingApproval) onRevealApproval() else petEpoch++
+                            }
+                            return@awaitEachGesture
+                        }
+
+                        cancellingVoice = false
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        speech.start()
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                            cancellingVoice = (down.position.y - pointer.position.y) >= cancelThresholdPx
+                            pointer.consume()
+                            if (!pointer.pressed) break
+                        }
+                        if (cancellingVoice) speech.cancel() else speech.stop()
+                    } finally {
+                        cancellingVoice = false
+                    }
+                }
             },
         ) {
             TaiXuXuanCat(mood = mood, size = 40.dp)

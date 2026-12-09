@@ -32,6 +32,7 @@ import java.util.Locale
 internal class ComposerVoiceInput(
     private val startImpl: () -> Unit,
     private val stopImpl: () -> Unit,
+    private val cancelImpl: () -> Unit = {},
 ) {
     var listening by mutableStateOf(false)
         internal set
@@ -42,12 +43,13 @@ internal class ComposerVoiceInput(
 
     fun start() = startImpl()
     fun stop() = stopImpl()
+    fun cancel() = cancelImpl()
 }
 
 @Composable
 internal fun rememberComposerVoiceInput(onResult: (String) -> Unit): ComposerVoiceInput {
     if (LocalInspectionMode.current || LocalActivityResultRegistryOwner.current == null) {
-        return remember { ComposerVoiceInput({}, {}) }
+        return remember { ComposerVoiceInput({}, {}, {}) }
     }
     val context = LocalContext.current
     val latestOnResult by rememberUpdatedState(onResult)
@@ -109,6 +111,15 @@ internal fun rememberComposerVoiceInput(onResult: (String) -> Unit): ComposerVoi
             },
             stopImpl = {
                 if (handle.listening) runCatching { recognizerHolder[0]?.stopListening() }
+            },
+            cancelImpl = {
+                val wasListening = handle.listening
+                handle.listening = false
+                handle.partial = ""
+                if (wasListening) {
+                    handle.hint = "已取消语音"
+                    runCatching { recognizerHolder[0]?.cancel() }
+                }
             },
         )
     }

@@ -133,6 +133,37 @@ class HybridSemanticMemoryTest {
     }
 
     @Test
+    fun `remote embedding testConnection reports dimensions on 200 and http error on 401`() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("""{"data":[{"index":0,"embedding":[1.0,2.0,3.0,4.0]}]}"""),
+        )
+        server.enqueue(MockResponse().setResponseCode(401).setBody("unauthorized"))
+        server.start()
+
+        try {
+            val provider = OpenAiCompatibleEmbeddingProvider(OkHttpClient(), json)
+            val cfg = EmbeddingEndpointConfig(
+                baseUrl = server.url("/v1").toString().trimEnd('/'),
+                model = "BAAI/bge-m3",
+                apiKey = "sk-test",
+            )
+            val ok = provider.testConnection(cfg)
+            assertTrue(ok.ok)
+            assertEquals(4, ok.dimensions)
+            assertTrue(ok.message.contains("4 维"))
+
+            val fail = provider.testConnection(cfg)
+            assertTrue(!fail.ok)
+            assertTrue(fail.message.contains("401"))
+        } finally {
+            server.shutdown()
+        }
+    }
+
+    @Test
     fun `hybrid ranker recalls cross lingual memories and suppresses generic queries`() = runBlocking {
         val dir = tempFolder.newFolder("hybrid_ranker")
         val now = 2_000_000L

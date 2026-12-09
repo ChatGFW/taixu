@@ -48,6 +48,7 @@ fun resolveXuanCatState(
     pettingBoost: Boolean,
     hideDuringCapture: Boolean,
     hourOfDay: Int,
+    pendingApprovalsCount: Int = 0,
 ): XuanCatState {
     val hiddenForCapture = hideDuringCapture && !workflowOverlayVisible
     val step = workflowStepLabel?.trim().orEmpty()
@@ -59,6 +60,13 @@ fun resolveXuanCatState(
             mood = XuanCatMood.LISTENING,
             statusText = "小玄猫正在聆听",
             detailText = "语音活动检测已捕获人声",
+            active = true,
+            hiddenForCapture = hiddenForCapture,
+        )
+        pendingApprovalsCount > 0 -> XuanCatState(
+            mood = XuanCatMood.ALERT,
+            statusText = if (pendingApprovalsCount == 1) "等你批准喵" else "有 $pendingApprovalsCount 项待批准",
+            detailText = "点击回到太墟查看并批准",
             active = true,
             hiddenForCapture = hiddenForCapture,
         )

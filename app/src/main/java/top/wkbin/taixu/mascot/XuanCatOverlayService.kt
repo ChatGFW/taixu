@@ -17,9 +17,11 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 import top.wkbin.taixu.MainActivity
+import top.wkbin.taixu.core.database.AgentApprovalRepository
 import top.wkbin.taixu.core.datastore.XuanCatConfig
 import top.wkbin.taixu.core.datastore.XuanCatPreferences
 import top.wkbin.taixu.core.model.XuanCatDisplayMode
@@ -45,6 +47,7 @@ class XuanCatOverlayService : Service() {
     private val hud: WorkflowGuiHudBridge by inject()
     private val harnessLoop: InteractiveSessionControl by inject()
     private val voiceController: VoiceCaptureController by inject()
+    private val approvalRepository: AgentApprovalRepository by inject()
 
     private var overlayWindow: XuanCatOverlayWindow? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -123,15 +126,21 @@ class XuanCatOverlayService : Service() {
             harnessLoop.status,
             ::Triple,
         )
+        val signalTuple = combine(
+            voiceController.snapshot,
+            pettingFlow,
+            approvalRepository.allPending.map { it.size },
+            ::Triple,
+        )
         serviceScope.launch {
             combine(
                 xuanCatPrefs.config,
                 hud.session,
                 agentTuple,
-                voiceController.snapshot,
-                pettingFlow,
-            ) { config, session, agent, vad, petting ->
+                signalTuple,
+            ) { config, session, agent, signals ->
                 val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                val (vad, petting, pendingCount) = signals
                 val resolved = resolveXuanCatState(
                     workflowActive = session?.active == true,
                     workflowPhaseName = session?.phase?.name,
@@ -144,6 +153,7 @@ class XuanCatOverlayService : Service() {
                     pettingBoost = petting,
                     hideDuringCapture = config.hideDuringCapture,
                     hourOfDay = hour,
+                    pendingApprovalsCount = pendingCount,
                 )
                 config to resolved
             }.collect { (config, state) ->

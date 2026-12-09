@@ -18,6 +18,13 @@ data class EmbeddingEndpointConfig(
     val apiKey: String = "",
 )
 
+data class EmbeddingTestResult(
+    val ok: Boolean,
+    val dimensions: Int = 0,
+    val elapsedMs: Long = 0L,
+    val message: String,
+)
+
 interface MemoryEmbeddingProvider {
     val providerKey: String
     suspend fun embed(texts: List<String>): List<FloatArray>?
@@ -65,31 +72,12 @@ class OpenAiCompatibleEmbeddingProvider(
         val model = config.model.trim()
         if (model.isEmpty() || isCircuitOpen(nowMs)) return null
 
-        val payload = json.encodeToString(
-            EmbeddingRequestPayload.serializer(),
-            EmbeddingRequestPayload(model = model, input = texts),
-        )
-        val requestBuilder = Request.Builder()
-            .url(endpoint)
-            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
-            .header("Accept", "application/json")
-        if (config.apiKey.isNotBlank()) {
-            requestBuilder.header("Authorization", "Bearer ${config.apiKey.trim()}")
-        }
-
+        val request = buildEmbeddingRequest(endpoint, model, config.apiKey, texts)
         val vectors = withContext(Dispatchers.IO) {
             runCatching {
-                shortTimeoutClient.newCall(requestBuilder.build()).execute().use { resp ->
+                shortTimeoutClient.newCall(request).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
-                    val body = resp.body.string()
-                    val parsed = json.decodeFromString(EmbeddingResponsePayload.serializer(), body)
-                    if (parsed.data.size != texts.size) return@use null
-                    val sorted = parsed.data.sortedBy { it.index }
-                    val normalized = sorted.map { item ->
-                        if (item.embedding.isEmpty()) return@use null
-                        LocalSemanticVectorizer.l2Normalize(item.embedding.toFloatArray())
-                    }
-                    normalized
+                    parseNormalizedVectors(resp.body.string(), texts.size)
                 }
             }.getOrNull()
         }
@@ -104,6 +92,88 @@ class OpenAiCompatibleEmbeddingProvider(
             openUntilEpochMs.set(System.currentTimeMillis() + CIRCUIT_COOLDOWN_MS)
         }
         return null
+    }
+
+    /**
+     * 显式连接测试：绕过熔断器并直发单条探针请求，返回向量维度、耗时及清晰错误提示；
+     * 成功后会顺便复位熔断器，让保存的新配置立即生效。
+     */
+    suspend fun testConnection(config: EmbeddingEndpointConfig): EmbeddingTestResult {
+        val endpoint = resolveEmbeddingsUrl(config.baseUrl)
+            ?: return EmbeddingTestResult(ok = false, message = "Base URL 需以 http:// 或 https:// 开头")
+        val model = config.model.trim()
+        if (model.isEmpty()) {
+            return EmbeddingTestResult(ok = false, message = "请填写 Embedding 模型名")
+        }
+
+        val request = buildEmbeddingRequest(endpoint, model, config.apiKey, listOf("ping"))
+        val startNs = System.nanoTime()
+        return withContext(Dispatchers.IO) {
+            try {
+                shortTimeoutClient.newCall(request).execute().use { resp ->
+                    val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                    if (!resp.isSuccessful) {
+                        return@withContext EmbeddingTestResult(
+                            ok = false,
+                            elapsedMs = elapsedMs,
+                            message = "接口返回 HTTP ${resp.code}",
+                        )
+                    }
+                    val vectors = parseNormalizedVectors(resp.body.string(), expectedCount = 1)
+                        ?: return@withContext EmbeddingTestResult(
+                            ok = false,
+                            elapsedMs = elapsedMs,
+                            message = "响应缺少有效的 embedding 向量数据",
+                        )
+                    consecutiveFailures.set(0)
+                    openUntilEpochMs.set(0L)
+                    val dims = vectors.first().size
+                    EmbeddingTestResult(
+                        ok = true,
+                        dimensions = dims,
+                        elapsedMs = elapsedMs,
+                        message = "连接正常（$dims 维 · $elapsedMs ms）",
+                    )
+                }
+            } catch (t: Throwable) {
+                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                EmbeddingTestResult(
+                    ok = false,
+                    elapsedMs = elapsedMs,
+                    message = "连接失败：${t.message ?: t::class.simpleName}",
+                )
+            }
+        }
+    }
+
+    private fun buildEmbeddingRequest(
+        endpoint: String,
+        model: String,
+        apiKey: String,
+        texts: List<String>,
+    ): Request {
+        val payload = json.encodeToString(
+            EmbeddingRequestPayload.serializer(),
+            EmbeddingRequestPayload(model = model, input = texts),
+        )
+        val builder = Request.Builder()
+            .url(endpoint)
+            .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+            .header("Accept", "application/json")
+        if (apiKey.isNotBlank()) {
+            builder.header("Authorization", "Bearer ${apiKey.trim()}")
+        }
+        return builder.build()
+    }
+
+    private fun parseNormalizedVectors(body: String, expectedCount: Int): List<FloatArray>? {
+        val parsed = json.decodeFromString(EmbeddingResponsePayload.serializer(), body)
+        if (parsed.data.size != expectedCount) return null
+        val sorted = parsed.data.sortedBy { it.index }
+        return sorted.map { item ->
+            if (item.embedding.isEmpty()) return null
+            LocalSemanticVectorizer.l2Normalize(item.embedding.toFloatArray())
+        }
     }
 
     internal fun resolveEmbeddingsUrl(rawBaseUrl: String): String? {

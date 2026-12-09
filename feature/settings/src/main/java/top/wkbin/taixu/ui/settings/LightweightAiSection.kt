@@ -30,7 +30,10 @@ import org.koin.compose.koinInject
 import top.wkbin.taixu.core.datastore.LightweightAiConfig
 import top.wkbin.taixu.core.datastore.LightweightAiPreferences
 import top.wkbin.taixu.core.datastore.VadSensitivity
+import top.wkbin.taixu.harness.memory.EmbeddingEndpointConfig
+import top.wkbin.taixu.harness.memory.EmbeddingTestResult
 import top.wkbin.taixu.harness.memory.MemoryVectorIndex
+import top.wkbin.taixu.harness.memory.OpenAiCompatibleEmbeddingProvider
 import top.wkbin.taixu.harness.memory.VectorIndexStats
 import top.wkbin.taixu.runtime.audio.VoiceCaptureController
 import top.wkbin.taixu.runtime.audio.VoiceVadSnapshot
@@ -57,6 +60,7 @@ internal fun LightweightAiSection() {
     val preferences = previewOrNull { koinInject<LightweightAiPreferences>() }
     val voiceController = previewOrNull { koinInject<VoiceCaptureController>() }
     val vectorIndex = previewOrNull { koinInject<MemoryVectorIndex>() }
+    val embeddingProvider = previewOrNull { koinInject<OpenAiCompatibleEmbeddingProvider>() }
 
     val config by preferences?.config?.collectAsStateWithLifecycle(LightweightAiConfig())
         ?: previewStateOf(LightweightAiConfig())
@@ -226,6 +230,11 @@ internal fun LightweightAiSection() {
     if (showEmbeddingDialog) {
         EmbeddingEndpointDialog(
             initial = config,
+            onTest = { baseUrl, model, apiKey ->
+                embeddingProvider?.testConnection(
+                    EmbeddingEndpointConfig(baseUrl = baseUrl, model = model, apiKey = apiKey),
+                ) ?: EmbeddingTestResult(ok = false, message = "Embedding 客户端未初始化")
+            },
             onDismiss = { showEmbeddingDialog = false },
             onClear = {
                 scope.launch {
@@ -250,13 +259,17 @@ internal fun LightweightAiSection() {
 @Composable
 private fun EmbeddingEndpointDialog(
     initial: LightweightAiConfig,
+    onTest: suspend (baseUrl: String, model: String, apiKey: String) -> EmbeddingTestResult,
     onDismiss: () -> Unit,
     onClear: () -> Unit,
     onSave: (baseUrl: String, model: String, apiKey: String) -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     var baseUrl by remember(initial) { mutableStateOf(initial.embeddingBaseUrl) }
     var model by remember(initial) { mutableStateOf(initial.embeddingModel) }
     var apiKey by remember(initial) { mutableStateOf(initial.embeddingApiKey) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<EmbeddingTestResult?>(null) }
 
     RuntimeAlertDialog(
         onDismissRequest = onDismiss,
@@ -265,7 +278,7 @@ private fun EmbeddingEndpointDialog(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 RuntimeFilledTextField(
                     value = baseUrl,
-                    onValueChange = { baseUrl = it },
+                    onValueChange = { baseUrl = it; testResult = null },
                     modifier = Modifier.fillMaxWidth(),
                     labelText = resolveLegacyString("OpenAI v1 Base URL"),
                     placeholder = { Text("https://api.siliconflow.cn/v1") },
@@ -274,7 +287,7 @@ private fun EmbeddingEndpointDialog(
                 )
                 RuntimeFilledTextField(
                     value = model,
-                    onValueChange = { model = it },
+                    onValueChange = { model = it; testResult = null },
                     modifier = Modifier.fillMaxWidth(),
                     labelText = resolveLegacyString("Embedding 模型名"),
                     placeholder = { Text("BAAI/bge-m3") },
@@ -282,20 +295,44 @@ private fun EmbeddingEndpointDialog(
                 )
                 RuntimeFilledTextField(
                     value = apiKey,
-                    onValueChange = { apiKey = it },
+                    onValueChange = { apiKey = it; testResult = null },
                     modifier = Modifier.fillMaxWidth(),
                     labelText = resolveLegacyString("API Key（AES-GCM 加密保存）"),
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     singleLine = true,
                 )
+                testResult?.let { result ->
+                    NoticeBanner(text = result.message, isError = !result.ok)
+                }
+                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                    RuntimeOutlinedButton(
+                        enabled = !testing,
+                        onClick = {
+                            scope.launch {
+                                testing = true
+                                testResult = null
+                                try {
+                                    testResult = onTest(baseUrl, model, apiKey)
+                                } finally {
+                                    testing = false
+                                }
+                            }
+                        },
+                    ) {
+                        Text(if (testing) "正在测试…" else "测试连接")
+                    }
+                    RuntimeTextButton(enabled = !testing, onClick = onClear) {
+                        Text("清除配置")
+                    }
+                }
             }
         },
         dismissButton = {
-            RuntimeTextButton(onClick = onClear) { Text("清除配置") }
+            RuntimeTextButton(enabled = !testing, onClick = onDismiss) { Text("取消") }
         },
         confirmButton = {
-            RuntimeButton(onClick = { onSave(baseUrl, model, apiKey) }) { Text("保存") }
+            RuntimeButton(enabled = !testing, onClick = { onSave(baseUrl, model, apiKey) }) { Text("保存") }
         },
     )
 }

@@ -130,4 +130,43 @@ class XuanCatModelsTest {
         assertEquals(XuanCatMood.IDLE, idle.mood)
         assertFalse(idle.active)
     }
+
+    @Test
+    fun `pending approvals take priority over running tasks and show count`() {
+        val single = resolveXuanCatState(
+            workflowActive = true,
+            workflowPhaseName = "ACTING",
+            workflowStepLabel = "执行中",
+            workflowOverlayVisible = true,
+            agentRunning = true,
+            agentThinking = false,
+            agentStatus = null,
+            vadSpeaking = false,
+            pettingBoost = false,
+            hideDuringCapture = true,
+            hourOfDay = 14,
+            pendingApprovalsCount = 1,
+        )
+        assertEquals(XuanCatMood.ALERT, single.mood)
+        assertEquals("等你批准喵", single.statusText)
+        assertTrue(single.active)
+
+        val multi = resolveXuanCatState(
+            workflowActive = false,
+            workflowPhaseName = null,
+            workflowStepLabel = null,
+            workflowOverlayVisible = true,
+            agentRunning = false,
+            agentThinking = false,
+            agentStatus = null,
+            vadSpeaking = false,
+            pettingBoost = false,
+            hideDuringCapture = true,
+            hourOfDay = 14,
+            pendingApprovalsCount = 3,
+        )
+        assertEquals(XuanCatMood.ALERT, multi.mood)
+        assertEquals("有 3 项待批准", multi.statusText)
+        assertTrue(multi.active)
+    }
 }
