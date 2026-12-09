@@ -156,7 +156,7 @@ internal fun UserBubble(
                     val mentionColor = RuntimeTheme.colorScheme.primary
                     val mentionBg = RuntimeTheme.colorScheme.primary.copy(alpha = 0.18f)
                     val annotatedText = remember(displayText, knownMentionNames, mentionColor, mentionBg) {
-                        formatMentionText(displayText, knownMentionNames, mentionColor, mentionBg)
+                        formatUserBubbleText(displayText, knownMentionNames, mentionColor, mentionBg)
                     }
                     SelectionContainer {
                         Text(text = annotatedText, modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = chatReadingTypography().body, color = RuntimeTheme.colorScheme.onPrimaryContainer)

@@ -89,6 +89,7 @@ class HarnessToolRoundRunner(
                 args = args,
                 reasoning = reasoning,
                 rawToolName = rawToolName,
+                thoughtSignature = spec.thoughtSignature,
             ),
         )
         messageProjector.append(
@@ -242,6 +243,7 @@ class HarnessToolRoundRunner(
                 reasoning = reasoning,
                 rawToolName = item.toolName,
                 providerArgs = item.providerArgs,
+                thoughtSignature = item.spec.thoughtSignature,
             )
             val toolStart = now()
             DurableToolRunner.run<ToolResult>(

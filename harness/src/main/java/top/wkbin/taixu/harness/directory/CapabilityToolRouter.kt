@@ -35,6 +35,7 @@ class CapabilityToolRouter(
     /** Bot 级能力白名单：设置后非白名单 MCP 服务在 list/inspect/call 一律拒绝。 */
     private val capabilityScope: BotCapabilityScope? = null,
     private val cookieSlotManager: BotCookieSlotManager? = null,
+    private val virtualScreenEnabled: suspend () -> Boolean = { true },
     /** 宿主执行通道：与直接 host 调用共用同一 executeHost（含输出上限与截图 metadata 附带）。 */
     private val hostExecutor: suspend (JsonObject, String?, String, MutableMap<String, String>) -> Pair<Boolean, String>,
 ) {
@@ -105,7 +106,7 @@ class CapabilityToolRouter(
                 query, maxResults, sessionId, summaries, mcpManager, plugins, toolPolicy, capabilityScope,
             )
         }
-        val hostLine = HostCapabilityDirectory.listSummaryLine()
+        val hostLine = HostCapabilityDirectory.listSummaryLine(virtualScreenEnabled())
         val pluginLines = plugins?.summaries().orEmpty()
         if (summaries.isEmpty()) {
             return true to buildString {
@@ -141,7 +142,7 @@ class CapabilityToolRouter(
         if (serverId.isBlank()) return false to "inspect 需要 server 参数（先用 list 查看可用的能力域 id）"
         if (serverId.startsWith("plugin.")) return plugins?.inspect(serverId, sessionId) ?: (false to "插件目录未初始化")
         if (serverId.lowercase() == HostCapabilityDirectory.SERVER_ID) {
-            return true to HostCapabilityDirectory.inspectListing()
+            return true to HostCapabilityDirectory.inspectListing(virtualScreenEnabled())
         }
         capabilityDenied(sessionId, serverId)?.let { return false to it }
         val manager = mcpManager ?: return false to "未初始化 MCP 管理器"
@@ -231,11 +232,12 @@ class CapabilityToolRouter(
 
         val outcome: Pair<Boolean, String> = if (serverId.lowercase() == HostCapabilityDirectory.SERVER_ID) {
             val deferred = HostCapabilityDirectory.deferredAction(tool)
-            if (deferred == null || HostCapabilityDirectory.isHidden(tool)) {
-                val reason = if (HostCapabilityDirectory.isHidden(tool)) {
-                    "工具「$tool」已在当前构建中停用。"
-                } else {
-                    "宿主能力域没有工具「$tool」。用 inspect 查看 host 域的可用清单；" +
+            val blockedByToggle = HostCapabilityDirectory.isVirtualScreenAction(tool) && !virtualScreenEnabled()
+            if (deferred == null || HostCapabilityDirectory.isHidden(tool) || blockedByToggle) {
+                val reason = when {
+                    blockedByToggle -> "虚拟屏分身已在设置中禁用；请在设置 → 手机操作模型中开启后再试。"
+                    HostCapabilityDirectory.isHidden(tool) -> "工具「$tool」已在当前构建中停用。"
+                    else -> "宿主能力域没有工具「$tool」。用 inspect 查看 host 域的可用清单；" +
                         "高频查询类动作（status/logcat/screen_click 等）请直接调用 host 工具。"
                 }
                 NestedCalls.append(

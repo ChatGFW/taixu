@@ -14,6 +14,7 @@ import top.wkbin.taixu.core.model.bot.Bot
 import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.core.model.bot.GroupLateReply
 import top.wkbin.taixu.core.model.bot.GroupLateReplyStatus
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.session.SessionControl
 
 /** Keeps a late group turn observable after it yields, and reattaches watchers after a restart. */
@@ -187,7 +188,7 @@ internal class GroupLateReplyWatcher(
                     groups.finishLateReply(
                         lateReplyId,
                         if (failed) GroupLateReplyStatus.FAILED else GroupLateReplyStatus.DONE,
-                        if (failed) finalText.take(500) else null,
+                        if (failed) finalText.safeTake(500) else null,
                     )
                 }
             } catch (cancelled: CancellationException) {

@@ -20,9 +20,10 @@ internal object HarnessApiMapper {
                 ApiToolCall(
                     id = message.id,
                     function = ApiFunctionCall(
-                        name = message.rawToolName ?: apiName(message.tool),
+                        name = message.rawToolName?.takeIf { it.isNotBlank() } ?: apiName(message.tool),
                         arguments = message.args.toString(),
                     ),
+                    extra_content = message.thoughtSignature?.let { ToolCallExtraContent(GoogleExtraContent(it)) },
                 ),
             ),
         )

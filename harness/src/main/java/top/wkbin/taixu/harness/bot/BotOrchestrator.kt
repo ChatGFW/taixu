@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import top.wkbin.taixu.core.database.repository.BotAssignmentRepository
 import top.wkbin.taixu.core.model.bot.BotCapabilityPolicy
+import top.wkbin.taixu.harness.effects.safeTake
 
 /**
  * PersonaBot 生命周期编排：独占会话、模型选择、人格记忆与后台 Lane 委派。
@@ -65,8 +66,8 @@ class BotOrchestrator(
         workspacePath: String? = null,
         approvalMode: String? = null,
     ): Bot {
-        val cleanName = name.trim().take(40)
-        val cleanRole = role.trim().take(40)
+        val cleanName = name.trim().safeTake(40)
+        val cleanRole = role.trim().safeTake(40)
         require(cleanName.isNotBlank()) { "Bot 名称不能为空" }
         require(cleanRole.isNotBlank()) { "Bot 职责不能为空" }
         require(systemPrompt.isNotBlank()) { "Bot 人格设定不能为空" }
@@ -137,8 +138,8 @@ class BotOrchestrator(
     ): Bot = modelManager.withBotLock(botId) {
         val current = requireNotNull(botRepository.getBot(botId)) { "Bot 不存在" }
         val selection = modelManager.validate(modelId, modelVariant)
-        val cleanName = name.trim().take(40).ifBlank { current.name }
-        val cleanRole = role.trim().take(40).ifBlank { current.role }
+        val cleanName = name.trim().safeTake(40).ifBlank { current.name }
+        val cleanRole = role.trim().safeTake(40).ifBlank { current.role }
         val nextPrivate = isPrivate ?: current.isPrivate
         val keepMain = if (!isMainBot && current.isMainBot) {
             !botRepository.listBots().any { it.id != botId && it.isMainBot }

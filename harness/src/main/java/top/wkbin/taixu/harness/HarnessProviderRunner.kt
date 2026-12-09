@@ -12,6 +12,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.database.HarnessSessionEntity
+import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.harness.bot.TaskBudgetContext
 import top.wkbin.taixu.harness.compaction.CompactionManager
 import top.wkbin.taixu.harness.diagnostics.ContextGovernanceTrace
@@ -40,16 +41,15 @@ class HarnessProviderRunner(
     private val contextAssembler: ApiContextAssembler,
     private val compactionManager: CompactionManager,
     private val context: Context,
-    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(),
+    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(), private val twinPhonePreferences: TwinPhonePreferences? = null,
 ) {
     suspend fun clearDiagnostics(sessionId: String) = requestDiagnostics.removeSessionDurably(sessionId)
 
-    /**
-     * 解析本轮有效模型：用户 @ 过的 MCP 服务会把启用工具挂载进 provider tools（会话内稳定），
-     * 其余能力仍走 use_capability；挂载与能力事件逻辑在 [McpToolMountResolver]，这里保持薄委托。
-     */
-    suspend fun resolveEffectiveModel(sessId: String, model: ModelConfig): ModelConfig =
-        toolMountResolver.resolve(sessId, messageProjector.messagesFlow(sessId).value, model)
+    /** 解析本轮有效模型：挂载用户 @ 过的 MCP 服务，并同步虚拟屏开关。 */
+    suspend fun resolveEffectiveModel(sessId: String, model: ModelConfig): ModelConfig {
+        val base = twinPhonePreferences?.let { model.copy(virtualScreenEnabled = it.isVirtualDisplayEnabled()) } ?: model
+        return toolMountResolver.resolve(sessId, messageProjector.messagesFlow(sessId).value, base)
+    }
 
     /** 流式调用 + 限流/网络退避重试。恢复不了的失败以 Failed 终态返回；取消与超过重试上限的原样抛出 */
     suspend fun callProviderWithRetry(

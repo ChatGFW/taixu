@@ -192,8 +192,10 @@ object TextReplacerEngine {
         chain: List<TextReplacer> = defaultChain,
     ): ReplaceTextResult {
         require(oldText.isNotEmpty()) { "oldText 不能为空" }
+        val stripBom = content.startsWith(TextFormatStyle.UTF8_BOM) && !oldText.startsWith(TextFormatStyle.UTF8_BOM)
+        val body = if (stripBom) content.substring(1) else content
         chain.forEach { replacer ->
-            val matches = replacer.findMatches(content, oldText, newText)
+            val matches = replacer.findMatches(body, oldText, newText)
             if (matches.isEmpty()) return@forEach
             if (matches.size > 1) {
                 throw TextReplacementException(
@@ -202,7 +204,8 @@ object TextReplacerEngine {
                 )
             }
             val match = matches.first()
-            val updated = content.replaceRange(match.start, match.endExclusive, match.replacement)
+            val bodyUpdated = body.replaceRange(match.start, match.endExclusive, match.replacement)
+            val updated = if (stripBom) "${TextFormatStyle.UTF8_BOM}$bodyUpdated" else bodyUpdated
             if (updated == content) {
                 // 文本在语义上替换成功但结果不变（例如仅缩进差异被规范化后无变化）
                 return ReplaceTextResult(updated, 0, 1, replacer.name)

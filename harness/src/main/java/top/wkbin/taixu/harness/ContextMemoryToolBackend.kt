@@ -67,7 +67,7 @@ class ContextMemoryToolBackend(
             // Preview through the hit's whole call/result group: the label of an echoed secret can
             // live in a sibling message, which a per-message redaction pass would never learn.
             val related = messageStore?.readWithRelated(sessionId, messageId = message.id).orEmpty()
-            val preview = HistoryReadPage.preview(related.ifEmpty { listOf(message) }, message.id, redact)
+            val preview = HistoryReadPage.preview(related.ifEmpty { listOf(message) }, message.id, redact, query.takeIf { it.isNotBlank() })
             "[index=$index] id=${message.id} time=${message.createdAt} $preview"
         }.joinToString("\n")
     }

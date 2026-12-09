@@ -14,6 +14,8 @@ import top.wkbin.taixu.harness.ApiMessage
 import top.wkbin.taixu.harness.ModelConfig
 import top.wkbin.taixu.harness.ToolCallMode
 import top.wkbin.taixu.harness.compaction.StewardJudgeCaller
+import top.wkbin.taixu.harness.effects.safeTake
+import top.wkbin.taixu.harness.effects.safeTakeLast
 
 /** 为后台记忆提炼解析当前 Bot / 管理员的模型配置（无模型配置时返回 null 静默跳过）。 */
 fun interface BotMemoryModelResolver {
@@ -53,7 +55,7 @@ class BotMemoryReviewService(
             header = "# 群聊共享记忆 · $groupName",
             existing = existing,
             newEntries = entries,
-            sourceTag = "group:${groupName.take(20)}",
+            sourceTag = "group:${groupName.safeTake(20)}",
             maxChars = ScopedBotMemoryCoordinator.MAX_GROUP_MEMORY_CHARS,
         )
         if (merged == existing) return 0
@@ -132,14 +134,14 @@ class BotMemoryReviewService(
         val prompt = buildString {
             if (existingMemory.isNotBlank()) {
                 appendLine("【已有记忆末尾（避免重复记录）】")
-                appendLine(existingMemory.takeLast(1_200))
+                appendLine(existingMemory.safeTakeLast(1_200))
                 appendLine()
             }
             appendLine("【用户本轮发言】")
-            appendLine(userText.take(1_500))
+            appendLine(userText.safeTake(1_500))
             appendLine()
             appendLine("【助手最终回复摘要】")
-            appendLine(replyText.take(1_500))
+            appendLine(replyText.safeTake(1_500))
         }
         val raw = runCatching {
             caller.call(reviewModel, listOf(ApiMessage(role = "system", content = SYSTEM_PROMPT), ApiMessage(role = "user", content = prompt)))
@@ -161,7 +163,7 @@ class BotMemoryReviewService(
                 (json.parseToJsonElement("{$body}") as? JsonObject)?.get("entries") as? JsonArray
             }.getOrNull() ?: return emptyList()
             return array.mapNotNull { (it as? JsonPrimitive)?.content?.trim() }
-                .map { it.removePrefix("- ").trim().replace('\n', ' ').take(200) }
+                .map { it.removePrefix("- ").trim().replace('\n', ' ').safeTake(200) }
                 .filter { it.length >= 4 && runCatching { ScopedBotMemoryCoordinator.rejectLikelySecrets(it) }.isSuccess }
                 .distinct()
                 .take(2)

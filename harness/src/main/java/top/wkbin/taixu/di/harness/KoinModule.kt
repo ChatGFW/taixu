@@ -169,7 +169,7 @@ val harnessModule = module {
             providerClient = get(), requestDiagnostics = get(), messageStore = get(),
             operationCoordinator = get(), stateMirrors = get(), messageProjector = get(),
             toolMountResolver = get(), agentEventLogger = get(), contextAssembler = get(),
-            compactionManager = get(), context = get(), failoverTracker = get(),
+            compactionManager = get(), context = get(), failoverTracker = get(), twinPhonePreferences = getOrNull(),
         )
     }
     single { McpToolMountResolver(mcpManager = get(), repository = get(), policies = get(), capabilityWriter = get(), capabilityScope = get()) }

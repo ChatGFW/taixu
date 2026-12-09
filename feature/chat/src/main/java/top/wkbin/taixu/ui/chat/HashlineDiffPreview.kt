@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.harness.text.HashlineEditArgs
 import top.wkbin.taixu.ui.components.runtimeListScrollEffects
 
@@ -75,7 +76,7 @@ internal fun hashlineOpsPreviewLines(args: JsonObject, maxLines: Int = 32): List
                 start != null -> append(" $start")
             }
             if (!content.isNullOrEmpty()) {
-                val oneLine = content.lineSequence().first().take(80)
+                val oneLine = content.lineSequence().first().safeTake(80)
                 append(" → ").append(oneLine)
                 if (content.contains('\n') || content.length > 80) append("…")
             }

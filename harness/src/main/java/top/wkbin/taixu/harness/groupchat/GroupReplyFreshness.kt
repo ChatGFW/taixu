@@ -12,6 +12,7 @@ import top.wkbin.taixu.core.model.bot.GroupChat
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupSenderType
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.projection.LiveMessagePort
 
 /** Only a host-bound active group turn may import group data into a native session. */
@@ -64,10 +65,10 @@ class GroupReplyFreshness(
                 appendLine("只据此修正当前任务的回复，已成功的工具与委派不要重复执行。新增独立请求仍由各自收件处理，不要擅自扩大当前任务。")
                 appendLine("若同伴已回答同一问题，只补充差异或简短确认；不要复述已有结论。附件这里只提供名称，未读取正文。")
                 selected.forEach { row ->
-                    appendLine("[${row.senderType} · ${row.senderName.take(80)} · ${row.id.take(80)}]")
-                    appendLine(row.content.take(800))
+                    appendLine("[${row.senderType} · ${row.senderName.safeTake(80)} · ${row.id.safeTake(80)}]")
+                    appendLine(row.content.safeTake(800))
                     if (row.content.length > 800) appendLine("（正文已截断，不能据此推断省略部分）")
-                    if (row.attachments.isNotEmpty()) appendLine("附件：${row.attachments.take(8).joinToString { it.name.take(80) }}")
+                    if (row.attachments.isNotEmpty()) appendLine("附件：${row.attachments.take(8).joinToString { it.name.safeTake(80) }}")
                 }
                 if (selected.size < changed.size) appendLine("另有 ${changed.size - selected.size} 条更新未展开，不代表已核验。")
             }

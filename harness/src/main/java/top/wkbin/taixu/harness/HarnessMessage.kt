@@ -4,6 +4,7 @@ import top.wkbin.taixu.core.model.ChunkedText
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 import top.wkbin.taixu.core.model.ToolImageRef
 
 /** Harness 基础工具，与 LLM tool-calling 协议对齐。 */
@@ -222,10 +223,12 @@ data class ToolCall(
     /** 原始工具名称（用于 MCP 动态工具或子智能体识别） */
     val rawToolName: String? = null,
     val providerArgs: JsonObject? = null,
+    val thoughtSignature: String? = null,
 ) : HarnessMessage {
     fun argPreview(maxEntries: Int = 3): String =
         args.entries.take(maxEntries).joinToString(", ") { (k, v) ->
-            "$k=${v.toString().trim('"').take(80)}"
+            val raw = v.toString().trim('"')
+            "$k=${raw.substring(0, safePrefixEnd(raw, 80))}"
         }
 }
 

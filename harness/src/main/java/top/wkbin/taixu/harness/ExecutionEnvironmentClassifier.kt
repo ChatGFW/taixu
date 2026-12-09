@@ -1,5 +1,6 @@
 package top.wkbin.taixu.harness
 
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.runtime.shell.CommandResult
 
 /**
@@ -60,7 +61,7 @@ object ExecutionEnvironmentClassifier {
         val stderr = result.stderr.trim()
         if (!stderr.startsWith("proot ") && !stderr.contains("\nproot ")) return null
         return EnvironmentFailure(
-            summary = "沙箱（PRoot）拒绝了本次执行：${stderr.lineSequence().firstOrNull()?.take(120).orEmpty()}",
+            summary = "沙箱（PRoot）拒绝了本次执行：${stderr.lineSequence().firstOrNull()?.safeTake(120).orEmpty()}",
             advice = "不要重试该命令；这通常是发行版文件系统缺失或挂载异常，请告知用户重新安装或修复当前发行版",
         )
     }

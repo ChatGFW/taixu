@@ -28,11 +28,12 @@ class CapabilityToolGateway(
     /** Bot 级能力白名单：非 Bot 会话为 null（不限制）。 */
     private val capabilityScope: BotCapabilityScope? = null,
     private val cookieSlotManager: BotCookieSlotManager? = null,
+    virtualScreenEnabled: suspend () -> Boolean = { true },
     /** 宿主执行通道：与直接 host 调用共用同一 host 后端（含输出上限与截图 metadata 附带）。 */
     hostExecutor: suspend (JsonObject, String?, String, MutableMap<String, String>) -> Pair<Boolean, String>,
 ) {
     private val router = CapabilityToolRouter(
-        mcpManager, argRedactor, plugins, toolPolicy, capabilityScope, cookieSlotManager, hostExecutor,
+        mcpManager, argRedactor, plugins, toolPolicy, capabilityScope, cookieSlotManager, virtualScreenEnabled, hostExecutor,
     )
 
     suspend fun execute(

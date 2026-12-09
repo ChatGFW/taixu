@@ -22,6 +22,7 @@ import top.wkbin.taixu.core.database.HarnessSessionRepository
 import top.wkbin.taixu.core.database.repository.BotAssignmentRepository
 import top.wkbin.taixu.core.database.repository.GroupChatRepository
 import top.wkbin.taixu.core.database.repository.PersonaBotRepository
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.core.database.task.AgentTaskRepository
 import top.wkbin.taixu.core.database.task.AgentTaskStatus
 import top.wkbin.taixu.core.model.ApprovalMode
@@ -143,7 +144,7 @@ class BotAssignmentRuntime(
         }
         val item = workItemId?.trim()?.takeIf { it.isNotEmpty() } ?: botId
         require(item.length <= 120) { "工作项 ID 最多120字" }
-        val task = BotAssignment(id, groupId, botId, bot.name, instruction.lineSequence().first().take(60), instruction,
+        val task = BotAssignment(id, groupId, botId, bot.name, instruction.lineSequence().first().safeTake(60), instruction,
             BotAssignmentStatus.QUEUED, writePaths, now, now, sessionId = UUID.randomUUID().toString(),
             reportToBotId = requesterId, independent = true, dependsOn = dependsOn, batchId = workId, parentAssignmentId = parent?.id,
             proposalId = proposal?.id, proposalVersion = proposal?.version,

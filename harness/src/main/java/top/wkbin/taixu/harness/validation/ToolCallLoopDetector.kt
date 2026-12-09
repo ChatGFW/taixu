@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 
 /**
  * 智能体工具调用死循环与重复调用检测器。
@@ -93,7 +94,7 @@ class ToolCallLoopDetector(
                 reason = "检测到死循环：工具 `$toolName` 已使用完全相同的参数连续执行失败 $sameFailedStreak 次",
                 guidance = buildString {
                     append("【已强制拦截该重复调用并要求反思】\n")
-                    append("你正在反复发起完全相同的失败操作：`$toolName($currentArgsJson)`。\n")
+                    append("你正在反复发起完全相同的失败操作：`$toolName(${previewArguments(currentArgsJson)})`。\n")
                     append("这是典型的死循环行为，已直接阻断执行。\n\n")
                     append("请立即执行以下反思与策略变更：\n")
                     append("1. **定位根因**：仔细阅读前述错误输出，分析上几次失败的具体原因（路径错误？内容不匹配？参数缺失？缺少依赖？）；\n")
@@ -296,7 +297,14 @@ class ToolCallLoopDetector(
 
     private fun isReadTool(name: String): Boolean = name.equals("read", ignoreCase = true)
 
-    private companion object {
-        const val MAX_UNKNOWN_TOOL_ATTEMPTS = 3
+    companion object {
+        private const val MAX_UNKNOWN_TOOL_ATTEMPTS = 3
+        internal const val MAX_ARG_PREVIEW_CHARS = 240
+
+        internal fun previewArguments(canonical: String, cap: Int = MAX_ARG_PREVIEW_CHARS): String {
+            if (canonical.length <= cap) return canonical
+            val end = safePrefixEnd(canonical, cap)
+            return "${canonical.substring(0, end)}… (+${canonical.length - end} more chars)"
+        }
     }
 }

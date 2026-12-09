@@ -15,6 +15,8 @@ import top.wkbin.taixu.core.model.workflow.WorkflowRuntimeContext
 import top.wkbin.taixu.core.model.workflow.previousOutput
 import top.wkbin.taixu.core.model.workflow.resultReference
 import top.wkbin.taixu.core.model.workflow.WorkflowResultSchema
+import top.wkbin.taixu.harness.effects.safeTake
+import top.wkbin.taixu.harness.effects.safeTakeLast
 import top.wkbin.taixu.runtime.LinuxRuntime
 import top.wkbin.taixu.runtime.shell.ProcessType
 import top.wkbin.taixu.runtime.shell.ShellCommand
@@ -57,7 +59,7 @@ class ApprovalNodeExecutor(
                 executionId = context.executionId,
                 nodeId = node.id,
                 title = node.title,
-                description = listOf(interpolate(node.description, context), context.previousOutput().take(24_000)).filter(String::isNotBlank).joinToString("\n\n"),
+                description = listOf(interpolate(node.description, context), context.previousOutput().safeTake(24_000)).filter(String::isNotBlank).joinToString("\n\n"),
                 requestedVariables = node.config["requestedVariables"]
                     ?.split(',')?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
             ),
@@ -109,7 +111,7 @@ class LinuxNodeExecutor(
             val reporter = launch {
                 while (true) {
                     delay(300)
-                    val snapshot = synchronized(streamed) { streamed.toString().takeLast(24_000) }
+                    val snapshot = synchronized(streamed) { streamed.toString().safeTakeLast(24_000) }
                     if (snapshot.isNotBlank()) onProgress(NodeRunStatus.STREAMING, snapshot)
                 }
             }
@@ -121,7 +123,11 @@ class LinuxNodeExecutor(
                 forcePty = node.type == WorkflowNodeType.TAIXU_BUILD,
                 onOutput = { line -> synchronized(streamed) {
                     streamed.appendLine(line)
-                    if (streamed.length > 2_000_000) streamed.delete(0, streamed.length - 2_000_000)
+                    if (streamed.length > 2_000_000) {
+                        var cut = streamed.length - 2_000_000
+                        if (cut in 1 until streamed.length && streamed[cut].isLowSurrogate() && streamed[cut - 1].isHighSurrogate()) cut++
+                        streamed.delete(0, cut)
+                    }
                 } },
             ),
             ) } finally { reporter.cancel() }

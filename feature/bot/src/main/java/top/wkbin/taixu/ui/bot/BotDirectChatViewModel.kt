@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.core.database.AgentApprovalRepository
 import top.wkbin.taixu.core.database.AgentApprovalRequestEntity
 import top.wkbin.taixu.core.database.HarnessSessionEntity
@@ -292,7 +293,7 @@ internal fun projectBotDirectMessages(
             val reasoning = buildList {
                 calls.mapNotNullTo(this) { it.reasoning?.takeIf(String::isNotBlank) }
                 assistants.mapNotNullTo(this) { it.reasoning?.takeIf(String::isNotBlank) }
-            }.distinct().joinToString("\n\n").take(16_000)
+            }.distinct().joinToString("\n\n").safeTake(16_000)
             val steps = calls.map { call ->
                 val settled = resultsByCallId[call.id]?.lastOrNull { !it.awaitingApproval }
                 val name = call.rawToolName ?: call.tool.name
@@ -362,8 +363,8 @@ private val CREATED_GROUP_REGEX = Regex("""已创建群聊「([^」]+)」[（(]g
 
 private fun summarizeToolStep(argSummary: String, output: String?): String? {
     if (output != null && output.contains("```taixu-view")) {
-        return output.trim().take(4_500)
+        return output.trim().safeTake(4_500)
     }
-    val outPreview = output?.trim()?.takeIf { it.isNotEmpty() }?.take(400)
+    val outPreview = output?.trim()?.takeIf { it.isNotEmpty() }?.safeTake(400)
     return listOfNotNull(argSummary.takeIf { it.isNotEmpty() }, outPreview).joinToString("\n\n").ifBlank { null }
 }

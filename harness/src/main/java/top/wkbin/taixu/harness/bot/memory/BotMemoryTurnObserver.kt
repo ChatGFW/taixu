@@ -15,6 +15,7 @@ import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.events.HarnessEvent
 import top.wkbin.taixu.harness.events.HarnessEventBus
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.session.SessionControl
 
 /**
@@ -86,7 +87,7 @@ class BotMemoryTurnObserver(
         if (previousSeq == lastUser.seq) return
         val group = groupRepository.getGroup(groupId)
         val reviewer = group?.adminBotId?.let { botRepository.getBot(it) } ?: speaker
-        val summary = botReplies.takeLast(3).joinToString("\n") { "${it.senderName}: ${it.content.take(500)}" }
+        val summary = botReplies.takeLast(3).joinToString("\n") { "${it.senderName}: ${it.content.safeTake(500)}" }
         reviewService.reviewGroupRound(groupId, groupName, reviewer, lastUser.content, summary)
     }
 }

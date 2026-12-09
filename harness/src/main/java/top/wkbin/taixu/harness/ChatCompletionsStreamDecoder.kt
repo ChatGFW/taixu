@@ -19,7 +19,7 @@ internal class ChatCompletionsStreamDecoder(
     private val activeByIndex = mutableMapOf<Int, Int>()
     private var nextSyntheticSlot = 0
     private var lastActiveSlot: Int? = null
-    private var usage = ChatUsage()
+    private val usageAccumulator = CumulativeOpenAiUsage()
     private var completed = false
     private var finishReason: String? = null
     private var result: ChatResult? = null
@@ -29,10 +29,10 @@ internal class ChatCompletionsStreamDecoder(
         if (data == "[DONE]") { completed = true; return ProviderDecodeStatus(true, true) }
         val root = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
         if (root?.get("error") is JsonObject) throw providerStreamError(data)
-        // usage 块位于 chunk 顶层（stream_options.include_usage 时由最后一个 chunk 携带；
-        // DeepSeek/OpenRouter 等默认就会发）。后面的块覆盖前面的，保留最终值。
+        // usage 块位于 chunk 顶层；网关可能分帧下发稀疏计数，按字段累计覆写而非整块丢弃前值。
         (root?.get("usage") as? JsonObject)?.let { block ->
-            parseUsageBlock(block)?.let { parsed -> usage = parsed }
+            val responseId = (root["id"] as? JsonPrimitive)?.contentOrNull
+            usageAccumulator.observeChatCompletions(responseId, block)
         }
         val choice = root
             ?.get("choices")?.let { it as? JsonArray }?.firstOrNull() as? JsonObject
@@ -72,6 +72,9 @@ internal class ChatCompletionsStreamDecoder(
             if (explicitIndex != null) activeByIndex[explicitIndex] = slot
             lastActiveSlot = slot
             val accum = toolCalls.getOrPut(slot) { ToolCallAccumulator() }
+            if (accum.thoughtSignature.isNullOrEmpty()) {
+                extractGoogleThoughtSignature(callObj)?.let { accum.thoughtSignature = it }
+            }
             callId?.let {
                 accum.id = it
                 slotByCallId.putIfAbsent(callId, slot)
@@ -98,29 +101,14 @@ internal class ChatCompletionsStreamDecoder(
                 it.id.ifBlank { ToolCallIdNormalizer.normalize(null) },
                 it.name,
                 it.arguments.toString().ifBlank { "{}" },
+                it.thoughtSignature,
             )
     }
     return ChatResult(
         content = demuxer.fullText.toString().ifEmpty { null },
         toolCalls = calls,
         reasoningContent = demuxer.fullReasoning.toString().ifEmpty { null },
-        usage = usage,
+        usage = usageAccumulator.current(),
     ) .also { result = it }
     }
-
-    /** 手工解析流式 chunk 顶层 usage（各 Provider 字段不统一，DTO 反而脆）。 */
-    private fun parseUsageBlock(block: JsonObject): ChatUsage? {
-        val input = block["prompt_tokens"]?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull() ?: return null
-        return ChatUsage(
-            inputTokens = input,
-            outputTokens = block["completion_tokens"]?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull() ?: 0,
-            reasoningTokens = (block["completion_tokens_details"] as? JsonObject)
-                ?.get("reasoning_tokens")?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull() ?: 0,
-            cacheReadTokens = (block["prompt_tokens_details"] as? JsonObject)
-                ?.get("cached_tokens")?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull()
-                ?: block["prompt_cache_hit_tokens"]?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull() ?: 0,
-            cacheWriteTokens = block["prompt_cache_miss_tokens"]?.let { it as? JsonPrimitive }?.contentOrNull?.toLongOrNull() ?: 0,
-        )
-    }
-
 }

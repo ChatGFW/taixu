@@ -5,6 +5,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 
 /** Protocol completion is required before partial text or tool arguments can be accepted. */
 internal fun requireStreamCompletion(completed: Boolean, protocol: String) {
@@ -19,6 +20,9 @@ internal fun requireOutputHeadroom(available: Int, requested: Int) {
 }
 
 internal fun requireOutputCompletion(reason: String?, inputTokens: Int = 0, outputChars: Int = Int.MAX_VALUE) {
+    if (reason == "refusal") {
+        throw IllegalStateException("模型拒绝生成回复（stop_reason=refusal）")
+    }
     if (reason in setOf("length", "max_tokens", "max_output_tokens")) {
         if (inputTokens >= 64_000 && outputChars <= 2) {
             throw LlmContextOverflowException("大上下文请求输出仅 $outputChars 个字符即达到 token 上限（$reason）")
@@ -28,7 +32,7 @@ internal fun requireOutputCompletion(reason: String?, inputTokens: Int = 0, outp
 }
 
 /** SSE errors use HTTP 200; retain recoverable overflow and transient server classifications. */
-internal fun providerStreamError(body: String): Exception {
+internal fun providerStreamError(body: String, allowImmediateKeyRotation: Boolean = false): Exception {
     val root = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
     val error = root?.get("error") as? JsonObject ?: root
     val kinds = listOf("code", "type").mapNotNull { key ->
@@ -42,12 +46,13 @@ internal fun providerStreamError(body: String): Exception {
             ProviderClient.transientHttpException(503, body, null)
         else -> ProviderClient.contextOverflowException(400, body)
     }
-    val message = "上游流内错误：" + (error?.get("message")?.let {
+    val rawMsg = error?.get("message")?.let {
         it as? JsonPrimitive
-    }?.contentOrNull ?: body).take(300)
+    }?.contentOrNull ?: body
+    val message = "上游流内错误：" + rawMsg.substring(0, safePrefixEnd(rawMsg, 300))
     return when (classified) {
         is LlmRateLimitException -> LlmRateLimitException(message, classified.retryAfterSeconds,
-            classified.quotaExhausted, allowImmediateKeyRotation = false)
+            classified.quotaExhausted, allowImmediateKeyRotation = allowImmediateKeyRotation)
         is TransientHttpException -> TransientHttpException(message, classified.httpCode, classified.retryAfterSeconds)
         is LlmContextOverflowException -> LlmContextOverflowException(message)
         is LlmInvalidOutputTokensException -> LlmInvalidOutputTokensException(message)

@@ -5,6 +5,7 @@ import top.wkbin.taixu.harness.ApiMessage
 import top.wkbin.taixu.harness.ApiToolCall
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.CapabilityEvent
+import top.wkbin.taixu.harness.GoogleExtraContent
 import top.wkbin.taixu.harness.HarnessApiMapper
 import top.wkbin.taixu.harness.HarnessMessage
 import top.wkbin.taixu.harness.ModelSwitchEvent
@@ -14,6 +15,7 @@ import top.wkbin.taixu.harness.TaskDelivery
 import top.wkbin.taixu.harness.TurnChangesEvent
 import top.wkbin.taixu.harness.TextToolCallCodec
 import top.wkbin.taixu.harness.ToolCall
+import top.wkbin.taixu.harness.ToolCallExtraContent
 import top.wkbin.taixu.harness.ToolCallMode
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.ContextWindowPolicy
@@ -60,6 +62,7 @@ object ApiMessageProjector {
                 name = tc.rawToolName ?: HarnessApiMapper.apiName(tc.tool),
                 arguments = (tc.providerArgs ?: tc.args).toString(),
             ),
+            extra_content = tc.thoughtSignature?.let { ToolCallExtraContent(GoogleExtraContent(it)) },
         )
 
         fun withRecallSuffix(mapped: ApiMessage, message: HarnessMessage): ApiMessage {

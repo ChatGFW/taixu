@@ -268,7 +268,7 @@ internal class AnthropicApi(
                                 buildJsonObject {
                                     put("type", "tool_use")
                                     put("id", call.id)
-                                    put("name", call.function.name)
+                                    put("name", call.function.name.ifBlank { "unknown" })
                                     put(
                                         "input",
                                         runCatching {
@@ -333,11 +333,11 @@ internal class AnthropicApi(
                 toolSchemaTokens,
             )
             put("max_tokens", effectiveMaxTokens)
-            // 推理开关/强度：thinking enabled 时 Anthropic 强制要求 temperature=1（省略即默认），
-            // 且此时不再发送 temperature/top_p 以免 400。
+            // 推理开关/强度：thinking 为 enabled/adaptive 时 Anthropic 要求省略 temperature/top_p
             val thinking = ReasoningAdapter.anthropicThinking(model, effectiveMaxTokens)
             thinking?.let { put("thinking", it) }
-            val thinkingEnabled = thinking?.get("type")?.jsonPrimitive?.contentOrNull == "enabled"
+            ReasoningAdapter.anthropicOutputConfig(model)?.let { put("output_config", it) }
+            val thinkingEnabled = thinking?.get("type")?.jsonPrimitive?.contentOrNull in setOf("enabled", "adaptive")
             if (!thinkingEnabled) {
                 model.temperature?.let { put("temperature", it) }
                 model.topP?.let { put("top_p", it) }

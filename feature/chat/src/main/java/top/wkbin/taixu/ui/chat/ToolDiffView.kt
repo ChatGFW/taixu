@@ -6,14 +6,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.*
 import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import top.wkbin.taixu.core.common.text.safeTake
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -288,7 +285,7 @@ private fun BaseToolDiff(
                     .padding(10.dp),
             ) {
                 Text(
-                    text = output.take(2000) + if (output.length > 2000) stringResource(R.string.chat_output_truncated) else "",
+                    text = output.safeTake(2000) + if (output.length > 2000) stringResource(R.string.chat_output_truncated) else "",
                     color = if (res.success) Color(0xFFDCE6F5) else Color(0xFFFF8896),
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,

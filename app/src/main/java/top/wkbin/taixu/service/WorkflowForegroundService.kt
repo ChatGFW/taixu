@@ -114,8 +114,9 @@ class WorkflowForegroundService : Service() {
                                     seenRunning.add(state.executionId)
                                     // bash 节点的流式日志每 ~300ms 刷新一次 state，
                                     // 直接转发会让通知管理器刷屏；按间隔节流
-                                    val now = System.currentTimeMillis()
-                                    if (now - (lastProgressPostAt[state.executionId] ?: 0L) >= PROGRESS_INTERVAL_MS) {
+                                    val now = System.nanoTime() / 1_000_000L
+                                    val last = lastProgressPostAt[state.executionId]
+                                    if (last == null || now - last >= PROGRESS_INTERVAL_MS) {
                                         lastProgressPostAt[state.executionId] = now
                                         safeNotify(runNotificationId(state.executionId), progressNotification(state))
                                     }

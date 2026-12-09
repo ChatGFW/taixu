@@ -18,6 +18,8 @@ import top.wkbin.taixu.harness.HarnessMessage
 import top.wkbin.taixu.harness.ModelConfig
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.bot.TaskBudgetContext
+import top.wkbin.taixu.harness.effects.safeTake
+import top.wkbin.taixu.harness.effects.safeTakeLast
 import top.wkbin.taixu.harness.session.SessionTreeStore
 import top.wkbin.taixu.harness.session.SessionContextProjector
 
@@ -204,15 +206,15 @@ class CompactionManager(
         val newest = incremental.trim()
         val combined = listOf(old, newest).filter { it.isNotBlank() }.joinToString("\n\n")
         if (combined.length <= MAX_SUMMARY_CHARS) return combined
-        if (old.isBlank()) return newest.takeLast(MAX_SUMMARY_CHARS)
-        if (newest.isBlank()) return old.take(MAX_SUMMARY_CHARS)
+        if (old.isBlank()) return newest.safeTakeLast(MAX_SUMMARY_CHARS)
+        if (newest.isBlank()) return old.safeTake(MAX_SUMMARY_CHARS)
 
         val marker = "\n\n[较早摘要中段已省略]\n\n"
         val newestBudget = minOf(newest.length, MAX_SUMMARY_CHARS / 2)
         val oldBudget = (MAX_SUMMARY_CHARS - marker.length - newestBudget).coerceAtLeast(0)
-        val oldHead = old.take((oldBudget + 1) / 2)
-        val oldTail = old.takeLast(oldBudget / 2)
-        return (oldHead + marker + oldTail + "\n\n" + newest.takeLast(newestBudget)).takeLast(MAX_SUMMARY_CHARS)
+        val oldHead = old.safeTake((oldBudget + 1) / 2)
+        val oldTail = old.safeTakeLast(oldBudget / 2)
+        return (oldHead + marker + oldTail + "\n\n" + newest.safeTakeLast(newestBudget)).safeTakeLast(MAX_SUMMARY_CHARS)
     }
 
     companion object {

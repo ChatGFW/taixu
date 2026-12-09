@@ -11,6 +11,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.*
 import top.wkbin.taixu.harness.text.HashlineEditArgs
@@ -81,9 +82,9 @@ internal fun toolStepTarget(call: ToolCall): String? {
         HarnessTool.PROCESS -> "id"
         else -> return null
     }
-    val base = (call.args[key] as? JsonPrimitive)?.contentOrNull?.take(512)
+    val base = (call.args[key] as? JsonPrimitive)?.contentOrNull?.safeTake(512)
         ?.replace('\\', '/')?.trimEnd('/')?.substringAfterLast('/')
-        ?.replace(Regex("[\\r\\n\\t]+"), " ")?.take(100)?.takeIf { it.isNotBlank() }
+        ?.replace(Regex("[\\r\\n\\t]+"), " ")?.safeTake(100)?.takeIf { it.isNotBlank() }
     if (call.tool != HarnessTool.EDIT) return base
     val hashline = HashlineEditArgs.opsLabel(call.args) ?: return base
     return when {

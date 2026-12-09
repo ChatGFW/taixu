@@ -201,12 +201,12 @@ class McpManager(
                 // 总超时兜底：沙箱会话拉起或 MCP 进程挂起时不能阻塞每轮对话（挂起是无日志的），
                 // 超时按失败处理，本轮不注入该服务工具，退避到期后重试。
                 agentEventLogger.log(DISCOVERY_LOG_SESSION, "McpDiscovery", "MCP[${server.name}] 工具发现开始（transport=${server.transportType}）")
-                val startedAt = System.currentTimeMillis()
+                val startedAtNanos = System.nanoTime()
                 cancellableResult { discoverWithTimeout(bound, key) }.onSuccess {
                     agentEventLogger.log(
                         DISCOVERY_LOG_SESSION,
                         "McpDiscovery",
-                        "MCP[${server.name}] 发现 ${it.size} 个工具，耗时 ${System.currentTimeMillis() - startedAt}ms",
+                        "MCP[${server.name}] 发现 ${it.size} 个工具，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms",
                     )
                     cache[key] = CachedMcpTools(fingerprint, it, bound.catalogDistribution, bound.catalogRevision)
                     lastErrors.remove(key)
@@ -216,7 +216,7 @@ class McpManager(
                     agentEventLogger.log(
                         DISCOVERY_LOG_SESSION,
                         "McpDiscovery",
-                        "MCP[${server.name}] 工具发现失败，耗时 ${System.currentTimeMillis() - startedAt}ms：${it.message ?: it::class.simpleName}",
+                        "MCP[${server.name}] 工具发现失败，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms：${it.message ?: it::class.simpleName}",
                         it,
                     )
                     val msg = it.message ?: "工具发现异常"
@@ -368,13 +368,13 @@ class McpManager(
 
     /** 纯读退避剩余时间；过期自然失效，由下一次成功/失败更新。 */
     private fun remainingDiscoveryCooldownMs(serverId: String): Long? =
-        discoveryCooldownUntil[serverId]?.minus(System.currentTimeMillis())?.takeIf { it > 0L }
+        discoveryCooldownUntil[serverId]?.minus(System.nanoTime() / 1_000_000L)?.takeIf { it > 0L }
 
     /** 记录一次发现失败并推进退避，返回本次生效的冷却时长。 */
     private fun recordDiscoveryFailure(serverId: String): Long {
         val streak = discoveryFailureStreak.merge(serverId, 1) { old, delta -> old + delta } ?: 1
         val cooldown = mcpDiscoveryCooldownMs(streak)
-        discoveryCooldownUntil[serverId] = System.currentTimeMillis() + cooldown
+        discoveryCooldownUntil[serverId] = System.nanoTime() / 1_000_000L + cooldown
         return cooldown
     }
 

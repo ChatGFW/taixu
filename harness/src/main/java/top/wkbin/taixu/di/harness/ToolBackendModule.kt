@@ -136,6 +136,7 @@ internal val toolBackendModule = module {
             secretRedactor = get(),
             eventBus = get(),
             phoneSkillCoordinator = get(),
+            twinPhonePreferences = getOrNull(),
         )
     }
     single { BotSecretEnvironmentResolver(botRepository = get(), secretRepository = get()) }
@@ -217,6 +218,7 @@ internal val toolBackendModule = module {
             toolPolicy = get(),
             capabilityScope = get(),
             cookieSlotManager = getOrNull(),
+            virtualScreenEnabled = { getOrNull<top.wkbin.taixu.core.datastore.TwinPhonePreferences>()?.isVirtualDisplayEnabled() ?: false },
             hostExecutor = { args, operationId, sessionId, metadata ->
                 get<HostCapabilityToolBackend>().execute(HostToolRequest(args, operationId, sessionId, metadata))
             },

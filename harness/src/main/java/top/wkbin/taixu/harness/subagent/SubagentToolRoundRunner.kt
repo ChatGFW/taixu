@@ -14,6 +14,7 @@ import top.wkbin.taixu.harness.ToolRoundDispatcher
 import top.wkbin.taixu.harness.ToolCallContract
 import top.wkbin.taixu.harness.core.DurableToolRunner
 import top.wkbin.taixu.harness.effects.ToolReplayPolicy
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.effects.toolExecutionFailureResult
 import top.wkbin.taixu.harness.operation.OperationCoordinator
 import top.wkbin.taixu.harness.validation.ToolCallLoopDetector
@@ -97,7 +98,7 @@ internal class SubagentToolRoundRunner(
                     }
                 },
                 executionFailure = { throwable -> toolExecutionFailureResult(call,
-                    "工具执行异常：${throwable.message?.take(200) ?: throwable::class.simpleName}") },
+                    "工具执行异常：${throwable.message?.safeTake(200) ?: throwable::class.simpleName}") },
                 commitResult = { outcome ->
                     operations.toolSettled(operationId, outcome, round, toolName = rawName)
                     loopDetector.recordSettled(
@@ -111,13 +112,13 @@ internal class SubagentToolRoundRunner(
                     if (outcome.approvalDeferred) {
                         pendingApprovals += SubagentApprovalHandoff(
                             toolName = rawName,
-                            argumentsJson = spec.argumentsJson.take(MAX_HANDOFF_ARGS_CHARS),
-                            reason = outcome.output.lineSequence().firstOrNull()?.take(200).orEmpty(),
+                            argumentsJson = spec.argumentsJson.safeTake(MAX_HANDOFF_ARGS_CHARS),
+                            reason = outcome.output.lineSequence().firstOrNull()?.safeTake(200).orEmpty(),
                         )
                     } else if (writeRejection == null && tool in LANE_WRITE_TOOLS) {
                         val target = subagentWriteTargetLabel(rawName, executionArgs)
                         if (outcome.success) failedWrites.remove(target)
-                        else failedWrites[target] = outcome.output.lineSequence().firstOrNull()?.take(200).orEmpty()
+                        else failedWrites[target] = outcome.output.lineSequence().firstOrNull()?.safeTake(200).orEmpty()
                     }
                 },
             ) }

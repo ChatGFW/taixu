@@ -16,7 +16,7 @@ internal class ResponsesStreamDecoder(
     private val receivedText = StringBuilder()
     // item_id -> 工具调用累积器（Responses 以 item_id 区分同一轮多个 function_call）
     private val toolCalls = mutableMapOf<String, ToolCallAccumulator>()
-    private var usage = ChatUsage()
+    private val usageAccumulator = CumulativeOpenAiUsage()
     private val completedItems = sortedMapOf<Int, JsonObject>()
     private var nativeOutput: JsonArray? = null
     private var completed = false
@@ -88,9 +88,18 @@ internal class ResponsesStreamDecoder(
                 if (nativeOutput == null && completedItems.isNotEmpty() &&
                     completedItems.keys.toList() == completedItems.keys.indices.toList()
                 ) nativeOutput = JsonArray(completedItems.values.toList())
-                ((event["response"] as? JsonObject)?.get("usage") as? JsonObject)
-                    ?.let { usage = parseResponsesUsage(it) }
+                (finalResponse?.get("usage") as? JsonObject)?.let { usageObj ->
+                    val responseId = (finalResponse["id"] as? JsonPrimitive)?.contentOrNull
+                    usageAccumulator.observeResponses(responseId, usageObj)
+                }
                 return ProviderDecodeStatus(true, true)
+            }
+            "response.created", "response.in_progress" -> {
+                val resp = event["response"] as? JsonObject
+                (resp?.get("usage") as? JsonObject)?.let { usageObj ->
+                    val responseId = (resp["id"] as? JsonPrimitive)?.contentOrNull
+                    usageAccumulator.observeResponses(responseId, usageObj)
+                }
             }
             "response.failed" -> {
                 val error = (event["response"] as? JsonObject)?.get("error") as? JsonObject
@@ -133,7 +142,7 @@ internal class ResponsesStreamDecoder(
             content = demuxer.fullText.toString().ifEmpty { null },
             toolCalls = finalResult?.toolCalls ?: calls,
             reasoningContent = demuxer.fullReasoning.toString().ifEmpty { finalResult?.reasoningContent },
-            usage = usage,
+            usage = usageAccumulator.current(),
             responsesTurn = if (completed) ResponsesTurn.capture(model, nativeOutput) else null,
         ).also { result = it }
     }

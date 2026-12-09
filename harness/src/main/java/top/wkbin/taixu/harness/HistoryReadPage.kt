@@ -1,7 +1,9 @@
 package top.wkbin.taixu.harness
 
 import kotlinx.serialization.json.Json
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 import top.wkbin.taixu.harness.task.TaskDeliveryReport
+import top.wkbin.taixu.harness.text.SearchSnippetWindow
 
 /** Read-only UTF-16 text pages over a stable call/result group, before any display truncation. */
 internal object HistoryReadPage {
@@ -12,14 +14,16 @@ internal object HistoryReadPage {
      * Preview the target message after ONE redaction pass over its whole related group: a bare echo
      * whose label lives in a sibling message cannot be learned from the target text alone.
      */
-    fun preview(messages: List<HarnessMessage>, targetId: String, redact: (String) -> String = { it }): String {
+    fun preview(messages: List<HarnessMessage>, targetId: String, redact: (String) -> String = { it }, query: String? = null): String {
         require(messages.isNotEmpty()) { "未找到指定历史消息" }
         val full = redact(groupText(messages))
         val marker = "id=$targetId\n"
         val start = full.indexOf(marker)
-        if (start >= 0) return full.substring(start + marker.length).take(240)
         // A rare redaction hit on the id marker itself degrades to the single-message scope.
-        return messages.firstOrNull { it.id == targetId }?.let { redact(parts(it).joinToString("")).take(240) }.orEmpty()
+        val body = if (start >= 0) full.substring(start + marker.length)
+        else messages.firstOrNull { it.id == targetId }?.let { redact(parts(it).joinToString("")) }.orEmpty()
+        return if (!query.isNullOrBlank()) SearchSnippetWindow.extract(body, query = query, maxChars = 240)
+        else body.substring(0, safePrefixEnd(body, 240))
     }
 
     fun render(messages: List<HarnessMessage>, offset: Int, limit: Int, redact: (String) -> String = { it }): String {

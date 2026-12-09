@@ -349,4 +349,51 @@ class HostCapabilityDirectoryTest {
         assertTrue(useCapability.function.description.contains("host"))
         assertNotNull(Json.parseToJsonElement(useCapability.function.parameters.toString()).jsonObject)
     }
+
+    @Test
+    fun `disabled virtual screen omits all virtual screen prompts schemas and execution`() = runBlocking {
+        val model = ModelConfig(
+            name = "test",
+            provider = "openai",
+            model = "gpt-4o",
+            baseUrl = "https://example.invalid/v1",
+            apiKey = null,
+            virtualScreenEnabled = false,
+        )
+        val tools = ProviderClient.buildDynamicTools(model)
+        val combinedText = tools.joinToString("\n") {
+            "${it.function.name}\n${it.function.description}\n${it.function.parameters}"
+        }
+        assertFalse("工具列表中不得出现 virtual_screen", combinedText.contains("virtual_screen"))
+        assertFalse("工具列表中不得出现 虚拟屏", combinedText.contains("虚拟屏"))
+        assertFalse("工具列表中不得出现 分身", combinedText.contains("分身"))
+
+        val listing = HostCapabilityDirectory.inspectListing(includeVirtualScreen = false)
+        assertFalse("inspect 清单中不得出现 virtual_screen", listing.contains("virtual_screen"))
+        assertFalse("inspect 清单中不得出现 虚拟屏", listing.contains("虚拟屏"))
+
+        var executed = false
+        val router = CapabilityToolRouter(
+            mcpManager = null,
+            virtualScreenEnabled = { false },
+            hostExecutor = { _, _, _, _ ->
+                executed = true
+                true to "ok"
+            },
+        )
+        val inspectResult = router.execute(
+            buildJsonObject { put("action", "inspect"); put("server", "host") },
+            workspace, null, null, "s1", mutableMapOf(),
+        )
+        assertTrue(inspectResult.first)
+        assertFalse(inspectResult.second.contains("virtual_screen"))
+
+        val callResult = router.execute(
+            capabilityArgs("virtual_screen_ensure"),
+            workspace, null, null, "s1", mutableMapOf(),
+        )
+        assertFalse(callResult.first)
+        assertFalse(executed)
+        assertNull(refuseMainScreenSteal(JsonObject(emptyMap()), "app_launch", virtualScreenEnabled = false))
+    }
 }

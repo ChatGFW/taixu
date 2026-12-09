@@ -19,7 +19,11 @@ data class ApiToolCall(
     val id: String,
     val type: String = "function",
     val function: ApiFunctionCall,
-)
+    val extra_content: ToolCallExtraContent? = null,
+) {
+    val googleThoughtSignature: String?
+        get() = extra_content?.google?.thought_signature?.takeIf { it.isNotEmpty() }
+}
 
 /** Preserve the existing retry-policy estimate; diagnostics do not alter retry decisions. */
 internal fun estimateRetryRequestTokens(messages: List<ApiMessage>): Int = messages.sumOf { message ->

@@ -1,5 +1,10 @@
 package top.wkbin.taixu.harness.effects
 
+import top.wkbin.taixu.core.common.text.safePrefixEnd as commonSafePrefixEnd
+import top.wkbin.taixu.core.common.text.safeSuffixStart as commonSafeSuffixStart
+import top.wkbin.taixu.core.common.text.safeTake as commonSafeTake
+import top.wkbin.taixu.core.common.text.safeTakeLast as commonSafeTakeLast
+
 /** 工具输出超限时的保留方向（对标 Pi `ToolDefinition.retention`）。 */
 enum class OutputRetention { HEAD, TAIL }
 
@@ -18,21 +23,50 @@ object ToolOutputRetention {
 }
 
 /**
+ * 返回不超过 [maxChars] 的安全前缀结束下标，避免把 UTF-16 代理对切出孤立半个字符。
+ */
+internal fun safePrefixEnd(text: String, maxChars: Int): Int = commonSafePrefixEnd(text, maxChars)
+
+/**
+ * 返回最多取末尾 [maxChars] 的安全后缀起始下标，避免从代理对低位开始截断。
+ */
+internal fun safeSuffixStart(text: String, maxChars: Int): Int = commonSafeSuffixStart(text, maxChars)
+
+internal fun String.safeTake(maxChars: Int): String = commonSafeTake(maxChars)
+
+internal fun String.safeTakeLast(maxChars: Int): String = commonSafeTakeLast(maxChars)
+
+/** 无额外集合分配的 Unicode 码点计数（按代理对扣减）。 */
+internal fun unicodeCodePointCount(text: String): Int {
+    var count = text.length
+    var i = 0
+    while (i + 1 < text.length) {
+        if (text[i].isHighSurrogate() && text[i + 1].isLowSurrogate()) {
+            count--
+            i += 2
+        } else {
+            i++
+        }
+    }
+    return count
+}
+
+/**
  * 头部截断并对齐完整行：优先在字符预算内最后一个换行处切分，避免把一行切成两半；
- * 单行超过预算时退化为硬截断（无法按行对齐）。
+ * 单行超过预算时退化为安全代理对边界截断（无法按行对齐）。
  */
 internal fun keepHeadWholeLines(text: String, maxChars: Int): String {
     if (text.length <= maxChars) return text
-    val cut = text.lastIndexOf('\n', maxChars).let { if (it <= 0) maxChars else it }
+    val cut = text.lastIndexOf('\n', maxChars).let { if (it <= 0) safePrefixEnd(text, maxChars) else it }
     return text.substring(0, cut)
 }
 
-/** 尾部截断并对齐完整行：从末尾往前取整行，保证不切在行中。 */
+/** 尾部截断并对齐完整行：从末尾往前取整行，保证不切在行中或代理对中间。 */
 internal fun keepTailWholeLines(text: String, maxChars: Int): String {
     if (text.length <= maxChars) return text
     val from = (text.length - maxChars).coerceAtLeast(0)
     val newline = text.indexOf('\n', from)
-    val cut = if (newline < 0) text.length - maxChars else newline + 1
+    val cut = if (newline < 0) safeSuffixStart(text, maxChars) else newline + 1
     return text.substring(cut.coerceIn(0, text.length))
 }
 
@@ -52,12 +86,12 @@ internal fun foldOverlongLines(text: String, maxLineChars: Int = 2000): String {
             line
         } else {
             buildString {
-                append(line, 0, head)
+                append(line, 0, safePrefixEnd(line, head))
                 append("\n[单行内容过长已折叠：本行共 ")
                 append(line.length)
                 append(" 字符，疑似压缩/混淆/最小化文件，整行可读性极低。")
                 append("如需定位内容请用 grep -o 提取匹配片段、sed -n 按行号或字节段查看，不要原样输出整行。]\n")
-                append(line.takeLast(tail))
+                append(line, safeSuffixStart(line, tail), line.length)
             }
         }
     }

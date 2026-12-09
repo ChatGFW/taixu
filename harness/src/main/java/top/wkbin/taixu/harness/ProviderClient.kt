@@ -182,8 +182,7 @@ internal class ChatApi(
             call.function.let { fn ->
                 if (fn.name.isBlank()) null else ApiToolCallSpec(
                     call.id.ifBlank { ToolCallIdNormalizer.normalize(null) },
-                    fn.name,
-                    fn.arguments.ifBlank { "{}" },
+                    fn.name, fn.arguments.ifBlank { "{}" }, call.googleThoughtSignature,
                 )
             }
         }
@@ -315,7 +314,7 @@ internal class ChatApi(
                         msg.reasoning_content?.let { put("reasoning_content", JsonPrimitive(it)) }
                         msg.tool_call_id?.let { put("tool_call_id", JsonPrimitive(it)) }
                         msg.tool_calls?.let { calls ->
-                            put("tool_calls", json.encodeToJsonElement(ListSerializer(ApiToolCall.serializer()), calls))
+                            put("tool_calls", encodeApiToolCalls(calls, OpenAiEndpointCompat.isGoogleOpenAiEndpoint(model.baseUrl)))
                         }
                     })
                 }
@@ -371,6 +370,7 @@ data class ApiToolCallSpec(
     val id: String,
     val name: String,
     val argumentsJson: String,
+    val thoughtSignature: String? = null,
 )
 
 // ---------- OpenAI 兼容 chat/completions DTO ----------
@@ -738,7 +738,7 @@ class ProviderClient internal constructor(
         internal fun isInvalidOutputTokensMessage(rawBody: String): Boolean {
             val lower = rawBody.lowercase()
             val names = listOf("max_tokens", "max_output_tokens", "output tokens", "output_token")
-            val invalid = listOf("invalid", "must be", "cannot", "should be", "greater than", "positive", "at least", "too large")
+            val invalid = listOf("invalid", "must be", "cannot", "should be", "greater than", "positive", "at least", "too large", "exceeds")
             return names.any { it in lower } && invalid.any { it in lower } &&
                 !isContextOverflowMessage(rawBody)
         }
@@ -759,7 +759,7 @@ class ProviderClient internal constructor(
             "context window",
             // Gemini："input token count ... exceeds the maximum number of tokens allowed"
             "exceeds the maximum number of tokens",
-            "input token count",
+            "input token count", "prompt token count",
             "too many input tokens",
             // 通用
             "reduce the length",
@@ -941,7 +941,7 @@ class ProviderClient internal constructor(
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "use_capability",
-                    description = "MCP 服务与内置宿主能力域（server=\"host\"，含虚拟屏与应用管理等低频能力）的统一代理入口。action=list 列出能力域（不启动进程；可传 query 跨已缓存能力域做关键词/+必选词/select: 检索）；action=inspect + server 查看工具清单与参数（可传 query 按关键词过滤大服务）；action=call + server + tool + arguments 执行（未连接的 MCP 服务自动启动）；action=decline + server + tool 表示放弃该能力；action=script + code 写 JS 批量/循环/条件调用能力（每条内层调用照常校验、审批与留痕）。遇到待审批调用时脚本停止；批准后仅执行该条调用，请根据结果继续剩余任务，不要重放此前完成的操作。",
+                    description = "MCP 服务与内置宿主能力域（server=\"host\"，含设置与包/应用管理等低频能力）的统一代理入口。action=list 列出能力域（不启动进程；可传 query 跨已缓存能力域做关键词/+必选词/select: 检索）；action=inspect + server 查看工具清单与参数（可传 query 按关键词过滤大服务）；action=call + server + tool + arguments 执行（未连接的 MCP 服务自动启动）；action=decline + server + tool 表示放弃该能力；action=script + code 写 JS 批量/循环/条件调用能力（每条内层调用照常校验、审批与留痕）。遇到待审批调用时脚本停止；批准后仅执行该条调用，请根据结果继续剩余任务，不要重放此前完成的操作。",
                     parameters = Json.parseToJsonElement(
                         """{"type":"object","properties":{"action":{"type":"string","enum":["list","inspect","call","decline","script"],"description":"list=列出或检索能力域；inspect=查看某能力域的工具清单；call=调用工具；decline=放弃某能力；script=执行 JS 脚本批量/循环调用能力"},"server":{"type":"string","description":"能力域 id（list 时省略；inspect/call/decline 必填）"},"tool":{"type":"string","description":"目标工具名（call/decline 必填；inspect 省略则列出该能力域工具）"},"query":{"type":"string","description":"list 或 inspect 时的可选检索词（支持 +必选词 与 select:toolA,toolB）"},"max_results":{"type":"integer","minimum":1,"maximum":50,"description":"query 检索最多返回条数，默认 12"},"arguments":{"type":"object","description":"call 时传给目标工具的参数对象，结构与 inspect 输出的参数 schema 一致"},"code":{"type":"string","description":"script 时必填的 JS 脚本；全局对象 capability.call(server, tool, args) 返回 {ok, output}；注意不支持顶层 return（程序模式下是语法错误），最后一条表达式的完成值即脚本返回值（字符串或对象）"},"timeout_seconds":{"type":"integer","minimum":1,"maximum":300,"description":"script 的整体超时，默认 60 秒"}},"required":["action"]}""",
                     ).jsonObject,
@@ -951,8 +951,8 @@ class ProviderClient internal constructor(
 
         /** 静态基础工具 + 会话内 @ 挂载的 MCP 工具；挂载集合由调用方保持稳定排序。 */
         fun buildDynamicTools(model: ModelConfig): List<ApiToolDefinition> =
-            if (model.dynamicMcpTools.isEmpty()) TOOLS
-            else TOOLS + model.dynamicMcpTools.map { it.toApiToolDefinition() }
+            (if (model.virtualScreenEnabled) TOOLS else TOOLS.map { if (it.function.name == "host") HostCapabilityDirectory.directHostTool(false) else it })
+                .let { base -> if (model.dynamicMcpTools.isEmpty()) base else base + model.dynamicMcpTools.map { it.toApiToolDefinition() } }
 
         /**
          * 把工具定义转成给模型看的 JSON 文本描述（JSON_TEXT 工具调用模式使用）。

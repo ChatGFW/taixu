@@ -1,8 +1,6 @@
 package top.wkbin.taixu.harness.compaction
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
 import top.wkbin.taixu.harness.SkillSuggestion
 import top.wkbin.taixu.harness.TaskDelivery
 import top.wkbin.taixu.harness.TurnChangesEvent
@@ -19,8 +17,9 @@ import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.effects.safeTake
+import top.wkbin.taixu.harness.effects.safeTakeLast
 import top.wkbin.taixu.harness.session.ApiMessageProjector
-import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * 会话文本序列化（对齐 pi 的 serializeConversation）：
@@ -58,7 +57,7 @@ object ConversationText {
                 is UserMessage -> lines += "[User]: ${message.text.trim()}"
                 is AssistantText -> {
                     message.reasoning?.takeIf { it.isNotBlank() }?.let {
-                        lines += "[Assistant thinking]: ${it.trim().take(THINKING_CHAR_LIMIT)}"
+                        lines += "[Assistant thinking]: ${it.trim().safeTake(THINKING_CHAR_LIMIT)}"
                     }
                     if (message.text.isNotBlank()) lines += "[Assistant]: ${message.text.trim()}"
                 }
@@ -90,9 +89,9 @@ object ConversationText {
         val headBudget = maxChars / 6
         val tailBudget = maxChars - headBudget
         val omitted = text.length - headBudget - tailBudget
-        return text.take(headBudget) +
+        return text.safeTake(headBudget) +
             "\n…[中段 $omitted 字符已省略]…\n" +
-            text.takeLast(tailBudget)
+            text.safeTakeLast(tailBudget)
     }
 
     private fun formatToolCall(call: ToolCall, details: Map<String, Pair<String, JsonObject>>): String {
@@ -104,7 +103,7 @@ object ConversationText {
                     else -> value.toString()
                 }
             }.getOrDefault(value.toString())
-            "$key=\"${rendered.take(ARG_VALUE_CHAR_LIMIT)}\""
+            "$key=\"${rendered.safeTake(ARG_VALUE_CHAR_LIMIT)}\""
         }
         return "$name(${args})"
     }
@@ -112,7 +111,7 @@ object ConversationText {
     private fun truncateToolResult(output: String): String {
         val trimmed = output.trim()
         if (trimmed.length <= TOOL_RESULT_CHAR_LIMIT) return trimmed
-        return trimmed.take(TOOL_RESULT_CHAR_LIMIT) +
+        return trimmed.safeTake(TOOL_RESULT_CHAR_LIMIT) +
             "…[已截断，省略 ${trimmed.length - TOOL_RESULT_CHAR_LIMIT} 字符]"
     }
 }

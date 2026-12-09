@@ -5,6 +5,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.HarnessTool
 import top.wkbin.taixu.harness.ToolCall
@@ -51,7 +52,7 @@ private object HostToolUi : ToolUiRenderer {
         if (action != "virtual_screen_task") return null
         val ack = (context.call.args["ack"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
         val goal = (context.call.args["goal"] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()
-        return (ack.ifBlank { goal }).replace(Regex("[\\r\\n\\t]+"), " ").take(100).takeIf { it.isNotBlank() }
+        return (ack.ifBlank { goal }).replace(Regex("[\\r\\n\\t]+"), " ").safeTake(100).takeIf { it.isNotBlank() }
     }
 }
 

@@ -189,7 +189,7 @@ class McpHttpTransport(
         }
         // 冷却期内直接快速失败：上一轮刚整体握手失败，短时间内大概率仍是同一个故障
         // （进程未启动 / 端口不对），不值得每轮对话都空耗连接超时。
-        val now = System.currentTimeMillis()
+        val now = System.nanoTime() / 1_000_000L
         if (!bypassCooldown) {
             val until = downUntil[server.id]
             if (until != null && now < until) {
@@ -229,7 +229,7 @@ class McpHttpTransport(
         }
         // B7: bypassCooldown（设置页手动测试）失败不写冷却，避免一次手动测试失败后对话发现快速失败 5 分钟
         if (!bypassCooldown) {
-            downUntil[server.id] = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+            downUntil[server.id] = System.nanoTime() / 1_000_000L + FAILURE_COOLDOWN_MS
         }
         throw IllegalStateException("MCP HTTP 连接失败（${failures.joinToString("；")}）")
     }

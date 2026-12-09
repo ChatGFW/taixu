@@ -94,7 +94,7 @@ internal fun buildResponsesRequest(model: ModelConfig, messages: List<ApiMessage
                             buildJsonObject {
                                 put("type", "function_call")
                                 put("call_id", call.id)
-                                put("name", call.function.name)
+                                put("name", call.function.name.ifBlank { "unknown" })
                                 put("arguments", call.function.arguments.ifBlank { "{}" })
                             },
                         )

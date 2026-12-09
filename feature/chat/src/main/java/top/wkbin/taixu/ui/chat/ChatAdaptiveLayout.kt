@@ -54,6 +54,8 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeWidthClass
+import top.wkbin.taixu.ui.components.previewOrNull
+import top.wkbin.taixu.ui.components.previewStateOf
 import top.wkbin.taixu.ui.theme.LocalChatBackgroundActive
 
 /** Chat area needed before the companion pane can sit beside the conversation. */
@@ -107,9 +109,14 @@ internal fun ChatAdaptiveLayout(
     chatContent: @Composable (Modifier) -> Unit,
 ) {
     val widthClass = LocalRuntimeWidthClass.current
+    val twinPrefs = previewOrNull { koinInject<top.wkbin.taixu.core.datastore.TwinPhonePreferences>() }
+    val virtualDisplayEnabled by twinPrefs?.virtualDisplayEnabled
+        ?.collectAsStateWithLifecycle(false)
+        ?: previewStateOf(false)
+    val effectiveTwinPane = if (virtualDisplayEnabled) twinPane else null
     val latestTerminal by rememberUpdatedState(terminalPane)
     val latestBrowser by rememberUpdatedState(browserPane)
-    val latestTwin by rememberUpdatedState(twinPane)
+    val latestTwin by rememberUpdatedState(effectiveTwinPane)
     val terminal = remember { movableContentOf { project: String -> latestTerminal?.invoke(project) } }
     val browser = remember { movableContentOf { onExit: (() -> Unit)? -> latestBrowser?.invoke(onExit) } }
     val twin = remember { movableContentOf { latestTwin?.invoke() } }
@@ -140,13 +147,13 @@ internal fun ChatAdaptiveLayout(
             terminalPane != null && widthClass == RuntimeWidthClass.Expanded &&
                 maxWidth >= DockedCompanionMinWidth -> CompanionMode.Docked
             terminalPane != null && widthClass != RuntimeWidthClass.Compact -> CompanionMode.Overlay
-            browserPane != null || twinPane != null -> CompanionMode.Pager
+            browserPane != null || effectiveTwinPane != null -> CompanionMode.Pager
             else -> CompanionMode.None
         }
         var companionShown by rememberSaveable { mutableStateOf(mode == CompanionMode.Docked) }
         // 仅通知点入 / 显式 expand 才切大窗；任务开始只出小窗。
-        LaunchedEffect(twinExpandGeneration, twinPane != null) {
-            if (twinExpandGeneration > 0L && twinPane != null) {
+        LaunchedEffect(twinExpandGeneration, effectiveTwinPane != null) {
+            if (twinExpandGeneration > 0L && effectiveTwinPane != null) {
                 selectedTab = ChatCompanionTab.Twin
                 companionShown = true
             }
@@ -157,12 +164,12 @@ internal fun ChatAdaptiveLayout(
             if (mode == CompanionMode.Overlay && companionShown) 1f else 0f, RuntimeAdaptiveMotion.float)
         val browserSelected = selectedTab == ChatCompanionTab.Browser
         val browserPage = mode == CompanionMode.Pager && companionShown && browserSelected && browserPane != null
-        val phonePage = mode == CompanionMode.Pager && twinPane != null &&
+        val phonePage = mode == CompanionMode.Pager && effectiveTwinPane != null &&
             (twinInPip || (companionShown && !browserSelected))
         var phoneFullscreen by rememberSaveable { mutableStateOf(false) }
         // 画中画：只留分身画面，强制展开全屏。
         LaunchedEffect(twinInPip) {
-            if (twinInPip && twinPane != null) {
+            if (twinInPip && effectiveTwinPane != null) {
                 selectedTab = ChatCompanionTab.Twin
                 companionShown = true
                 phoneFullscreen = true
@@ -210,14 +217,14 @@ internal fun ChatAdaptiveLayout(
         val toggle = when (mode) {
             CompanionMode.Docked, CompanionMode.Overlay ->
                 ChatCompanionToggle(companionShown) { companionShown = !companionShown }
-            CompanionMode.Pager -> if (twinPane != null || terminalPane != null) {
+            CompanionMode.Pager -> if (effectiveTwinPane != null || terminalPane != null) {
                 ChatCompanionToggle(open = companionShown && !browserSelected) {
                     if (companionShown && !browserSelected) {
                         companionShown = false
                     } else {
                         if (selectedTab == ChatCompanionTab.Browser) {
-                            selectedTab = if (twinPane != null) ChatCompanionTab.Twin else ChatCompanionTab.Terminal
-                        } else if (twinPane != null) {
+                            selectedTab = if (effectiveTwinPane != null) ChatCompanionTab.Twin else ChatCompanionTab.Terminal
+                        } else if (effectiveTwinPane != null) {
                             selectedTab = ChatCompanionTab.Twin
                         }
                         companionShown = true
@@ -229,7 +236,7 @@ internal fun ChatAdaptiveLayout(
             CompanionMode.None -> null
         }
         val surfaceSwitch: ChatSurfaceSwitch? =
-            if (mode == CompanionMode.Pager && twinPane != null && !phoneFullscreen) {
+            if (mode == CompanionMode.Pager && effectiveTwinPane != null && !phoneFullscreen) {
                 ChatSurfaceSwitch(
                     phoneOpen = companionShown && !browserSelected,
                     onSelectPhone = { phone ->
@@ -251,7 +258,7 @@ internal fun ChatAdaptiveLayout(
             }
         val companion: @Composable (Modifier) -> Unit = { modifier ->
             // 手机页只要分身，不再套「终端|浏览器|分身」分段。
-            if (twinPane != null && (mode == CompanionMode.Pager || selectedTab == ChatCompanionTab.Twin)) {
+            if (effectiveTwinPane != null && (mode == CompanionMode.Pager || selectedTab == ChatCompanionTab.Twin)) {
                 Box(modifier.fillMaxSize()) { twin() }
             } else {
                 ChatCompanionPane(
@@ -260,7 +267,7 @@ internal fun ChatAdaptiveLayout(
                     workspace = workspace,
                     terminal = { terminal(it) },
                     browser = if (browserPane != null) ({ onExit -> browser(onExit) }) else null,
-                    twin = if (twinPane != null) ({ twin() }) else null,
+                    twin = if (effectiveTwinPane != null) ({ twin() }) else null,
                     modifier = modifier,
                 )
             }
@@ -307,7 +314,7 @@ internal fun ChatAdaptiveLayout(
             }
         }
         // TwinPhoneLayer 常挂以保 SurfaceView；无任务时 miniVisible=false 不画小窗。
-        if (mode == CompanionMode.Pager && twinPane != null) {
+        if (mode == CompanionMode.Pager && effectiveTwinPane != null) {
             ChatTwinHost(
                 bottomInsets = bottomInsets,
                 phonePage = phonePage,

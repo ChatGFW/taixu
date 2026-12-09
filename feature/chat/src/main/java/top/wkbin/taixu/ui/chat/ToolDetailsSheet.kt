@@ -23,6 +23,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.*
 import top.wkbin.taixu.ui.components.*
@@ -78,7 +79,7 @@ internal fun ToolDetailsSheet(call: ToolCall, result: ToolResult?, workspace: St
                         renderer.Preview(ui, onOpenFile?.let { open -> { project, path -> onDismiss(); open(project, path) } })
                     } else if (currentText.isNotEmpty()) {
                         SelectionContainer {
-                            Text(currentText.take(64_000), style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                            Text(currentText.safeTake(64_000), style = RuntimeTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                         }
                         if (currentText.length > 64_000) Text(stringResource(R.string.chat_tool_details_preview),
                             style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)

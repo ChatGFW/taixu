@@ -7,6 +7,7 @@ import top.wkbin.taixu.harness.ApiMessage
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessMessage
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 
 /**
  * LLM 自动会话标题：一个回合结束后，若会话标题仍是
@@ -53,9 +54,9 @@ class SessionTitleGenerator(
         if (!attempted.add(sessionId)) return
         try {
             val userText = conversation.filterIsInstance<UserMessage>().firstOrNull()
-                ?.text?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(SNIPPET_CHARS) ?: return
+                ?.text?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { it.substring(0, safePrefixEnd(it, SNIPPET_CHARS)) } ?: return
             val assistantText = conversation.filterIsInstance<AssistantText>().lastOrNull()
-                ?.textContent?.toString()?.lineSequence()?.firstOrNull { it.isNotBlank() }?.take(SNIPPET_CHARS) ?: return
+                ?.textContent?.toString()?.lineSequence()?.firstOrNull { it.isNotBlank() }?.let { it.substring(0, safePrefixEnd(it, SNIPPET_CHARS)) } ?: return
             val prompt = buildString {
                 if (promptOverride.isNullOrBlank()) {
                     appendLine("根据下面这轮对话生成一个不超过 16 个字的简短标题，概括用户的核心意图或主题。")
@@ -96,7 +97,7 @@ class SessionTitleGenerator(
         return line.removeSuffix("。").removeSuffix(".").trim()
             .removeSurrounding("\"").trim()
             .removePrefix("「").removeSuffix("」").removePrefix("『").removeSuffix("』").trim()
-            .take(MAX_TITLE_CHARS)
+            .let { it.substring(0, safePrefixEnd(it, MAX_TITLE_CHARS)) }
     }
 
     companion object {

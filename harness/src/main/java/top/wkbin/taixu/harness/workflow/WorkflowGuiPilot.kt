@@ -15,6 +15,7 @@ import top.wkbin.taixu.core.model.workflow.NodeRunStatus
 import top.wkbin.taixu.harness.ApiMessage
 import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.runtime.gui.HostGuiController
+import top.wkbin.taixu.runtime.gui.HostGuiDispatchGuard
 import top.wkbin.taixu.runtime.gui.ScreenObservation
 import top.wkbin.taixu.runtime.gui.ScrollDirection
 import top.wkbin.taixu.runtime.gui.WorkflowGuiHudBridge
@@ -98,6 +99,7 @@ class WorkflowGuiPilot(
                 failedReason = "screen_observe 失败：${err.message}"
                 break
             }
+            val obsRev = gui.uiCoordinateRevision()
             appendLog("前台=${observation.packageName} 节点=${observation.nodes.size}")
             onProgress("第 $step 步：请模型决策…")
             hud.thinking("第 $step 步：模型决策中…", "节点 ${observation.nodes.size} 个")
@@ -185,7 +187,7 @@ class WorkflowGuiPilot(
                         appendLog("忽略「返回」（当前已有输入框，应留在聊天页）")
                         continue
                     }
-                    gui.click(hit.centerX, hit.centerY).fold(
+                    HostGuiDispatchGuard.verifyAndClick(gui, hit, observation.packageName, obsRev).fold(
                         onSuccess = { appendLog("$it ← 「$needle」") },
                         onFailure = { appendLog("点击失败：${it.message}") },
                     )

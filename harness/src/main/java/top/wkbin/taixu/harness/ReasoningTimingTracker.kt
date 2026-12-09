@@ -7,9 +7,9 @@ package top.wkbin.taixu.harness
  * 若 reasoning 结束后一直没有正文（例如只输出 reasoning 或流被截断），
  * 则由 [finish] 在流收尾时以当前时刻封口。非推理模型未观测到 reasoning 时返回 null。
  *
- * 时钟可注入（默认 [System.currentTimeMillis]），便于确定性单元测试。
+ * 时钟可注入（默认 `{ System.nanoTime() / 1_000_000L }` 单调毫秒时钟），便于确定性单元测试。
  */
-internal class ReasoningTimingTracker(private val clock: () -> Long = System::currentTimeMillis) {
+internal class ReasoningTimingTracker(private val clock: () -> Long = { System.nanoTime() / 1_000_000L }) {
     private var startedAt: Long? = null
     private var finishedAt: Long? = null
 

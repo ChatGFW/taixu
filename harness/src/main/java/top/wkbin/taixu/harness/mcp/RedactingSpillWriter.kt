@@ -7,6 +7,7 @@ import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import top.wkbin.taixu.core.common.files.BoundedStreamCopy
 import top.wkbin.taixu.core.security.SecretRedactor
+import top.wkbin.taixu.harness.effects.safeTake
 
 /**
  * MCP 超大响应流式落盘脱敏写入器：
@@ -135,7 +136,7 @@ internal class RedactingSpillWriter(
 
         fun redactPreview(raw: String, maxChars: Int, secretValues: Collection<String> = emptyList()): String {
             val secrets = secretValues.filter { it.isNotBlank() }.distinct().sortedByDescending { it.length }
-            return redact(raw, SecretRedactor(), secrets).take(maxChars)
+            return redact(raw, SecretRedactor(), secrets).safeTake(maxChars)
         }
 
         private fun redact(raw: String, redactor: SecretRedactor, secrets: List<String>): String {

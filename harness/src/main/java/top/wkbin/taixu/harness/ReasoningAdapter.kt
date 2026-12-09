@@ -55,24 +55,49 @@ object ReasoningAdapter {
         }
     }
 
+    /** Anthropic 官方端点上的自适应推理模型判定（不推断未知中转站）。 */
+    fun isAnthropicAdaptiveThinkingModel(model: ModelConfig): Boolean {
+        val id = model.model.trim().lowercase()
+        if (id != "claude-opus-5-5" && id != "claude-opus-4-7") return false
+        val uri = runCatching { URI(model.baseUrl.trim()) }.getOrNull() ?: return false
+        if (!uri.scheme.equals("https", ignoreCase = true) || uri.port != -1) return false
+        if (uri.userInfo != null || uri.query != null || uri.fragment != null) return false
+        val host = uri.host?.lowercase() ?: return false
+        val path = uri.path.orEmpty()
+        return host == "api.anthropic.com" && (path.isEmpty() || path == "/" || path == "/v1" || path == "/v1/")
+    }
+
     /** Anthropic Messages API 的 thinking 参数（null = 不注入）。 */
     fun anthropicThinking(model: ModelConfig, effectiveMaxTokens: Int = model.maxTokens ?: 8_192): JsonObject? {
         if (model.reasoningMode == ReasoningMode.AUTO) return null
-        return if (model.reasoningMode == ReasoningMode.DISABLED) {
-            buildJsonObject { put("type", "disabled") }
-        } else {
-            // Anthropic cannot represent enabled thinking when the entire output budget is <= 1024.
-            if (effectiveMaxTokens <= 1_024) return null
-            buildJsonObject {
-                put("type", "enabled")
-                // budget_tokens 必填；按强度映射并保证严格小于 max_tokens（Anthropic 硬性要求）
-                val budget = model.reasoningEffort.budgetTokens()
-                put(
-                    "budget_tokens",
-                    budget.coerceIn(1_024, (effectiveMaxTokens - 2_048).coerceAtLeast(1_024)),
-                )
+        if (model.reasoningMode == ReasoningMode.DISABLED) {
+            return buildJsonObject { put("type", "disabled") }
+        }
+        if (isAnthropicAdaptiveThinkingModel(model)) {
+            return buildJsonObject {
+                put("type", "adaptive")
+                put("display", "summarized")
             }
         }
+        // Anthropic cannot represent enabled thinking when the entire output budget is <= 1024.
+        if (effectiveMaxTokens <= 1_024) return null
+        return buildJsonObject {
+            put("type", "enabled")
+            // budget_tokens 必填；按强度映射并保证严格小于 max_tokens（Anthropic 硬性要求）
+            val budget = model.reasoningEffort.budgetTokens()
+            put(
+                "budget_tokens",
+                budget.coerceIn(1_024, (effectiveMaxTokens - 2_048).coerceAtLeast(1_024)),
+            )
+        }
+    }
+
+    /** Anthropic 自适应推理模型的 `output_config.effort` 参数（仅官方端点与对应模型启用）。 */
+    fun anthropicOutputConfig(model: ModelConfig): JsonObject? {
+        if (model.reasoningMode != ReasoningMode.ENABLED) return null
+        if (!isAnthropicAdaptiveThinkingModel(model)) return null
+        val effort = model.reasoningEffort ?: return null
+        return buildJsonObject { put("effort", effort.anthropicAdaptiveEffort()) }
     }
 
     /**
@@ -183,6 +208,13 @@ object ReasoningAdapter {
         ReasoningEffort.LOW -> "low"
         ReasoningEffort.MEDIUM -> "medium"
         ReasoningEffort.HIGH, ReasoningEffort.MAX -> "high"
+    }
+
+    private fun ReasoningEffort.anthropicAdaptiveEffort(): String = when (this) {
+        ReasoningEffort.LOW -> "low"
+        ReasoningEffort.MEDIUM -> "medium"
+        ReasoningEffort.HIGH -> "high"
+        ReasoningEffort.MAX -> "max"
     }
 
     private fun ReasoningEffort?.budgetTokens(): Int = when (this) {

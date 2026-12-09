@@ -1,8 +1,8 @@
 package top.wkbin.taixu.harness
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.*
+import top.wkbin.taixu.harness.effects.safeTake
+import top.wkbin.taixu.harness.effects.safeTakeLast
 
 /** Pure context-budget and historical-folding policy used by the provider mapper and UI. */
 object ContextWindowPolicy {
@@ -103,7 +103,7 @@ object ContextWindowPolicy {
         val name = toolName?.trim()?.lowercase().orEmpty()
         val body = when (name) {
             "read" -> compactRead(args, output)
-            "write", "edit" -> output.take(160) + "…[文件操作结果已压缩]"
+            "write", "edit" -> output.safeTake(160) + "…[文件操作结果已压缩]"
             "process" -> compactList(output, 4, 2, "列表")
             "base", "download" -> compactCommand(output)
             else -> compactGeneric(output)
@@ -120,7 +120,7 @@ object ContextWindowPolicy {
                 "\n... [历史 read 输出已压缩，省略 ${lines.size - 10} 行]$pathHint ...\n" +
                 lines.takeLast(4).joinToString("\n")
         } else {
-            output.take(600)
+            output.safeTake(600)
         }
     }
 
@@ -131,7 +131,7 @@ object ContextWindowPolicy {
                 "\n... [历史命令输出已压缩，省略 ${lines.size - 8} 行] ...\n" +
                 lines.takeLast(4).joinToString("\n")
         } else {
-            output.take(500)
+            output.safeTake(500)
         }
     }
 
@@ -142,7 +142,7 @@ object ContextWindowPolicy {
                 "\n... [$label 已压缩，省略 ${lines.size - head - tail} 项] ...\n" +
                 lines.takeLast(tail).joinToString("\n")
         } else {
-            output.take(300)
+            output.safeTake(300)
         }
     }
 
@@ -153,7 +153,7 @@ object ContextWindowPolicy {
                 "\n... [历史工具输出已压缩，已略去 ${lines.size - 5} 行日志] ...\n" +
                 lines.takeLast(2).joinToString("\n")
         } else {
-            output.take(180) + "... [已自动压缩]"
+            output.safeTake(180) + "... [已自动压缩]"
         }
     }
 
@@ -592,7 +592,7 @@ object ContextWindowPolicy {
         var fitted = suffix
         while (low <= high) {
             val mid = (low + high) / 2
-            val candidate = prompt.take(mid) + suffix
+            val candidate = prompt.safeTake(mid) + suffix
             if (estimateTokens(candidate) <= maxTokens) {
                 fitted = candidate
                 low = mid + 1
@@ -801,7 +801,7 @@ object ContextWindowPolicy {
             ?: runCatching { args?.get("command")?.jsonPrimitive?.contentOrNull }.getOrNull()
         val hint = buildString {
             if (!toolName.isNullOrBlank()) append("工具:$toolName ")
-            if (!path.isNullOrBlank()) append("对象:${path.take(180)} ")
+            if (!path.isNullOrBlank()) append("对象:${path.safeTake(180)} ")
         }.trim()
         return "【当前轮执行结果·状态:$status】$hint\n${compactActiveText(output)}"
     }
@@ -810,9 +810,9 @@ object ContextWindowPolicy {
         val keep = ACTIVE_TOOL_KEEP_HEAD_CHARS + ACTIVE_TOOL_KEEP_TAIL_CHARS
         if (output.length <= keep + 80) return output
         val omitted = output.length - ACTIVE_TOOL_KEEP_HEAD_CHARS - ACTIVE_TOOL_KEEP_TAIL_CHARS
-        return output.take(ACTIVE_TOOL_KEEP_HEAD_CHARS) +
+        return output.safeTake(ACTIVE_TOOL_KEEP_HEAD_CHARS) +
             "\n... [请求体体积限制，已省略 $omitted 字符] ...\n" +
-            output.takeLast(ACTIVE_TOOL_KEEP_TAIL_CHARS)
+            output.safeTakeLast(ACTIVE_TOOL_KEEP_TAIL_CHARS)
     }
 
     private fun jsonTextBytes(text: String): Int {
@@ -830,7 +830,7 @@ object ContextWindowPolicy {
         repeat(6) {
             if (text.length <= keptChars) return null
             val head = keptChars * 3 / 4
-            val candidate = text.take(head) + marker + text.takeLast(keptChars - head)
+            val candidate = text.safeTake(head) + marker + text.safeTakeLast(keptChars - head)
             if (estimateTokens(candidate) <= targetTokens) return candidate
             keptChars = (keptChars * 3 / 4).coerceAtLeast(marker.length + 2)
         }
@@ -916,9 +916,9 @@ object ContextWindowPolicy {
     ): String {
         if (messages.isEmpty()) return ""
         val firstRequest = messages.filterIsInstance<UserMessage>().firstOrNull()?.text
-            ?.replace('\n', ' ')?.take(240)
+            ?.replace('\n', ' ')?.safeTake(240)
         val recentRequests = messages.filterIsInstance<UserMessage>().takeLast(8)
-            .map { it.text.replace('\n', ' ').take(320) }
+            .map { it.text.replace('\n', ' ').safeTake(320) }
         val toolStates = messages.filterIsInstance<ToolResult>().takeLast(24).map { result ->
             val name = toolCallDetails[result.toolCallId]?.first ?: "tool"
             val args = toolCallDetails[result.toolCallId]?.second
@@ -930,11 +930,11 @@ object ContextWindowPolicy {
             val command = args?.get("command")?.jsonPrimitive?.contentOrNull
                 ?: args?.get("path")?.jsonPrimitive?.contentOrNull
             "$name:${if (result.success) "成功" else "失败"} " +
-                command.orEmpty().take(480) + " " + output.replace('\n', ' ').take(720)
+                command.orEmpty().safeTake(480) + " " + output.replace('\n', ' ').safeTake(720)
         }
         val lastAssistant = messages.filterIsInstance<AssistantText>().lastOrNull()?.text
             ?.let(::assistantTextForContext)
-            ?.replace('\n', ' ')?.take(600)
+            ?.replace('\n', ' ')?.safeTake(600)
         val textMessages = messages.mapNotNull {
             when (it) {
                 is UserMessage -> it.text
@@ -945,7 +945,7 @@ object ContextWindowPolicy {
         val constraints = textMessages.asSequence()
             .flatMap { it.lineSequence() }
             .filter { line -> CONSTRAINT_MARKERS.any { marker -> line.contains(marker, ignoreCase = true) } }
-            .map { it.trim().replace(WHITESPACE_REGEX, " ").take(220) }
+            .map { it.trim().replace(WHITESPACE_REGEX, " ").safeTake(220) }
             .filter { it.isNotBlank() }
             .distinct()
             .toList()
@@ -953,19 +953,19 @@ object ContextWindowPolicy {
         val decisions = textMessages.asSequence()
             .flatMap { it.lineSequence() }
             .filter { line -> DECISION_MARKERS.any { marker -> line.contains(marker, ignoreCase = true) } }
-            .map { it.trim().replace(WHITESPACE_REGEX, " ").take(220) }
+            .map { it.trim().replace(WHITESPACE_REGEX, " ").safeTake(220) }
             .filter { it.isNotBlank() }
             .distinct()
             .toList()
             .takeLast(16)
         val files = textMessages.asSequence()
-            .flatMap { text -> FILE_PATH_REGEX.findAll(text.take(4000)).map { it.value.take(180) } }
+            .flatMap { text -> FILE_PATH_REGEX.findAll(text.safeTake(4000)).map { it.value.safeTake(180) } }
             .distinct()
             .toList()
             .takeLast(24)
         val failures = messages.filterIsInstance<ToolResult>().filter { !it.success }
             .takeLast(12)
-            .map { it.output.replace('\n', ' ').take(480) }
+            .map { it.output.replace('\n', ' ').safeTake(480) }
         val unresolved = recentRequests.takeLast(4)
         return buildString {
             appendLine("[早期历史摘要，共折叠 ${messages.size} 条消息]")
@@ -978,7 +978,7 @@ object ContextWindowPolicy {
             if (recentRequests.isNotEmpty()) appendLine("近期用户要求（新→旧）：${recentRequests.asReversed().joinToString(" | ")}")
             if (unresolved.isNotEmpty()) appendLine("未解决事项：${unresolved.joinToString(" | ")}")
             lastAssistant?.takeIf { it.isNotBlank() }?.let { append("最近阶段结论：$it") }
-        }.take(MAX_INCREMENTAL_SUMMARY_CHARS)
+        }.safeTake(MAX_INCREMENTAL_SUMMARY_CHARS)
     }
 
     /**

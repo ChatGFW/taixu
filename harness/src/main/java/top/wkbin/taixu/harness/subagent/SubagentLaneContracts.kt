@@ -1,8 +1,7 @@
 package top.wkbin.taixu.harness.subagent
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.*
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.ApiToolCallSpec
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.ContextWindowPolicy
@@ -362,7 +361,7 @@ internal fun renderSubagentProgressDigest(transcript: List<HarnessMessage>): Str
             ?: call.args.stringOrNull("command")?.lineSequence()?.firstOrNull { it.isNotBlank() }
         LaneStep(
             toolName = name,
-            target = target?.trim()?.take(160).orEmpty(),
+            target = target?.trim()?.safeTake(160).orEmpty(),
             success = result.success,
             output = result.output,
             mutating = call.tool in MUTATING_TOOLS,
@@ -392,11 +391,11 @@ internal fun renderSubagentProgressDigest(transcript: List<HarnessMessage>): Str
         if (lastFailure != null) {
             appendLine(
                 "- 最近失败：${lastFailure.toolName} ${lastFailure.target} → " +
-                    lastFailure.output.replace('\n', ' ').take(240),
+                    lastFailure.output.replace('\n', ' ').safeTake(240),
             )
         }
         if (!lastProgress.isNullOrBlank()) {
-            appendLine("- 最后进度说明：${lastProgress.replace('\n', ' ').take(600)}")
+            appendLine("- 最后进度说明：${lastProgress.replace('\n', ' ').safeTake(600)}")
         }
     }.trim()
 }
@@ -475,7 +474,7 @@ internal fun detectSuspectedShellWrites(
         .forEach { call ->
             val command = call.args.stringOrNull("command") ?: return@forEach
             if (looksLikeShellWrite(command)) {
-                val label = command.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.take(160).orEmpty()
+                val label = command.lineSequence().firstOrNull { it.isNotBlank() }?.trim()?.safeTake(160).orEmpty()
                 if (label.isNotBlank() && label !in hits) hits += label
             }
         }

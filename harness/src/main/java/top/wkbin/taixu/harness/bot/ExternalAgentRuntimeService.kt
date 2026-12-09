@@ -20,6 +20,7 @@ import top.wkbin.taixu.core.model.bot.GroupDelivery
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupSenderType
 import top.wkbin.taixu.core.model.bot.IssuedExternalAgentToken
+import top.wkbin.taixu.harness.effects.safeTake
 
 /**
  * Phone-side contract for computer/server agents that join a Bot identity.
@@ -134,7 +135,7 @@ class ExternalAgentRuntimeService(
                         deliveryId = receipt.id,
                         groupId = receipt.groupId,
                         sourceMessageId = source.id,
-                        contentPreview = source.content.take(280),
+                        contentPreview = source.content.safeTake(280),
                         createdAt = receipt.createdAt,
                     ),
                 )

@@ -235,7 +235,7 @@ class McpStdioTransport(
             it.markActive()
             return it
         }
-        val now = System.currentTimeMillis()
+        val now = clock()
         if (!bypassCooldown) {
             val until = downUntil[server.id]
             if (until != null && now < until) {
@@ -250,12 +250,12 @@ class McpStdioTransport(
             withTimeoutOrNull(STARTUP_TIMEOUT_MS.milliseconds) {
                 channelFactory.open(server)
             } ?: run {
-                downUntil[server.id] = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+                downUntil[server.id] = clock() + FAILURE_COOLDOWN_MS
                 error("MCP 沙箱会话启动超时（" + STARTUP_TIMEOUT_MS / 1000 + "s）：" + server.command)
             }
         } catch (t: Throwable) {
             setProcessState(server.id, if (t is CancellationException) McpConnectionState.UNKNOWN else McpConnectionState.OFFLINE)
-            if (t !is CancellationException) downUntil[server.id] = System.currentTimeMillis() + FAILURE_COOLDOWN_MS
+            if (t !is CancellationException) downUntil[server.id] = clock() + FAILURE_COOLDOWN_MS
             throw t
         }
         downUntil.remove(server.id)

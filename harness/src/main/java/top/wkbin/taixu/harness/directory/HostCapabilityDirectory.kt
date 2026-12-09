@@ -119,6 +119,7 @@ object HostCapabilityDirectory {
 
     fun isDeferred(action: String): Boolean = deferredNames.contains(action)
     fun isHidden(action: String): Boolean = action in HIDDEN_ACTIONS
+    fun isVirtualScreenAction(action: String): Boolean = action.startsWith("virtual_screen_")
     fun deferredAction(action: String): DeferredAction? = DEFERRED_ACTIONS.firstOrNull { it.name == action }
 
     /** use_capability(args) 是否为指向本域的 call（rawToolName 必须是 use_capability 代理）。 */
@@ -142,8 +143,13 @@ object HostCapabilityDirectory {
         return JsonObject(flattened)
     }
 
+    /** direct 动作列表（virtual_screen_task 按开关裁剪）。 */
+    fun directActions(includeVirtualScreen: Boolean = true): List<String> =
+        if (includeVirtualScreen) DIRECT_ACTIONS else DIRECT_ACTIONS.filterNot(::isVirtualScreenAction)
+
     /** provider 工具面里 host 声明的 action 枚举 JSON 片段（逐字节稳定）。 */
-    fun directActionsJson(): String = DIRECT_ACTIONS.joinToString(",") { "\"$it\"" }
+    fun directActionsJson(includeVirtualScreen: Boolean = true): String =
+        directActions(includeVirtualScreen).joinToString(",") { "\"$it\"" }
 
     /**
      * 执行器实际接受的参数校验 schema（direct ∪ deferred 并集）。
@@ -173,12 +179,19 @@ object HostCapabilityDirectory {
     }
 
     /** use_capability list 中本域的摘要行。 */
-    fun listSummaryLine(): String =
-        "- $SERVER_ID · 宿主低频能力域（内置） · ${DEFERRED_ACTIONS.size} 个工具 · 常驻可用"
+    /** use_capability list 中本域的摘要行。 */
+    fun listSummaryLine(includeVirtualScreen: Boolean = true): String {
+        val count = DEFERRED_ACTIONS.count {
+            it.name !in HIDDEN_ACTIONS && (includeVirtualScreen || !isVirtualScreenAction(it.name))
+        }
+        return "- $SERVER_ID · 宿主低频能力域（内置） · $count 个工具 · 常驻可用"
+    }
 
-    /** use_capability inspect 清单（HIDDEN 动作不出现在清单中）。 */
-    fun inspectListing(): String {
-        val visible = DEFERRED_ACTIONS.filter { it.name !in HIDDEN_ACTIONS }
+    /** use_capability inspect 清单（HIDDEN 与已关闭的虚拟屏动作不出现在清单中）。 */
+    fun inspectListing(includeVirtualScreen: Boolean = true): String {
+        val visible = DEFERRED_ACTIONS.filter {
+            it.name !in HIDDEN_ACTIONS && (includeVirtualScreen || !isVirtualScreenAction(it.name))
+        }
         val rendered = visible.joinToString("\n\n") { action ->
             buildString {
                 appendLine("### ${action.name}")
@@ -207,60 +220,58 @@ object HostCapabilityDirectory {
 
     /**
      * 保留在 provider 工具面的 host 工具声明（自 ProviderClient 迁入）：
-     * 高频查询/特权命令/主屏 GUI 直接可用，低频管理动作与虚拟屏指引改为按需发现。
+     * 高频查询/特权命令/主屏 GUI 直接可用；[includeVirtualScreen]=false 时完全剔除虚拟屏提示词与参数。
      */
-    fun directHostTool(): ApiToolDefinition = ApiToolDefinition(
+    fun directHostTool(includeVirtualScreen: Boolean = true): ApiToolDefinition = ApiToolDefinition(
         function = ApiFunctionDefinition(
             name = "host",
-            description =
-                "在 Android 宿主侧执行状态查询、特权命令与 GUI 自动化。" +
-                    "【多步手机操作铁律】用户要打开 App、发消息、填表单、点多级菜单时，必须调用 action=virtual_screen_task；" +
-                    "只有调用它分身才会动，不要只口头答应，也不要描述点击步骤。" +
-                    "未配置专用手机操作模型时，自动用当前聊天主模型代跑（需支持看图）；配了专用接口则优先用专用模型。" +
-                    "参数：goal=一句清晰可执行目标，ack=一句自然的「这就去做」，allow=[send|delete] 仅填用户这句话明确要求的动作，" +
-                    "可选 package=包名。任务在独立分身虚拟屏执行，不抢主屏，并自动打开聊天「分身」页。" +
-                    "禁止用 app_launch / screen_click / screen_swipe / screen_key 等主屏动作完成这类任务。" +
-                    "主屏 screen_* / app_launch 仅当用户明确要求操作真机当前界面时使用（main_screen=true）；看一眼主屏用 screen_observe。" +
-                    "只读查询（status/settings_get/package_list/app_list/logcat/device_status/screen_observe）免审批；" +
-                    "logcat 首选内置无线 ADB（无需 Shizuku/Root，可选 port），其余特权操作需 Shizuku 或 Root。" +
-                    "其它虚拟屏细粒度原语与设置/应用管理变更：用 use_capability(action=\"inspect\", server=\"$SERVER_ID\") 后 " +
-                    "use_capability(action=\"call\", server=\"$SERVER_ID\", tool=…) 调用。",
+            description = top.wkbin.taixu.harness.prompt.PromptResourceLoader.read(
+                if (includeVirtualScreen) "prompts/tools/host-virtual-screen.txt" else "prompts/tools/host-main-screen.txt",
+            ),
             parameters = Json.parseToJsonElement(
-                """{"type":"object","properties":{"action":{"type":"string","enum":[${directActionsJson()}]},""" +
-                    """"command":{"type":"string","description":"仅 exec 使用的原始宿主命令"},""" +
-                    """"namespace":{"type":"string","enum":["system","secure","global"],"description":"settings_get/settings_put 的设置命名空间"},""" +
-                    """"key":{"type":"string","description":"系统设置键名，或 screen_key 的按键名(back/home/recents/enter/delete/paste/power)"},""" +
-                    """"value":{"type":"string","description":"settings_put 的值"},""" +
-                    """"text":{"type":"string","description":"screen_input_text/paste_text 打到主屏焦点的文本"},""" +
-                    """"x":{"type":"integer","description":"主屏点击/双击/长按的物理像素 X"},""" +
-                    """"y":{"type":"integer","description":"主屏点击/双击/长按的物理像素 Y"},""" +
-                    """"x1":{"type":"integer","description":"swipe 起点物理像素 X"},""" +
-                    """"y1":{"type":"integer","description":"swipe 起点物理像素 Y"},""" +
-                    """"x2":{"type":"integer","description":"swipe 终点物理像素 X"},""" +
-                    """"y2":{"type":"integer","description":"swipe 终点物理像素 Y"},""" +
-                    """"duration_ms":{"type":"integer","description":"swipe/long_press/scroll 持续时间毫秒"},""" +
-                    """"direction":{"type":"string","enum":["up","down","left","right"],"description":"screen_scroll 方向"},""" +
-                    """"distance_ratio":{"type":"number","description":"screen_scroll 幅度 0.15-0.8"},""" +
-                    """"package":{"type":"string","description":"应用操作或 logcat PID 过滤的 Android 包名（如 com.tencent.mm）"},""" +
-                    """"query":{"type":"string","description":"app_list 的包名或应用名搜索词"},""" +
-                    """"include_system":{"type":"boolean","description":"app_list 是否显示系统应用，默认 false"},""" +
-                    """"limit":{"type":"integer","minimum":1,"maximum":200,"description":"app_list 返回数量，默认 50"},""" +
-                    """"filter":{"type":"string","description":"package_list 的可选字面量过滤词"},""" +
-                    """"tail_lines":{"type":"integer","minimum":1,"maximum":2000,"description":"logcat 返回行数，默认 200"},""" +
-                    """"tag":{"type":"string","description":"logcat 的可选 tag"},""" +
-                    """"priority":{"type":"string","enum":["V","D","I","W","E","F"],"description":"logcat 最低优先级，默认 V"},""" +
-                    """"keyword":{"type":"string","description":"logcat 可选关键词（忽略大小写）"},""" +
-                    """"port":{"type":"integer","minimum":1,"maximum":65535,"description":"无线 ADB 端口（如 12345），logcat 时可选显式指定"},""" +
-                    """"goal":{"type":"string","description":"virtual_screen_task：一句清晰完整、可直接执行的任务目标"},""" +
-                    """"ack":{"type":"string","description":"virtual_screen_task：一句自然的话，告诉用户你这就去做"},""" +
-                    """"allow":{"type":"array","items":{"type":"string","enum":["send","delete"]},"description":"用户这句话明确要求、可在 App 内不再确认的动作：发消息/回复/评论/发帖填 send，删除/清理填 delete；用户没明确要求则省略或空数组"},""" +
-                    """"workflow_name":{"type":"string","description":"virtual_screen_task：成功且无人工介入时保存的工作流名"},""" +
-                    """"max_steps":{"type":"integer","minimum":1,"maximum":30,"description":"virtual_screen_task 最多步数，默认 20"},""" +
-                    """"session":{"type":"string","description":"虚拟屏会话 ID，默认 default"},""" +
-                    """"main_screen":{"type":"boolean","description":"仅当用户明确要求操作真机当前界面时，对 app_launch/screen_* 传 true；默认禁止主屏抢前台"}},"required":["action"]}""",
+                buildDirectHostSchemaJson(includeVirtualScreen),
             ).jsonObject,
         ),
     )
+
+    private fun buildDirectHostSchemaJson(includeVirtualScreen: Boolean): String {
+        val baseProps =
+            """"action":{"type":"string","enum":[${directActionsJson(includeVirtualScreen)}]},""" +
+                """"command":{"type":"string","description":"仅 exec 使用的原始宿主命令"},""" +
+                """"namespace":{"type":"string","enum":["system","secure","global"],"description":"settings_get/settings_put 的设置命名空间"},""" +
+                """"key":{"type":"string","description":"系统设置键名，或 screen_key 的按键名(back/home/recents/enter/delete/paste/power)"},""" +
+                """"value":{"type":"string","description":"settings_put 的值"},""" +
+                """"text":{"type":"string","description":"screen_input_text/paste_text 打到主屏焦点的文本"},""" +
+                """"x":{"type":"integer","description":"主屏点击/双击/长按的物理像素 X"},""" +
+                """"y":{"type":"integer","description":"主屏点击/双击/长按的物理像素 Y"},""" +
+                """"x1":{"type":"integer","description":"swipe 起点物理像素 X"},""" +
+                """"y1":{"type":"integer","description":"swipe 起点物理像素 Y"},""" +
+                """"x2":{"type":"integer","description":"swipe 终点物理像素 X"},""" +
+                """"y2":{"type":"integer","description":"swipe 终点物理像素 Y"},""" +
+                """"duration_ms":{"type":"integer","description":"swipe/long_press/scroll 持续时间毫秒"},""" +
+                """"direction":{"type":"string","enum":["up","down","left","right"],"description":"screen_scroll 方向"},""" +
+                """"distance_ratio":{"type":"number","description":"screen_scroll 幅度 0.15-0.8"},""" +
+                """"package":{"type":"string","description":"应用操作或 logcat PID 过滤的 Android 包名（如 com.tencent.mm）"},""" +
+                """"query":{"type":"string","description":"app_list 的包名或应用名搜索词"},""" +
+                """"include_system":{"type":"boolean","description":"app_list 是否显示系统应用，默认 false"},""" +
+                """"limit":{"type":"integer","minimum":1,"maximum":200,"description":"app_list 返回数量，默认 50"},""" +
+                """"filter":{"type":"string","description":"package_list 的可选字面量过滤词"},""" +
+                """"tail_lines":{"type":"integer","minimum":1,"maximum":2000,"description":"logcat 返回行数，默认 200"},""" +
+                """"tag":{"type":"string","description":"logcat 的可选 tag"},""" +
+                """"priority":{"type":"string","enum":["V","D","I","W","E","F"],"description":"logcat 最低优先级，默认 V"},""" +
+                """"keyword":{"type":"string","description":"logcat 可选关键词（忽略大小写）"},""" +
+                """"port":{"type":"integer","minimum":1,"maximum":65535,"description":"无线 ADB 端口（如 12345），logcat 时可选显式指定"}"""
+        val vsProps = if (!includeVirtualScreen) "" else {
+            ""","goal":{"type":"string","description":"virtual_screen_task：一句清晰完整、可直接执行的任务目标"},""" +
+                """"ack":{"type":"string","description":"virtual_screen_task：一句自然的话，告诉用户你这就去做"},""" +
+                """"allow":{"type":"array","items":{"type":"string","enum":["send","delete"]},"description":"用户这句话明确要求、可在 App 内不再确认的动作：发消息/回复/评论/发帖填 send，删除/清理填 delete；用户没明确要求则省略或空数组"},""" +
+                """"workflow_name":{"type":"string","description":"virtual_screen_task：成功且无人工介入时保存的工作流名"},""" +
+                """"max_steps":{"type":"integer","minimum":1,"maximum":30,"description":"virtual_screen_task 最多步数，默认 20"},""" +
+                """"session":{"type":"string","description":"虚拟屏会话 ID，默认 default"},""" +
+                """"main_screen":{"type":"boolean","description":"仅当用户明确要求操作真机当前界面时，对 app_launch/screen_* 传 true；默认禁止主屏抢前台"}"""
+        }
+        return """{"type":"object","properties":{$baseProps$vsProps},"required":["action"]}"""
+    }
 
     /** 共享参数池：与原 host 工具 schema 同源，按动作在 [schemaFor] 中选取。 */
     private val PARAM_POOL: Map<String, JsonObject> = mapOf(
@@ -274,11 +285,11 @@ object HostCapabilityDirectory {
         "y1" to jsonObj("""{"type":"integer","description":"虚拟屏 swipe 起点 Y（0-1000 相对坐标）"}"""),
         "x2" to jsonObj("""{"type":"integer","description":"虚拟屏 swipe 终点 X（0-1000 相对坐标）"}"""),
         "y2" to jsonObj("""{"type":"integer","description":"虚拟屏 swipe 终点 Y（0-1000 相对坐标）"}"""),
-        "duration_ms" to jsonObj("""{"type":"integer","description":"持续毫秒；virtual_screen_wait 可为 0"}"""),
+        "duration_ms" to jsonObj("""{"type":"integer","description":"持续毫秒"}"""),
         "direction" to jsonObj("""{"type":"string","enum":["up","down","left","right"],"description":"滚动方向"}"""),
         "distance_ratio" to jsonObj("""{"type":"number","description":"滚动幅度 0.15-0.8"}"""),
         "package" to jsonObj("""{"type":"string","description":"Android 包名（如 com.tencent.mm）"}"""),
-        "path" to jsonObj("""{"type":"string","description":"保存路径；virtual_screen_screenshot 可省略（图片附在结果上）"}"""),
+        "path" to jsonObj("""{"type":"string","description":"保存路径"}"""),
         "permission" to jsonObj("""{"type":"string","description":"Android 权限名"}"""),
         "query" to jsonObj("""{"type":"string","description":"搜索词"}"""),
         "include_system" to jsonObj("""{"type":"boolean","description":"是否显示系统应用"}"""),

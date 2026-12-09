@@ -75,6 +75,8 @@ data class ModelConfig(
     val fallbackPolicy: ModelFallbackPolicy = ModelFallbackPolicy.RETRYABLE_FAILURES,
     /** 当前组内按优先级排列的剩余候选模型链（不含自身）。 */
     val fallbackCandidates: List<ModelConfig> = emptyList(),
+    /** 是否向模型暴露虚拟屏分身提示词与工具（默认由 TwinPhonePreferences 运行时注入）。 */
+    val virtualScreenEnabled: Boolean = true,
 ) {
     /** Legacy flags are decoded once here; Responses retains its historical precedence. */
     val api: LlmApi

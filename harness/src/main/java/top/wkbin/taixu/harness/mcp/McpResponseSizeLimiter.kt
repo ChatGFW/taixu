@@ -2,6 +2,7 @@ package top.wkbin.taixu.harness.mcp
 
 import okhttp3.Response
 import top.wkbin.taixu.core.common.files.BoundedStreamCopy
+import top.wkbin.taixu.harness.effects.safeTake
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
@@ -130,7 +131,7 @@ object McpResponseSizeLimiter {
         val initialBytes = memoryBuffer.toByteArray()
         val inlineText = initialBytes.toString(Charsets.UTF_8)
         val preview = RedactingSpillWriter.redactPreview(
-            inlineText.take(PREVIEW_MAX_CHARS + PREVIEW_REDACT_LOOKAHEAD),
+            inlineText.safeTake(PREVIEW_MAX_CHARS + PREVIEW_REDACT_LOOKAHEAD),
             PREVIEW_MAX_CHARS,
             secretValues,
         )

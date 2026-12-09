@@ -12,13 +12,13 @@ import kotlin.time.Duration.Companion.milliseconds
  * 不持久化、记录或暴露 Key 明文。
  */
 internal class ApiKeyScheduler(
-    private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val nowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
 ) {
     data class Selection(val key: String?, val waitMillis: Long = 0L)
 
     private data class KeyState(
         val requestTimes: ArrayDeque<Long> = ArrayDeque(),
-        var cooldownUntil: Long = 0L,
+        var cooldownUntil: Long? = null,
     )
 
     private val states = mutableMapOf<String, KeyState>()
@@ -43,7 +43,8 @@ internal class ApiKeyScheduler(
         val sticky = sessionKey?.let { sessionKeys[it] }
         if (sticky != null && sticky in normalized && sticky !in excluded) {
             val state = states.getOrPut(fingerprint(sticky)) { KeyState() }
-            if (state.cooldownUntil <= now) {
+            val until = state.cooldownUntil
+            if (until == null || until <= now) {
                 pruneWindow(state, now)
                 if (rpmLimit <= 0 || state.requestTimes.size < rpmLimit) {
                     state.requestTimes.addLast(now)
@@ -61,8 +62,9 @@ internal class ApiKeyScheduler(
             val key = normalized[index]
             if (key in excluded) return@repeat
             val state = states.getOrPut(fingerprint(key)) { KeyState() }
-            if (state.cooldownUntil > now) {
-                shortestWait = minOf(shortestWait, state.cooldownUntil - now)
+            val until = state.cooldownUntil
+            if (until != null && until > now) {
+                shortestWait = minOf(shortestWait, until - now)
                 return@repeat
             }
 
@@ -111,7 +113,8 @@ internal class ApiKeyScheduler(
         val retryMillis = (retryAfterSeconds ?: DEFAULT_COOLDOWN_SECONDS)
             .coerceIn(1L, MAX_COOLDOWN_SECONDS) * 1_000L
         val state = states.getOrPut(fingerprint(trimmed)) { KeyState() }
-        state.cooldownUntil = maxOf(state.cooldownUntil, nowMillis() + retryMillis)
+        val target = nowMillis() + retryMillis
+        state.cooldownUntil = state.cooldownUntil?.let { maxOf(it, target) } ?: target
         val iterator = sessionKeys.entries.iterator()
         while (iterator.hasNext()) {
             val bound = iterator.next().value

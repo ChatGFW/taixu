@@ -3,6 +3,7 @@ package top.wkbin.taixu.harness
 import java.util.UUID
 import top.wkbin.taixu.core.database.AgentApprovalRepository
 import top.wkbin.taixu.harness.core.ToolBackend
+import top.wkbin.taixu.harness.effects.safeTake
 
 data class AskUserRequest(
     val toolCall: ToolCall,
@@ -59,7 +60,7 @@ class AskUserToolBackend(
             decision = ApprovalDecision(
                 required = true,
                 riskLevel = "none",
-                reason = questions.first().question.take(200),
+                reason = questions.first().question.safeTake(200),
                 summary = "智能体向你提问（${questions.size} 个问题）",
             ),
             operationId = request.operationId,

@@ -12,6 +12,7 @@ import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.ToolCallMode
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.effects.safeTake
 
 /** 单次判定调用端口：输入纯聊天请求，返回文本回答（失败由调用方兜底）。 */
 fun interface StewardJudgeCaller {
@@ -86,13 +87,13 @@ class CompactionSteward(
                     is UserMessage -> "用户: " + message.text
                     is AssistantText -> "助手: " + message.textContent.toString()
                     is ToolCall -> "工具调用: ${message.tool.name}"
-                    is ToolResult -> "工具结果: " + message.output.toString().take(200) +
+                    is ToolResult -> "工具结果: " + message.output.toString().safeTake(200) +
                         (if (message.success) "" else "（失败）")
                     else -> null
                 } ?: continue
-                val clipped = line.take(1_500)
+                val clipped = line.safeTake(1_500)
                 if (clipped.length > remaining) {
-                    lines += clipped.take(remaining)
+                    lines += clipped.safeTake(remaining)
                     break
                 }
                 lines += clipped

@@ -1,10 +1,13 @@
 package top.wkbin.taixu.harness
 
+import top.wkbin.taixu.harness.effects.safePrefixEnd
+
 /** 分片累积一次工具调用的 id/name/arguments（OpenAI 与 Anthropic 流式均复用）。 */
 internal data class ToolCallAccumulator(
     var id: String = "",
     var name: String = "",
     val arguments: StringBuilder = StringBuilder(),
+    var thoughtSignature: String? = null,
 ) {
     private var lastProgressAtNanos: Long = 0L
     private var lastProgress: Triple<Int, Int, Int>? = null
@@ -66,17 +69,20 @@ data class ToolCallStreamProgress(
 
 internal fun ToolCallStreamProgress.statusText(): String {
     val target = displayTarget()?.let { " · $it" }.orEmpty()
+    val safeName = name.substring(0, safePrefixEnd(name, 80))
     return when (name) {
         "write" -> "正在生成 write$target · +$addedLines"
         "edit" -> "正在生成 edit$target · +$addedLines -$deletedLines"
-        else -> "正在生成工具调用 ${name.take(80)} · $argumentChars 字符"
+        else -> "正在生成工具调用 $safeName · $argumentChars 字符"
     }
 }
 
 /** 展示用文件名：路径仍在流式生成时也保留当前片段。 */
 fun ToolCallStreamProgress.displayTarget(): String? =
     path?.replace('\\', '/')?.trimEnd('/')?.substringAfterLast('/')
-        ?.replace(Regex("[\\r\\n\\t]+"), " ")?.take(100)?.takeIf { it.isNotBlank() }
+        ?.replace(Regex("[\\r\\n\\t]+"), " ")
+        ?.let { clean -> clean.substring(0, safePrefixEnd(clean, 100)) }
+        ?.takeIf { it.isNotBlank() }
 
 /**
  * 从尚未闭合的 JSON 参数中读取指定字符串字段的原始内容；

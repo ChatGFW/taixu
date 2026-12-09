@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.core.datastore.AgentPreferences
 import top.wkbin.taixu.harness.core.ToolBackend
+import top.wkbin.taixu.harness.effects.safeTake
 import top.wkbin.taixu.harness.workflow.WorkflowSignal
 import top.wkbin.taixu.harness.workflow.WorkflowSignalBus
 import top.wkbin.taixu.runtime.LinuxRuntime
@@ -108,7 +109,7 @@ class LinuxCommandToolBackend(
         // 🌟 AI 场景感知：构建失败或 APK 产物生成时主动通知工作流总线
         val projectName = workspace.trim('/').substringAfterLast('/').ifBlank { "workspace" }
         if (!isSuccess && isLikelyBuildCommand(command)) {
-            val buildError = (stderr.ifBlank { stdout }).take(4000)
+            val buildError = (stderr.ifBlank { stdout }).safeTake(4000)
             workflowSignals?.emit(WorkflowSignal.BuildFailed(projectName, cwd, buildError))
         }
         if (observer != null && before != null) {

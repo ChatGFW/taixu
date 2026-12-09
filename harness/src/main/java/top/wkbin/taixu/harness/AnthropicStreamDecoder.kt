@@ -1,6 +1,7 @@
 package top.wkbin.taixu.harness
 
 import kotlinx.serialization.json.*
+import top.wkbin.taixu.harness.effects.safePrefixEnd
 
 internal class AnthropicStreamDecoder(
     private val json: Json,
@@ -18,6 +19,9 @@ internal class AnthropicStreamDecoder(
     private var usage = ChatUsage()
     var stopReason: String? = null
         private set
+    var initialRejection: String? = null
+        private set
+    private var beforeMessage = true
     private var completed = false
     private var result: ChatResult? = null
 
@@ -25,7 +29,23 @@ internal class AnthropicStreamDecoder(
         check(result == null) { "Stream already finalized" }
         val event = runCatching { json.parseToJsonElement(data) as? JsonObject }.getOrNull()
             ?: return ProviderDecodeStatus(false)
-        when (event["type"]?.jsonPrimitive?.contentOrNull) {
+        if (event["type"] == null && event["error"] is JsonObject) {
+            beforeMessage = false
+            throw providerStreamError(event.toString())
+        }
+        val eventType = event["type"]?.jsonPrimitive?.contentOrNull
+        if (beforeMessage) {
+            if (eventType == "ping" && event.keys == setOf("type")) {
+                return ProviderDecodeStatus(true)
+            }
+            beforeMessage = false
+            if (eventType == "error") {
+                val kind = extractStrictInitialRejection(event)
+                if (kind != null) initialRejection = kind
+                throw providerStreamError(event.toString(), allowImmediateKeyRotation = kind == "rate_limit_error")
+            }
+        }
+        when (eventType) {
             "message_start" -> {
                 val messageUsage = (event["message"] as? JsonObject)?.get("usage") as? JsonObject
                 if (messageUsage != null) usage = parseUsage(messageUsage)
@@ -38,10 +58,10 @@ internal class AnthropicStreamDecoder(
                     val cacheReadTokens = messageUsage["cache_read_input_tokens"]?.jsonPrimitive?.longOrNull
                     val cacheWriteTokens = messageUsage["cache_creation_input_tokens"]?.jsonPrimitive?.longOrNull
                     usage = usage.copy(
-                        inputTokens = inputTokens?.takeIf { it > 0 } ?: usage.inputTokens,
+                        inputTokens = inputTokens ?: usage.inputTokens,
                         outputTokens = outputTokens ?: usage.outputTokens,
-                        cacheReadTokens = cacheReadTokens?.takeIf { it > 0 } ?: usage.cacheReadTokens,
-                        cacheWriteTokens = cacheWriteTokens?.takeIf { it > 0 } ?: usage.cacheWriteTokens,
+                        cacheReadTokens = cacheReadTokens ?: usage.cacheReadTokens,
+                        cacheWriteTokens = cacheWriteTokens ?: usage.cacheWriteTokens,
                     )
                 }
                 // pause_turn：服务端长思考/服务端工具暂停，客户端需原样回放续跑
@@ -73,7 +93,8 @@ internal class AnthropicStreamDecoder(
                         budget.add(chunk)
                         thinkingStream.appendThinking(index, chunk)
                         if (reasoningText.length < ProviderClient.MAX_STREAM_REASONING_CHARS) {
-                            reasoningText.append(chunk.take(ProviderClient.MAX_STREAM_REASONING_CHARS - reasoningText.length))
+                            val remaining = ProviderClient.MAX_STREAM_REASONING_CHARS - reasoningText.length
+                            reasoningText.append(chunk.substring(0, safePrefixEnd(chunk, remaining)))
                         }
                         onReasoning(chunk)
                     }
@@ -109,7 +130,11 @@ internal class AnthropicStreamDecoder(
             content = text.toString().ifEmpty { null },
             // 无参数的工具调用（input={}）不会下发 input_json_delta，累积结果为空串，须兜底为 "{}"
             toolCalls = toolCalls.values.map {
-                ApiToolCallSpec(it.id, it.name, it.arguments.toString().ifBlank { "{}" })
+                ApiToolCallSpec(
+                    it.id.ifBlank { ToolCallIdNormalizer.normalize(null) },
+                    it.name,
+                    it.arguments.toString().ifBlank { "{}" },
+                )
             },
             reasoningContent = reasoningText.toString().ifEmpty { null },
             usage = usage,
@@ -123,4 +148,21 @@ internal class AnthropicStreamDecoder(
         cacheWriteTokens = usage["cache_creation_input_tokens"]?.jsonPrimitive?.longOrNull ?: 0,
     )
 
+    private fun extractStrictInitialRejection(event: JsonObject): String? {
+        if (!event.keys.all { it in setOf("type", "error", "request_id") }) return null
+        val reqId = event["request_id"]
+        if (reqId != null && (reqId !is JsonPrimitive || !reqId.isString)) return null
+        val err = event["error"] as? JsonObject ?: return null
+        if (!err.keys.all { it in setOf("type", "message", "details") }) return null
+        val msg = err["message"] as? JsonPrimitive ?: return null
+        if (!msg.isString) return null
+        val details = err["details"]
+        if (details != null) {
+            val detailsObj = details as? JsonObject ?: return null
+            val errorCode = detailsObj["error_code"] as? JsonPrimitive ?: return null
+            if (detailsObj.size != 1 || !errorCode.isString) return null
+        }
+        val kind = (err["type"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull ?: return null
+        return kind.takeIf { it == "rate_limit_error" || it == "overloaded_error" }
+    }
 }

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import top.wkbin.taixu.MainActivity
 import top.wkbin.taixu.R
+import top.wkbin.taixu.core.common.text.safeTake
 import top.wkbin.taixu.core.model.SessionRunState
 
 internal class AgentNotifications(private val context: Context) {
@@ -100,7 +101,7 @@ internal class AgentNotifications(private val context: Context) {
         val publicText = "解锁屏幕后查看完整结果"
         val locked = isDeviceLocked()
         val shownTitle = if (locked) publicTitle else "$title · $outcome"
-        val shownText = if (locked) publicText else (status?.take(240)?.takeIf { it.isNotBlank() } ?: outcome)
+        val shownText = if (locked) publicText else (status?.safeTake(240)?.takeIf { it.isNotBlank() } ?: outcome)
         val builder = base(shownTitle, shownText, sessionId, publicTitle, publicText)
             .setOngoing(false)
             .setAutoCancel(true)
