@@ -29,6 +29,7 @@ class EnvironmentResolver() {
         // 使用 taixu-android-exec 包装器或 taixu-host shell 来执行 Android 命令
         put("ANDROID_BIN_PATH", "/system/bin:/system/xbin")
         put("ANDROID_LIB_PATH", "/system/lib64:/system/lib:/vendor/lib64:/vendor/lib")
+        put("TAIXU_NODE_BOOT_CACHE", GUEST_NODE_BOOT_CACHE_PATH)
         if (interactive) {
             put("TERM", "xterm-256color")
         } else {
@@ -47,5 +48,22 @@ class EnvironmentResolver() {
         putAll(baseEnvironment(interactive))
         putAll(manifest)
         putAll(provider)
+    }
+
+    /** 按需为单次命令幂等注入 Node 启动路径查找缓存 `--import`，不污染交互终端。 */
+    fun withNodeBootCache(
+        env: Map<String, String>,
+        enabled: Boolean = true,
+    ): Map<String, String> {
+        if (!enabled) return env
+        val flag = "--import=$GUEST_NODE_BOOT_CACHE_PATH"
+        val current = env["NODE_OPTIONS"]?.trim().orEmpty()
+        if (current.contains(GUEST_NODE_BOOT_CACHE_PATH)) return env
+        val next = if (current.isEmpty()) flag else "$current $flag"
+        return env + ("NODE_OPTIONS" to next)
+    }
+
+    companion object {
+        const val GUEST_NODE_BOOT_CACHE_PATH = "/opt/taixu/scripts/boot-cache.mjs"
     }
 }
