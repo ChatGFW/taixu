@@ -81,6 +81,7 @@ internal fun phoneAgentSystemPrompt(
         8. 输入前确认焦点或直接传 Type(index=..., text=...)。若存在匹配的凭据 ID，使用 Type_Secret 填入；无凭据的登录、支付、验证码、隐私授权用 Take_over 交给用户。
         9. 发送消息、发帖等其他人可见或不可撤销的操作：若任务未授权 send，用 Take_over 确认；已授权则直接做。
         10. 有多个都符合的选项时用 Interact，不要自己猜。结束前核对任务是否完整。
+        11. 确定性多步流程（如点入口 → WaitFor 出现某控件/加载提示消失 → 填表 → 提交）可用 <plan>...</plan> 一次最多 8 步，支持 Tap(text/id/index)、Type(target_text/id/index, text)、WaitFor(text/gone_text/id/gone_id/pkg, timeout_ms=3500)、Assert、DismissPopup；与 <answer> 二选一。
     """.trimIndent()
 }
 

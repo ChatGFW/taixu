@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="taixu_selfcheck_marker" type="id" />
+    <item name="taixu_selfcheck_counter" type="id" />
+    <item name="taixu_selfcheck_button" type="id" />
+    <item name="taixu_selfcheck_edit" type="id" />
+</resources>

@@ -28,6 +28,10 @@ dependencies {
     // Android must use the AAR; the default JVM JAR does not package Android JNI libraries.
     implementation("com.github.luben:zstd-jni:${libs.versions.zstd.get()}@aar")
     implementation(libs.xz)
+    // 可选端侧 OCR（ML Kit 中英文识别）；默认关闭以维持离线构建与精简包体，启用时传 -PTAIXU_BUNDLE_MLKIT_OCR=true
+    if ((findProperty("TAIXU_BUNDLE_MLKIT_OCR")?.toString() ?: System.getenv("TAIXU_BUNDLE_MLKIT_OCR")) == "true") {
+        implementation("com.google.mlkit:text-recognition-chinese:16.0.1")
+    }
     implementation(libs.okhttp)
     implementation(libs.bundles.shizuku)
     implementation(libs.hiddenapi.bypass)

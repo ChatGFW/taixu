@@ -208,23 +208,10 @@ internal class PhoneAgentPilot(
                     outcomeVoid = true
                     return finalizeRun(false, "第 ${step + 1} 步不知道虚拟屏尺寸，无法换算坐标。")
                 }
-                val uiObservation = coordinator.observeDisplayTree(session, onlyInteractive = true)
-                if (autoDismissCount < 3) {
-                    val dismissed = PhoneAgentRuntimeHelper.tryAutoDismissPopup(
-                        session, uiObservation, size.second, toolkit, task, version, services,
-                    )
-                    if (dismissed != null) {
-                        autoDismissCount++
-                        delay(350)
-                        val afterDismiss = coordinator.observeDisplayTree(session, onlyInteractive = true)
-                        recordedSkillSteps += PhoneSkillScriptCompiler.RecordedSkillStep(
-                            action = PhoneAgentAction.Tap(0, 0, dismissed.id),
-                            resolvedNode = dismissed, before = uiObservation, after = afterDismiss, localPopupDismissed = true,
-                        )
-                        notes += "自动关闭弹窗「${dismissed.text.ifBlank { dismissed.contentDesc }}」"
-                        continue
-                    }
-                }
+                val (popupDismissed, uiObservation) = PhoneAgentPlanRunner.observeOrDismissPopup(
+                    session, shot, size, autoDismissCount < 3, coordinator, toolkit, task, version, services, recordedSkillSteps, notes,
+                )
+                if (popupDismissed) { autoDismissCount++; continue }
                 val uiTreeSummary = uiObservation?.let {
                     AccessibilityNodeTreeReader.formatIndexedForPhoneAgent(it, size.first, size.second)
                 }.orEmpty()
@@ -297,6 +284,17 @@ internal class PhoneAgentPilot(
                 turn.addedMemory.forEach { item -> if (item !in memories && memories.size < 24) memories += item }
 
                 val frame = MessageDigest.getInstance("SHA-256").digest(shot).joinToString("") { "%02x".format(it) }
+                if (turn.plan != null) {
+                    step++
+                    val planOk = PhoneAgentPlanRunner.runPlanStep(
+                        session, step, turn, uiObservation, size, stateMs, llmMs, frame,
+                        coordinator, toolkit, task, version, services, trajectory, recordedSkillSteps, notes,
+                    )
+                    if (!task.isCurrent(version)) { recordingClean = false; continue }
+                    if (!planOk) recordingClean = false
+                    progress.afterAction(planOk)?.let { return finalizeRun(false, it) }
+                    continue
+                }
                 progress.beforeAction(turn.actions.first(), frame)?.let { return finalizeRun(false, it) }
                 step++
                 val primaryAction = turn.actions.first()
