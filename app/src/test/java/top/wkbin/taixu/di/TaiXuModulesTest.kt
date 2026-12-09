@@ -31,6 +31,7 @@ import top.wkbin.taixu.core.datastore.PluginLibraryPreferences
 import top.wkbin.taixu.core.datastore.PluginPreferences
 import top.wkbin.taixu.core.datastore.StorageMaintenancePreferences
 import top.wkbin.taixu.core.datastore.TwinPhonePreferences
+import top.wkbin.taixu.core.datastore.XuanCatPreferences
 import top.wkbin.taixu.core.security.SecretRedactor
 import top.wkbin.taixu.core.tools.InstalledPluginCatalog
 import top.wkbin.taixu.core.tools.PluginReceiptStore
@@ -116,6 +117,7 @@ class TaiXuModulesTest {
                 definition<PluginLibraryPreferences>(androidx.datastore.core.DataStore::class),
                 definition<ContainerBackendPreferences>(androidx.datastore.core.DataStore::class),
                 definition<LightweightAiPreferences>(androidx.datastore.core.DataStore::class),
+                definition<XuanCatPreferences>(androidx.datastore.core.DataStore::class),
                 definition<TwinPhonePreferences>(androidx.datastore.core.DataStore::class),
                 definition<BotCookieSlotManager>(File::class, SlotCipherPort::class),
                 definition<MemoryVectorIndex>(File::class),

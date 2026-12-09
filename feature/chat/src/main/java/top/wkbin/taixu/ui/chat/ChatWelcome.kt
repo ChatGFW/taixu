@@ -6,7 +6,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -15,11 +20,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import org.koin.compose.koinInject
+import top.wkbin.taixu.core.datastore.XuanCatConfig
+import top.wkbin.taixu.core.datastore.XuanCatPreferences
+import top.wkbin.taixu.core.model.XuanCatMood
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.runtime.WorkspaceProject
 import top.wkbin.taixu.ui.components.*
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.theme.chatBackdropSurface
 import top.yukonga.miuix.kmp.basic.Text
 @Composable
@@ -63,6 +75,18 @@ internal fun EmptyChatGuidance(
     }
 
     val compactHeight = rememberRuntimeCompactHeight()
+    val xuanCatPrefs = previewOrNull { koinInject<XuanCatPreferences>() }
+    val xuanCatConfig by xuanCatPrefs?.config?.collectAsStateWithLifecycle(XuanCatConfig())
+        ?: previewStateOf(XuanCatConfig())
+    var petEpoch by remember { mutableIntStateOf(0) }
+    var happyActive by remember { mutableStateOf(false) }
+    LaunchedEffect(petEpoch) {
+        if (petEpoch > 0) {
+            happyActive = true
+            delay(2_400L)
+            happyActive = false
+        }
+    }
     Box(
         modifier = Modifier.fillMaxWidth(),
         contentAlignment = Alignment.TopCenter,
@@ -79,7 +103,34 @@ internal fun EmptyChatGuidance(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
             ) {
-                TaiXuBrandBadge(size = if (compactHeight) 40.dp else 56.dp)
+                if (xuanCatConfig.showInChatWelcome) {
+                    val catMood = when {
+                        happyActive -> XuanCatMood.HAPPY
+                        hour in 0..5 -> XuanCatMood.SLEEPING
+                        else -> XuanCatMood.IDLE
+                    }
+                    TaiXuXuanCat(
+                        mood = catMood,
+                        size = if (compactHeight) 56.dp else 72.dp,
+                        onClick = { petEpoch++ },
+                    )
+                    if (happyActive && petEpoch > 0) {
+                        val whisper = XUAN_CAT_WHISPERS[(petEpoch - 1) % XUAN_CAT_WHISPERS.size]
+                        Surface(
+                            shape = CircleShape,
+                            color = RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
+                        ) {
+                            Text(
+                                text = whisper,
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                } else {
+                    TaiXuBrandBadge(size = if (compactHeight) 40.dp else 56.dp)
+                }
                 Text(
                     text = greeting,
                     modifier = chatGreetingModifier(),
@@ -196,6 +247,13 @@ internal fun EmptyChatGuidance(
     }
 }
 
+
+private val XUAN_CAT_WHISPERS = listOf(
+    "喵～今天想做点什么？",
+    "本喵盯着终端呢，放心改代码",
+    "准备好了，随时出发",
+    "点我额间星印会有好运哦",
+)
 
 private fun defaultBentoCommands(context: Context): List<SlashCommandItem> = listOf(
     SlashCommandItem("/init", "开辟新工程", "向导化初始化 Android / Flutter / Web 模板", "请列出可初始化的项目模板，协助我创建一个新工程", RuntimeIconName.Code),

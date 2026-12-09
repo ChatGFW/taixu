@@ -157,6 +157,7 @@ internal fun ChatComposer(
             )
         }
     }
+    ComposerXuanCatPerch(running = running, status = status, typing = input.isNotBlank())
     val composerShape = RuntimeTheme.shapes.medium
     Surface(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).chatSoftDropShadow(composerShape),

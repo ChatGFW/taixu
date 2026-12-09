@@ -35,6 +35,7 @@ import top.wkbin.taixu.core.datastore.TerminalPreferences
 import top.wkbin.taixu.core.datastore.ToolPreferences
 import top.wkbin.taixu.core.datastore.TwinPhonePreferences
 import top.wkbin.taixu.core.datastore.WorkshopPreferences
+import top.wkbin.taixu.core.datastore.XuanCatPreferences
 import top.wkbin.taixu.core.model.ChatIdentityStyle
 
 /** Dependency registrations owned by the core:datastore module. */
@@ -53,6 +54,7 @@ val coreDatastoreModule = module {
     single { PluginLibraryPreferences(context = get()) }
     single { ContainerBackendPreferences(context = get()) }
     single { LightweightAiPreferences(context = get(), secretManager = get()) }
+    single { XuanCatPreferences(context = get()) }
     single { TwinPhonePreferences(context = get()) }
     single<RemoteServerRepository> {
         EncryptedRemoteServerRepository(get(), get())

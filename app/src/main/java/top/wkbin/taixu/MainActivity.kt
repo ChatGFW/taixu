@@ -42,7 +42,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.navigation.ShareImagePreparer
+import top.wkbin.taixu.core.common.mascot.XuanCatOverlayController
 import top.wkbin.taixu.core.datastore.AppearancePreferences
+import top.wkbin.taixu.core.datastore.XuanCatPreferences
 import top.wkbin.taixu.core.model.AppUpdateInfo
 import top.wkbin.taixu.core.network.AppUpdateManager
 import top.wkbin.taixu.runtime.service.RuntimeServiceController
@@ -78,6 +80,8 @@ class MainActivity : AppCompatActivity() {
     val globalNavigationBus: GlobalNavigationBus by inject()
     val mcpOAuthCoordinator: McpOAuthCoordinator by inject()
     val mcpManager: McpManager by inject()
+    private val xuanCatPrefs: XuanCatPreferences by inject()
+    private val xuanCatOverlayController: XuanCatOverlayController by inject()
     private val botGroupSessions: BotGroupSessionRepository? get() =
         runCatching { getKoin().getOrNull<BotGroupSessionRepository>() }.getOrNull()
 
@@ -275,7 +279,17 @@ class MainActivity : AppCompatActivity() {
     override fun onPostResume() {
         super.onPostResume()
         window.decorView.post {
-            if (!isFinishing && !isDestroyed) startRuntimeServiceWhenNotificationAllowed()
+            if (!isFinishing && !isDestroyed) {
+                startRuntimeServiceWhenNotificationAllowed()
+                syncXuanCatOverlay()
+            }
+        }
+    }
+
+    private fun syncXuanCatOverlay() {
+        lifecycleScope.launch {
+            val enabled = runCatching { xuanCatPrefs.config.first().overlayEnabled }.getOrDefault(false)
+            xuanCatOverlayController.syncOverlay(enabled)
         }
     }
 

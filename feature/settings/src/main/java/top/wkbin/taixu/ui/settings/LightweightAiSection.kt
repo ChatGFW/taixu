@@ -88,13 +88,13 @@ internal fun LightweightAiSection() {
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        RuntimeSectionTitle("轻量语音 VAD 与语义记忆（零模型包体积）")
+        RuntimeSectionTitle("语音检测与记忆召回")
 
         RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
             ToggleRow(
                 icon = RuntimeIconName.VolumeOn,
                 title = "轻量语音活动检测（VAD）",
-                subtitle = "纯算法 16kHz 能量 + 频带门控，零原生库增量，按需开启",
+                subtitle = "检测你是否在说话",
                 checked = config.vadEnabled,
                 change = { enabled ->
                     if (!enabled) {
@@ -122,7 +122,7 @@ internal fun LightweightAiSection() {
                 ToggleRow(
                     icon = RuntimeIconName.Chat,
                     title = "朗读时说话自动打断（Barge-in）",
-                    subtitle = "聊天开启自动朗读回复时，检测到开口说话立即停止播报",
+                    subtitle = "朗读回复时，一开口就停止播报",
                     checked = config.vadBargeInTts,
                     change = { enabled -> scope.launch { preferences?.setVadBargeInTts(enabled) } },
                 )
@@ -147,7 +147,7 @@ internal fun LightweightAiSection() {
                             vadSnapshot.lastUtteranceMs,
                         )
                     } else {
-                        "仅在点击测试或 TTS 播报期间短暂开启录音，平时零耗电"
+                        "仅在测试或朗读时使用麦克风"
                     }
                     Text(
                         statusLine,
@@ -180,13 +180,13 @@ internal fun LightweightAiSection() {
         RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
             ToggleRow(
                 icon = RuntimeIconName.Search,
-                title = "混合语义记忆召回（BM25 + 向量 RRF）",
+                title = "智能记忆召回",
                 subtitle = if (!config.hybridMemoryEnabled) {
-                    "已关闭，回退纯 BM25 关键词召回"
+                    "已关闭，仅按关键词召回"
                 } else if (config.hasRemoteEmbedding) {
-                    "已启用：BM25 + 远程向量（${config.embeddingModel}，超时自动降级本地）"
+                    "已启用（${config.embeddingModel}）"
                 } else {
-                    "已启用：BM25 + 离线零模型双语向量（缓存 ${vectorStats.entryCount} 条）"
+                    "已启用（缓存 ${vectorStats.entryCount} 条）"
                 },
                 checked = config.hybridMemoryEnabled,
                 change = { enabled -> scope.launch { preferences?.setHybridMemoryEnabled(enabled) } },
@@ -199,7 +199,7 @@ internal fun LightweightAiSection() {
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 Text(
-                    "可选绑定 OpenAI `/v1/embeddings`（如硅基流动 `BAAI/bge-m3`）提升跨语种稠密检索；不填则全程使用内置零体积双语向量索引。",
+                    "可选：配置 Embedding 接口提升召回效果。",
                     style = RuntimeTheme.typography.bodySmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )

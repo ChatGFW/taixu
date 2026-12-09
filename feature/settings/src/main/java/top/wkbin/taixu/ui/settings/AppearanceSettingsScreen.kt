@@ -56,6 +56,7 @@ fun AppearanceSettingsScreen(
             }
         }
         item("chat_identity") { ChatIdentitySettingsCard() }
+        item("xuan_cat") { XuanCatSettingsCard() }
         item("background") { ChatBackgroundSettingsCard() }
         item("chat_top_toolbar") { ChatTopToolbarSettingsCard() }
         item("tool_status_style") { ToolStatusStyleSettingsCard() }

@@ -8,6 +8,8 @@ import org.koin.core.qualifier.named
 import org.koin.dsl.module
 import top.wkbin.taixu.bot.BotSchedulePlanner
 import top.wkbin.taixu.bot.BotScheduleWorker
+import top.wkbin.taixu.core.common.mascot.XuanCatOverlayController
+import top.wkbin.taixu.mascot.AndroidXuanCatOverlayController
 import top.wkbin.taixu.core.database.AgentApprovalAuditDao
 import top.wkbin.taixu.core.database.AgentApprovalDao
 import top.wkbin.taixu.core.database.AgentContextDao
@@ -313,6 +315,7 @@ val appModule = module {
     }
 
     single<AppForegroundTracker> { AppForegroundTracker() }
+    single<XuanCatOverlayController> { AndroidXuanCatOverlayController(context = get()) }
 
     single<WorkflowApprovalNotifier> { WorkflowApprovalNotifier(runManager = get(), foregroundTracker = get()) }
 

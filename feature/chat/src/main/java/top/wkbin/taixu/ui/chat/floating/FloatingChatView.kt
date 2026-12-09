@@ -180,19 +180,7 @@ private fun FloatingChatEdgeHandle(
             border = if (running) androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
         ) {
             Box(contentAlignment = Alignment.Center) {
-                if (running) {
-                    RuntimeCircularProgressIndicator(
-                        modifier = Modifier.size(11.dp),
-                        strokeWidth = 1.6.dp,
-                        color = RuntimeTheme.colorScheme.primary,
-                    )
-                } else {
-                    RuntimeIcon(
-                        RuntimeIconName.Brain,
-                        modifier = Modifier.size(12.dp),
-                        tint = RuntimeTheme.colorScheme.onSurface,
-                    )
-                }
+                FloatingChatAvatar(running = running, thinkingLive = false, size = 12.dp)
             }
         }
     }
@@ -249,28 +237,10 @@ private fun FloatingChatCapsule(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (running) RuntimeTheme.colorScheme.primaryContainer
-                        else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                    ),
+                modifier = Modifier.size(24.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (running) {
-                    RuntimeCircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 1.8.dp,
-                        color = RuntimeTheme.colorScheme.primary,
-                    )
-                } else {
-                    RuntimeIcon(
-                        RuntimeIconName.Brain,
-                        modifier = Modifier.size(14.dp),
-                        tint = RuntimeTheme.colorScheme.onSurface,
-                    )
-                }
+                FloatingChatAvatar(running = running, thinkingLive = thinkingLive, size = 14.dp)
             }
 
             Text(
