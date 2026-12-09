@@ -2,6 +2,7 @@ package top.wkbin.taixu.di.harness
 
 import android.content.Context
 import org.koin.dsl.module
+import top.wkbin.taixu.harness.audio.OpenAiAudioTranscriptionClient
 import top.wkbin.taixu.harness.memory.HybridMemoryRanker
 import top.wkbin.taixu.harness.memory.MemoryVectorIndex
 import top.wkbin.taixu.harness.memory.OpenAiCompatibleEmbeddingProvider
@@ -16,6 +17,12 @@ val semanticMemoryModule = module {
     }
     single {
         OpenAiCompatibleEmbeddingProvider(
+            okHttpClient = get(),
+            json = get(),
+        )
+    }
+    single {
+        OpenAiAudioTranscriptionClient(
             okHttpClient = get(),
             json = get(),
         )

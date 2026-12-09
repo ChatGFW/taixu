@@ -4,13 +4,16 @@ import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -71,13 +74,16 @@ internal fun ComposerXuanCatPerch(
     val voice = previewOrNull { koinInject<VoiceCaptureController>() }
     val vad by voice?.snapshot?.collectAsStateWithLifecycle() ?: previewStateOf(VoiceVadSnapshot())
     val speech = rememberComposerVoiceInput(onVoiceText)
+    val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val cancelThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
     var cancellingVoice by remember { mutableStateOf(false) }
-    LaunchedEffect(speech.hint) {
+    var showVoiceSetupDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(speech.hint, speech.needsSetup) {
         if (speech.hint != null) {
-            delay(2_500L)
+            delay(if (speech.needsSetup) 6_500L else 2_500L)
             speech.hint = null
+            speech.needsSetup = false
         }
     }
 
@@ -88,7 +94,7 @@ internal fun ComposerXuanCatPerch(
     var justFinished by remember { mutableStateOf(false) }
     var wasRunning by remember { mutableStateOf(running) }
 
-    LaunchedEffect(running, typing, vad.speaking, petEpoch, awaitingApproval, speech.listening) {
+    LaunchedEffect(running, typing, vad.speaking, petEpoch, awaitingApproval, speech.listening, speech.transcribing) {
         lastActivityAt = System.currentTimeMillis()
         drowsy = false
     }
@@ -115,6 +121,7 @@ internal fun ComposerXuanCatPerch(
     val hour = remember(drowsy) { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
     val mood = when {
         speech.listening -> XuanCatMood.LISTENING
+        speech.transcribing -> XuanCatMood.THINKING
         awaitingApproval -> XuanCatMood.ALERT
         petting -> XuanCatMood.HAPPY
         vad.speaking -> XuanCatMood.LISTENING
@@ -128,6 +135,7 @@ internal fun ComposerXuanCatPerch(
     val bubble: String? = when {
         speech.listening && cancellingVoice -> "松手取消语音"
         speech.listening -> speech.partial.ifBlank { "在听，松手结束（上滑取消）" }
+        speech.transcribing -> "识别中…"
         speech.hint != null -> speech.hint
         awaitingApproval -> "等你批准喵，点我去看"
         petting -> PERCH_WHISPERS[(petEpoch - 1).coerceAtLeast(0) % PERCH_WHISPERS.size]
@@ -157,7 +165,9 @@ internal fun ComposerXuanCatPerch(
                 } else {
                     RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f)
                 },
-                modifier = Modifier.widthIn(max = 220.dp),
+                modifier = Modifier
+                    .widthIn(max = 220.dp)
+                    .then(if (speech.needsSetup) Modifier.clickable { showVoiceSetupDialog = true } else Modifier),
             ) {
                 Text(
                     text = bubble.orEmpty(),
@@ -203,7 +213,11 @@ internal fun ComposerXuanCatPerch(
 
                         if (!activated) {
                             if (releasedEarly && !movedTooFar) {
-                                if (awaitingApproval) onRevealApproval() else petEpoch++
+                                when {
+                                    speech.needsSetup -> showVoiceSetupDialog = true
+                                    awaitingApproval -> onRevealApproval()
+                                    else -> petEpoch++
+                                }
                             }
                             return@awaitEachGesture
                         }
@@ -227,6 +241,28 @@ internal fun ComposerXuanCatPerch(
         ) {
             TaiXuXuanCat(mood = mood, size = 40.dp)
         }
+    }
+
+    if (showVoiceSetupDialog) {
+        val aiPrefs = previewOrNull { koinInject<top.wkbin.taixu.core.datastore.LightweightAiPreferences>() }
+        val aiConfig by aiPrefs?.config?.collectAsStateWithLifecycle(top.wkbin.taixu.core.datastore.LightweightAiConfig())
+            ?: previewStateOf(top.wkbin.taixu.core.datastore.LightweightAiConfig())
+        VoiceRecognitionSetupDialog(
+            initial = aiConfig,
+            onDismiss = { showVoiceSetupDialog = false },
+            onClear = {
+                scope.launch { aiPrefs?.clearSttConfig() }
+                speech.needsSetup = false
+                speech.hint = null
+                showVoiceSetupDialog = false
+            },
+            onSave = { baseUrl, model, apiKey ->
+                scope.launch { aiPrefs?.setSttConfig(baseUrl, model, apiKey) }
+                speech.needsSetup = false
+                speech.hint = "已保存，再长按我说话"
+                showVoiceSetupDialog = false
+            },
+        )
     }
 }
 

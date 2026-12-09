@@ -30,9 +30,15 @@ data class LightweightAiConfig(
     val embeddingBaseUrl: String = "",
     val embeddingModel: String = "",
     val embeddingApiKey: String = "",
+    val sttBaseUrl: String = "",
+    val sttModel: String = "",
+    val sttApiKey: String = "",
 ) {
     val hasRemoteEmbedding: Boolean
         get() = embeddingBaseUrl.isNotBlank() && embeddingModel.isNotBlank()
+
+    val hasRemoteStt: Boolean
+        get() = sttBaseUrl.isNotBlank() && sttModel.isNotBlank()
 }
 
 /**
@@ -57,6 +63,12 @@ class LightweightAiPreferences(
         } else {
             secretManager.decrypt(encryptedKey).orEmpty()
         }
+        val encryptedSttKey = prefs[STT_API_KEY_ENC].orEmpty()
+        val sttKey = if (encryptedSttKey.isBlank()) {
+            ""
+        } else {
+            secretManager.decrypt(encryptedSttKey).orEmpty()
+        }
         LightweightAiConfig(
             vadEnabled = prefs[VAD_ENABLED] ?: false,
             vadSensitivity = VadSensitivity.fromId(prefs[VAD_SENSITIVITY]),
@@ -65,6 +77,9 @@ class LightweightAiPreferences(
             embeddingBaseUrl = prefs[EMBEDDING_BASE_URL].orEmpty().trim(),
             embeddingModel = prefs[EMBEDDING_MODEL].orEmpty().trim(),
             embeddingApiKey = apiKey,
+            sttBaseUrl = prefs[STT_BASE_URL].orEmpty().trim(),
+            sttModel = prefs[STT_MODEL].orEmpty().trim(),
+            sttApiKey = sttKey,
         )
     }
 
@@ -108,6 +123,30 @@ class LightweightAiPreferences(
         }
     }
 
+    suspend fun setSttConfig(
+        baseUrl: String,
+        model: String,
+        apiKey: String,
+    ) {
+        val cleanUrl = baseUrl.trim().trimEnd('/')
+        val cleanModel = model.trim()
+        val cleanKey = apiKey.trim()
+        val encryptedKey = if (cleanKey.isBlank()) "" else secretManager.encrypt(cleanKey)
+        dataStore.edit { prefs ->
+            prefs[STT_BASE_URL] = cleanUrl
+            prefs[STT_MODEL] = cleanModel
+            prefs[STT_API_KEY_ENC] = encryptedKey
+        }
+    }
+
+    suspend fun clearSttConfig() {
+        dataStore.edit { prefs ->
+            prefs.remove(STT_BASE_URL)
+            prefs.remove(STT_MODEL)
+            prefs.remove(STT_API_KEY_ENC)
+        }
+    }
+
     private companion object {
         val VAD_ENABLED = booleanPreferencesKey("lightweight_vad_enabled")
         val VAD_SENSITIVITY = stringPreferencesKey("lightweight_vad_sensitivity")
@@ -116,5 +155,8 @@ class LightweightAiPreferences(
         val EMBEDDING_BASE_URL = stringPreferencesKey("lightweight_embedding_base_url")
         val EMBEDDING_MODEL = stringPreferencesKey("lightweight_embedding_model")
         val EMBEDDING_API_KEY_ENC = stringPreferencesKey("lightweight_embedding_api_key_enc")
+        val STT_BASE_URL = stringPreferencesKey("lightweight_stt_base_url")
+        val STT_MODEL = stringPreferencesKey("lightweight_stt_model")
+        val STT_API_KEY_ENC = stringPreferencesKey("lightweight_stt_api_key_enc")
     }
 }

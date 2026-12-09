@@ -69,6 +69,7 @@ internal fun LightweightAiSection() {
 
     var vectorStats by remember { mutableStateOf(VectorIndexStats(0, "")) }
     var showEmbeddingDialog by remember { mutableStateOf(false) }
+    var showSttDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(vectorIndex, config.hybridMemoryEnabled, config.embeddingBaseUrl, config.embeddingModel) {
         if (vectorIndex != null) {
@@ -93,6 +94,28 @@ internal fun LightweightAiSection() {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         RuntimeSectionTitle("语音检测与记忆召回")
+
+        RuntimeCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    if (config.hasRemoteStt) {
+                        "长按小猫语音转文字：已绑定云端模型（${config.sttModel}）"
+                    } else {
+                        "长按小猫语音转文字：使用系统语音服务（若提示不可用可点此配置云端接口）"
+                    },
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                    RuntimeOutlinedButton(onClick = { showSttDialog = true }) {
+                        Text(if (config.hasRemoteStt) "修改语音转写接口" else "配置语音转文字")
+                    }
+                }
+            }
+        }
 
         RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
             ToggleRow(
@@ -181,6 +204,28 @@ internal fun LightweightAiSection() {
             }
         }
 
+        RuntimeCard(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text(
+                    if (config.hasRemoteStt) {
+                        "长按小猫语音转文字：已绑定云端模型（${config.sttModel}）"
+                    } else {
+                        "长按小猫语音转文字：使用系统语音服务（若提示不可用可点此配置云端接口）"
+                    },
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+                RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
+                    RuntimeOutlinedButton(onClick = { showSttDialog = true }) {
+                        Text(if (config.hasRemoteStt) "修改语音转写接口" else "配置语音转文字")
+                    }
+                }
+            }
+        }
+
         RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 4.dp)) {
             ToggleRow(
                 icon = RuntimeIconName.Search,
@@ -251,6 +296,21 @@ internal fun LightweightAiSection() {
                     vectorStats = vectorIndex?.stats() ?: VectorIndexStats(0, "")
                 }
                 showEmbeddingDialog = false
+            },
+        )
+    }
+
+    if (showSttDialog) {
+        VoiceSttConfigDialog(
+            initial = config,
+            onDismiss = { showSttDialog = false },
+            onClear = {
+                scope.launch { preferences?.clearSttConfig() }
+                showSttDialog = false
+            },
+            onSave = { baseUrl, model, apiKey ->
+                scope.launch { preferences?.setSttConfig(baseUrl, model, apiKey) }
+                showSttDialog = false
             },
         )
     }
