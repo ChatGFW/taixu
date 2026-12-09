@@ -220,6 +220,9 @@ fun PhoneAgentSettingsScreen(
                 onToggleSilentAudio = { viewModel?.setSilentAudioEnabled(it) },
             )
         }
+        item(key = "lightweight-ai") {
+            LightweightAiSection()
+        }
         journalRecovery?.let { recovery ->
             item(key = "gui-journal-refusal") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

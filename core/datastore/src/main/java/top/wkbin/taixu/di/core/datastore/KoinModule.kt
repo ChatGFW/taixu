@@ -17,6 +17,7 @@ import top.wkbin.taixu.core.datastore.EncryptedRemoteServerRepository
 import top.wkbin.taixu.core.datastore.FirstUseGuidePreferences
 import top.wkbin.taixu.core.datastore.FtpPreferences
 import top.wkbin.taixu.core.datastore.GuiSecretVault
+import top.wkbin.taixu.core.datastore.LightweightAiPreferences
 import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.OnboardingPreferences
@@ -51,6 +52,7 @@ val coreDatastoreModule = module {
     single { PluginPreferences(context = get()) }
     single { PluginLibraryPreferences(context = get()) }
     single { ContainerBackendPreferences(context = get()) }
+    single { LightweightAiPreferences(context = get(), secretManager = get()) }
     single { TwinPhonePreferences(context = get()) }
     single<RemoteServerRepository> {
         EncryptedRemoteServerRepository(get(), get())

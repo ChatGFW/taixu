@@ -37,12 +37,23 @@ internal fun rememberChatSpeech(
     val owner = LocalLifecycleOwner.current
     var active by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var ready by remember { mutableStateOf(false) }
+    var speaking by remember { mutableStateOf(false) }
     val gate = remember { ChatSpeechGate() }
     val fail = rememberUpdatedState {
         Toast.makeText(context, R.string.chat_speech_unavailable, Toast.LENGTH_LONG).show()
         scope.launch { preferences.setAutoReadReplies(false) }
     }
-    val engine = remember(context) { SystemChatSpeech(context) { fail.value() } }
+    val engine = remember(context) {
+        SystemChatSpeech(
+            context = context,
+            onSpeakingChanged = { speaking = it },
+            onFailure = { fail.value() },
+        )
+    }
+    ChatVoiceBargeInEffect(
+        ttsSpeaking = enabled && active && speaking,
+        onBargeIn = engine::stop,
+    )
     DisposableEffect(owner, engine) {
         val observer = LifecycleEventObserver { _, _ ->
             active = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
@@ -73,6 +84,7 @@ internal fun rememberChatSpeech(
 
 private class SystemChatSpeech(
     private val context: android.content.Context,
+    private val onSpeakingChanged: (Boolean) -> Unit,
     private val onFailure: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
@@ -97,8 +109,15 @@ private class SystemChatSpeech(
                             fail()
                         } else {
                             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                                override fun onStart(utteranceId: String?) = Unit
-                                override fun onDone(utteranceId: String?) = Unit
+                                override fun onStart(utteranceId: String?) {
+                                    handler.post { if (token == generation) onSpeakingChanged(true) }
+                                }
+                                override fun onDone(utteranceId: String?) {
+                                    handler.post { if (token == generation) onSpeakingChanged(false) }
+                                }
+                                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                                    handler.post { if (token == generation) onSpeakingChanged(false) }
+                                }
                                 @Deprecated("Required by platform")
                                 override fun onError(utteranceId: String?) {
                                     handler.post { if (token == generation) fail() }
@@ -124,10 +143,14 @@ private class SystemChatSpeech(
         }
     }
 
-    fun stop() { tts?.stop() }
+    fun stop() {
+        onSpeakingChanged(false)
+        tts?.stop()
+    }
 
     fun close() {
         generation++
+        onSpeakingChanged(false)
         tts?.stop()
         tts?.shutdown()
         tts = null

@@ -24,6 +24,7 @@ import top.wkbin.taixu.core.datastore.ChatIdentityPreferences
 import top.wkbin.taixu.core.datastore.ContainerBackendPreferences
 import top.wkbin.taixu.core.datastore.EncryptedGuiSecretVault
 import top.wkbin.taixu.core.datastore.EncryptedRemoteServerRepository
+import top.wkbin.taixu.core.datastore.LightweightAiPreferences
 import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.PluginLibraryPreferences
@@ -37,6 +38,8 @@ import top.wkbin.taixu.core.tools.backup.BackupLocations
 import top.wkbin.taixu.harness.WorkspaceFileAccess
 import top.wkbin.taixu.harness.WorkspaceToolBackend
 import top.wkbin.taixu.harness.PhoneAgentTrajectoryRecorder
+import top.wkbin.taixu.harness.bot.BotCookieSlotManager
+import top.wkbin.taixu.harness.bot.SlotCipherPort
 import top.wkbin.taixu.harness.core.ToolCheckpoints
 import top.wkbin.taixu.harness.diagnostics.RequestDiagnosticsStore
 import top.wkbin.taixu.harness.directory.CapabilityToolGateway
@@ -44,6 +47,7 @@ import top.wkbin.taixu.harness.environment.SessionExecutionTargets
 import top.wkbin.taixu.harness.mcp.McpStdioTransport
 import top.wkbin.taixu.harness.mcp.McpTransport
 import top.wkbin.taixu.harness.mcp.StandaloneMcpScope
+import top.wkbin.taixu.harness.memory.MemoryVectorIndex
 import top.wkbin.taixu.harness.plugins.ExternalHarnessPlugins
 import top.wkbin.taixu.harness.plugins.HarnessPlugin
 import top.wkbin.taixu.harness.plugins.HarnessPluginRegistry
@@ -61,7 +65,9 @@ import top.wkbin.taixu.runtime.bridge.FullAccessGrant
 import top.wkbin.taixu.runtime.browser.tools.BrowserMcpResources
 import top.wkbin.taixu.runtime.browser.tools.BrowserMcpTools
 import top.wkbin.taixu.runtime.environment.LocalDistributionSelection
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckRunner
 import top.wkbin.taixu.runtime.rootfs.BundledRootfsProvisioner
+import top.wkbin.taixu.runtime.terminal.TerminalTranscriptStore
 import top.wkbin.taixu.runtime.virtualdisplay.PhoneTaskRegistry
 import top.wkbin.taixu.runtime.virtualdisplay.PhoneTaskState
 import top.wkbin.taixu.ui.iteration.CustomIterationViewModel
@@ -109,7 +115,12 @@ class TaiXuModulesTest {
                 definition<PluginPreferences>(androidx.datastore.core.DataStore::class),
                 definition<PluginLibraryPreferences>(androidx.datastore.core.DataStore::class),
                 definition<ContainerBackendPreferences>(androidx.datastore.core.DataStore::class),
+                definition<LightweightAiPreferences>(androidx.datastore.core.DataStore::class),
                 definition<TwinPhonePreferences>(androidx.datastore.core.DataStore::class),
+                definition<BotCookieSlotManager>(File::class, SlotCipherPort::class),
+                definition<MemoryVectorIndex>(File::class),
+                definition<PhoneSelfCheckRunner>(Function0::class, Function2::class),
+                definition<TerminalTranscriptStore>(File::class),
                 definition<StorageMaintenancePreferences>(androidx.datastore.core.DataStore::class),
                 definition<WorkspaceCleanupEngine>(Function1::class),
                 definition<EncryptedRemoteServerRepository>(android.util.AtomicFile::class, Function1::class),

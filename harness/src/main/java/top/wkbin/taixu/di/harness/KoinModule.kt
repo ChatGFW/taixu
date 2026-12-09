@@ -374,7 +374,7 @@ val harnessModule = module {
 
     single<SessionStateMirrors> { SessionStateMirrors(tracker = get()) }
 
-    single<MemoryRecallSelector> { MemoryRecallSelector(agentContextDao = get()) }
+    single<MemoryRecallSelector> { MemoryRecallSelector(agentContextDao = get(), hybridRanker = getOrNull()) }
 
     single<DefaultPrivilegeSectionRenderer> { DefaultPrivilegeSectionRenderer(context = get(), privilegeManager = get(), promptAssets = get()) }
 

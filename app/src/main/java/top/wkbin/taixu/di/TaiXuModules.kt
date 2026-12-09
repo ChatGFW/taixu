@@ -11,7 +11,9 @@ import top.wkbin.taixu.di.core.security.coreSecurityModule
 import top.wkbin.taixu.di.feature.onboarding.featureOnboardingModule
 import top.wkbin.taixu.di.harness.harnessModule
 import top.wkbin.taixu.di.harness.botHarnessModule
+import top.wkbin.taixu.di.harness.semanticMemoryModule
 import top.wkbin.taixu.di.project.template.projectTemplateModule
+import top.wkbin.taixu.di.runtime.runtimeAudioModule
 import top.wkbin.taixu.di.runtime.runtimeModule
 import top.wkbin.taixu.di.runtime.browser.runtimeBrowserModule
 import top.wkbin.taixu.di.tools.toolsModule
@@ -29,8 +31,10 @@ val taiXuModule = module {
         featureOnboardingModule,
         harnessModule,
         botHarnessModule,
+        semanticMemoryModule,
         projectTemplateModule,
         runtimeModule,
+        runtimeAudioModule,
         runtimeBrowserModule,
         toolsModule,
     )

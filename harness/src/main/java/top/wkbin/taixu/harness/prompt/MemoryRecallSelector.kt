@@ -3,6 +3,7 @@ package top.wkbin.taixu.harness.prompt
 import kotlin.math.ln
 import top.wkbin.taixu.core.database.AgentContextRepository
 import top.wkbin.taixu.core.database.AgentMemoryEntity
+import top.wkbin.taixu.harness.memory.HybridMemoryRanker
 
 /**
  * 逐轮记忆召回器（低权威背景资料层，对齐 Reasonix Context Engine v2 的 recall 语义）。
@@ -22,6 +23,7 @@ import top.wkbin.taixu.core.database.AgentMemoryEntity
  */
 class MemoryRecallSelector(
     private val agentContextDao: AgentContextRepository,
+    private val hybridRanker: HybridMemoryRanker? = null,
 ) {
     /**
      * 计算某条用户消息的召回后缀块；无命中返回空串。结果一旦持久化便不再重算，
@@ -51,7 +53,8 @@ class MemoryRecallSelector(
                 entity.id !in pinnedIds && (expires == null || expires > now)
             }
         if (candidates.isEmpty()) return ""
-        val selected = selectRecall(userMessage, candidates, now)
+        val selected = hybridRanker?.selectHybrid(userMessage, candidates, now)
+            ?: selectRecall(userMessage, candidates, now)
         return renderBlock(selected)
     }
 
@@ -152,6 +155,43 @@ class MemoryRecallSelector(
             "continue", "please", "the", "and", "what", "how",
         )
 
+        internal fun isGenericQuery(query: String): Boolean {
+            val normalized = query.trim().lowercase()
+            if (normalized.isEmpty()) return true
+            val shortGeneric = normalized.length <= 4 &&
+                GENERIC_PHRASES.any { normalized == it || normalized.contains(it) }
+            return shortGeneric || normalized in GENERIC_PHRASES
+        }
+
+        internal fun rankBm25Scores(
+            query: String,
+            candidates: List<AgentMemoryEntity>,
+        ): List<Double> {
+            val queryTerms = tokenize(query).filter { it !in GENERIC_TERMS }
+            if (queryTerms.isEmpty()) return List(candidates.size) { 0.0 }
+            val documents = candidates.map { entity -> tokenize(entity.key + "\n" + entity.value) }
+            if (documents.all { it.isEmpty() }) return List(candidates.size) { 0.0 }
+            return bm25(queryTerms, documents)
+        }
+
+        internal fun scopeAndFreshnessMultiplier(
+            entity: AgentMemoryEntity,
+            now: Long,
+        ): Double {
+            val scopeBoost = when (entity.scope) {
+                "project" -> 1.2
+                "session" -> 0.9
+                else -> 1.0
+            }
+            val ageDays = ((now - entity.updatedAt).coerceAtLeast(0)) / 86_400_000.0
+            val freshness = when {
+                ageDays < 30 -> 1.0
+                ageDays < 180 -> 0.85
+                else -> 0.7
+            }
+            return scopeBoost * freshness
+        }
+
         /**
          * BM25 召回选择（纯函数）：泛化轮次抑制 → 分词 → BM25 打分 →
          * scope 加权（project 1.2 / global 1.0 / session 0.9）× 新鲜度降权 → 预算截断。
@@ -161,20 +201,8 @@ class MemoryRecallSelector(
             candidates: List<AgentMemoryEntity>,
             now: Long = System.currentTimeMillis(),
         ): List<AgentMemoryEntity> {
-            val normalized = query.trim().lowercase()
-            if (normalized.isEmpty()) return emptyList()
-            val shortGeneric = normalized.length <= 4 &&
-                GENERIC_PHRASES.any { normalized == it || normalized.contains(it) }
-            if (shortGeneric || normalized in GENERIC_PHRASES) return emptyList()
-
-            val queryTerms = tokenize(query).filter { it !in GENERIC_TERMS }
-            if (queryTerms.isEmpty()) return emptyList()
-
-            val documents = candidates.map { entity ->
-                tokenize(entity.key + "\n" + entity.value)
-            }
-            if (documents.all { it.isEmpty() }) return emptyList()
-            val scores = bm25(queryTerms, documents)
+            if (isGenericQuery(query)) return emptyList()
+            val scores = rankBm25Scores(query, candidates)
 
             data class Scored(val entity: AgentMemoryEntity, val score: Double)
 
@@ -182,22 +210,10 @@ class MemoryRecallSelector(
                 val score = scores[index]
                 if (score <= 0.0) return@mapNotNull null
                 val entity = candidates[index]
-                val scopeBoost = when (entity.scope) {
-                    "project" -> 1.2
-                    "session" -> 0.9
-                    else -> 1.0
-                }
-                val ageDays = ((now - entity.updatedAt).coerceAtLeast(0)) / 86_400_000.0
-                val freshness = when {
-                    ageDays < 30 -> 1.0
-                    ageDays < 180 -> 0.85
-                    else -> 0.7
-                }
-                Scored(entity, score * scopeBoost * freshness)
+                Scored(entity, score * scopeAndFreshnessMultiplier(entity, now))
             }.sortedByDescending { it.score }
 
-            val selected = ranked.take(MAX_RECALL_FACTS).map { it.entity }
-            return selected
+            return ranked.take(MAX_RECALL_FACTS).map { it.entity }
         }
 
         /**
