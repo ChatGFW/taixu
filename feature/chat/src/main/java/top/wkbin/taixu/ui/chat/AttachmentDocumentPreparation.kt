@@ -6,6 +6,7 @@ import top.wkbin.taixu.core.document.DocumentExtraction
 import top.wkbin.taixu.core.document.DocumentFormat
 import top.wkbin.taixu.core.document.DocumentParser
 import top.wkbin.taixu.core.document.DocumentSidecar
+import top.wkbin.taixu.core.document.PdfPageRenderer
 import top.wkbin.taixu.feature.chat.R
 
 internal data class PreparedAttachmentText(val file: File? = null, val notice: String? = null)
@@ -31,6 +32,21 @@ internal object AttachmentDocumentPreparation {
                 DocumentExtraction.Reason.TIMEOUT -> R.string.chat_document_timeout
                 else -> R.string.chat_document_invalid
             }))
+        }
+    }
+
+    suspend fun renderPdfPreviewPages(
+        context: Context,
+        file: File,
+        maxPages: Int = 3,
+    ): List<File> {
+        val outDir = File(context.cacheDir, "pdf_previews")
+        val renderer = PdfPageRenderer()
+        return try {
+            renderer.renderPreviewPages(file = file, outputDir = outDir, maxPages = maxPages)
+                .getOrDefault(emptyList())
+        } finally {
+            renderer.close()
         }
     }
 

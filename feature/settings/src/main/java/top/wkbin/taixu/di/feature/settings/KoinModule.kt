@@ -54,6 +54,8 @@ val featureSettingsModule = module {
             secretVault = getOrNull(),
             twinPhonePreferences = getOrNull(),
             virtualDisplayCoordinator = getOrNull(),
+            selfCheckRunner = getOrNull(),
+            appContext = getOrNull(),
         )
     }
     viewModel { FirstResponseTimeoutViewModel(preferences = get()) }

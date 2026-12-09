@@ -8,6 +8,7 @@ import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import top.wkbin.taixu.runtime.BackgroundAudioKeepAlive
 
 /**
  * 进程级算力保活协调者（P0 借鉴自 PalmClaw GatewayRuntimeSupervisor）。
@@ -112,12 +113,14 @@ class RuntimeLifecycleSupervisor(
         acquireWakeLock()
         acquireWifiLock()
         _isActive.value = true
+        BackgroundAudioKeepAlive.onLeaseStateChanged(true)
     }
 
     private fun releaseLocks() {
         releaseWakeLock()
         releaseWifiLock()
         _isActive.value = false
+        BackgroundAudioKeepAlive.onLeaseStateChanged(false)
     }
 
     private fun acquireWakeLock() {

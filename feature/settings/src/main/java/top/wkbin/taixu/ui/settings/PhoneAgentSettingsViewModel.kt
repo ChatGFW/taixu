@@ -1,5 +1,6 @@
 package top.wkbin.taixu.ui.settings
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.Flow
@@ -19,11 +20,18 @@ import top.wkbin.taixu.harness.skill.PhoneSkillBundleCodec
 import top.wkbin.taixu.harness.skill.PhoneSkillRecord
 import top.wkbin.taixu.harness.skill.PhoneSkillScript
 import top.wkbin.taixu.harness.skill.PhoneSkillStore
+import top.wkbin.taixu.runtime.BackgroundAudioKeepAlive
 import top.wkbin.taixu.runtime.gui.GuiSafetyMode
 import top.wkbin.taixu.runtime.gui.GuiSafetyUnlocks
 import top.wkbin.taixu.runtime.gui.GuiTaskJournal
 import top.wkbin.taixu.runtime.gui.GuiTaskJournalStore
 import top.wkbin.taixu.runtime.gui.HostGuiController
+import top.wkbin.taixu.runtime.gui.ocr.GuiLocalOcrRegistry
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckMode
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckProfile
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckReport
+import top.wkbin.taixu.runtime.gui.selfcheck.PhoneSelfCheckRunner
+import top.wkbin.taixu.runtime.notice.NoticeInboxCenter
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
 
@@ -35,6 +43,8 @@ class PhoneAgentSettingsViewModel(
     private val secretVault: GuiSecretVault? = null,
     private val twinPhonePreferences: TwinPhonePreferences? = null,
     private val virtualDisplayCoordinator: VirtualDisplayCoordinator? = null,
+    private val selfCheckRunner: PhoneSelfCheckRunner? = null,
+    private val appContext: Context? = null,
 ) : ViewModel() {
 
     data class JournalRecoveryUi(
@@ -58,6 +68,87 @@ class PhoneAgentSettingsViewModel(
     val safetyMode: StateFlow<GuiSafetyMode> = _safetyMode.asStateFlow()
     private val _safetyUnlocks = MutableStateFlow(guiController?.safetyGate?.unlocks ?: GuiSafetyUnlocks())
     val safetyUnlocks: StateFlow<GuiSafetyUnlocks> = _safetyUnlocks.asStateFlow()
+    private val _localOcrEnabled = MutableStateFlow(GuiLocalOcrRegistry.isEnabled())
+    val localOcrEnabled: StateFlow<Boolean> = _localOcrEnabled.asStateFlow()
+    private val _localOcrStatus = MutableStateFlow(GuiLocalOcrRegistry.statusSummary())
+    val localOcrStatus: StateFlow<String> = _localOcrStatus.asStateFlow()
+    private val _selfCheckRunning = MutableStateFlow(false)
+    val selfCheckRunning: StateFlow<Boolean> = _selfCheckRunning.asStateFlow()
+    private val _selfCheckReport = MutableStateFlow<PhoneSelfCheckReport?>(null)
+    val selfCheckReport: StateFlow<PhoneSelfCheckReport?> = _selfCheckReport.asStateFlow()
+
+    data class SystemIntegrationUi(
+        val noticeEnabled: Boolean = false,
+        val noticeGranted: Boolean = false,
+        val noticeStatus: String = "未启用",
+        val silentAudioEnabled: Boolean = false,
+        val silentAudioStatus: String = "未启用",
+    )
+
+    private val _systemIntegration = MutableStateFlow(SystemIntegrationUi())
+    val systemIntegration: StateFlow<SystemIntegrationUi> = _systemIntegration.asStateFlow()
+
+    init {
+        appContext?.let { ctx ->
+            GuiLocalOcrRegistry.initialize(ctx)
+            NoticeInboxCenter.initialize(ctx)
+            BackgroundAudioKeepAlive.initialize(ctx)
+            _localOcrEnabled.value = GuiLocalOcrRegistry.isEnabled()
+            _localOcrStatus.value = GuiLocalOcrRegistry.statusSummary()
+            refreshSystemIntegration()
+        }
+    }
+
+    fun refreshSystemIntegration() {
+        val ctx = appContext ?: return
+        _systemIntegration.value = SystemIntegrationUi(
+            noticeEnabled = NoticeInboxCenter.isEnabled(),
+            noticeGranted = NoticeInboxCenter.isListenerGranted(ctx),
+            noticeStatus = NoticeInboxCenter.statusSummary(ctx),
+            silentAudioEnabled = BackgroundAudioKeepAlive.isEnabled(),
+            silentAudioStatus = BackgroundAudioKeepAlive.statusSummary(),
+        )
+    }
+
+    fun setNoticeInboxEnabled(enabled: Boolean) {
+        val ctx = appContext ?: return
+        NoticeInboxCenter.setEnabled(ctx, enabled)
+        refreshSystemIntegration()
+    }
+
+    fun clearNoticeInbox() {
+        NoticeInboxCenter.clear()
+        refreshSystemIntegration()
+    }
+
+    fun setSilentAudioEnabled(enabled: Boolean) {
+        val ctx = appContext ?: return
+        BackgroundAudioKeepAlive.setEnabled(ctx, enabled)
+        refreshSystemIntegration()
+    }
+
+    fun setLocalOcrEnabled(enabled: Boolean) {
+        val ctx = appContext ?: return
+        GuiLocalOcrRegistry.setEnabled(ctx, enabled)
+        _localOcrEnabled.value = GuiLocalOcrRegistry.isEnabled()
+        _localOcrStatus.value = GuiLocalOcrRegistry.statusSummary()
+    }
+
+    fun runSelfCheck(
+        mode: PhoneSelfCheckMode,
+        profile: PhoneSelfCheckProfile = PhoneSelfCheckProfile.FULL,
+    ) {
+        val runner = selfCheckRunner ?: return
+        if (_selfCheckRunning.value) return
+        viewModelScope.launch {
+            _selfCheckRunning.value = true
+            try {
+                _selfCheckReport.value = runner.run(mode, profile)
+            } finally {
+                _selfCheckRunning.value = false
+            }
+        }
+    }
 
     fun setSafetyMode(mode: GuiSafetyMode) {
         if (guiController?.safetyGate?.configure(newMode = mode) != false) {

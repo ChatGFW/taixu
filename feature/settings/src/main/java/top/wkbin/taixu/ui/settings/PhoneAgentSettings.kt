@@ -66,11 +66,17 @@ fun PhoneAgentSettingsScreen(
     val safetyUnlocks by viewModel?.safetyUnlocks?.collectAsStateWithLifecycle() ?: previewStateOf(GuiSafetyUnlocks())
     val virtualDisplayEnabled by viewModel?.virtualDisplayEnabled?.collectAsStateWithLifecycle(false) ?: previewStateOf(false)
     val pipMode by viewModel?.pipMode?.collectAsStateWithLifecycle(TwinPhonePipMode.TASK_ONLY) ?: previewStateOf(TwinPhonePipMode.TASK_ONLY)
+    val localOcrEnabled by viewModel?.localOcrEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(true)
+    val localOcrStatus by viewModel?.localOcrStatus?.collectAsStateWithLifecycle() ?: previewStateOf("端侧 OCR 状态预览")
+    val selfCheckRunning by viewModel?.selfCheckRunning?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val selfCheckReport by viewModel?.selfCheckReport?.collectAsStateWithLifecycle() ?: previewStateOf(null)
+    val systemIntegration by viewModel?.systemIntegration?.collectAsStateWithLifecycle() ?: previewStateOf(PhoneAgentSettingsViewModel.SystemIntegrationUi())
     val context = androidx.compose.ui.platform.LocalContext.current
     var restrictedState by remember { mutableStateOf(RestrictedSettingsHelper.readState(context)) }
     androidx.compose.runtime.LaunchedEffect(Unit) { viewModel?.refreshSkills() }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
         restrictedState = RestrictedSettingsHelper.readState(context)
+        viewModel?.refreshSystemIntegration()
     }
 
     RuntimeSettingsScaffold(title = "手机操作模型", onBack = onBack) {
@@ -190,6 +196,28 @@ fun PhoneAgentSettingsScreen(
                 onToggleVirtualDisplay = { viewModel?.setVirtualDisplayEnabled(it) },
                 pipMode = pipMode,
                 onSelectPipMode = { viewModel?.setPipMode(it) },
+            )
+        }
+        item(key = "phone-self-check") {
+            PhoneSelfCheckSection(
+                localOcrEnabled = localOcrEnabled,
+                localOcrStatus = localOcrStatus,
+                selfCheckRunning = selfCheckRunning,
+                selfCheckReport = selfCheckReport,
+                onToggleLocalOcr = { viewModel?.setLocalOcrEnabled(it) },
+                onRunSelfCheck = { mode, profile -> viewModel?.runSelfCheck(mode, profile) },
+            )
+        }
+        item(key = "phone-system-integration") {
+            PhoneSystemIntegrationSection(
+                noticeEnabled = systemIntegration.noticeEnabled,
+                noticeGranted = systemIntegration.noticeGranted,
+                noticeStatus = systemIntegration.noticeStatus,
+                silentAudioEnabled = systemIntegration.silentAudioEnabled,
+                silentAudioStatus = systemIntegration.silentAudioStatus,
+                onToggleNoticeInbox = { viewModel?.setNoticeInboxEnabled(it) },
+                onClearNoticeInbox = { viewModel?.clearNoticeInbox() },
+                onToggleSilentAudio = { viewModel?.setSilentAudioEnabled(it) },
             )
         }
         journalRecovery?.let { recovery ->
