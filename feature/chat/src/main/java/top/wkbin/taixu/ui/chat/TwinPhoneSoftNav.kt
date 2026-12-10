@@ -80,10 +80,9 @@ internal fun TwinPhoneIdleControls(
                 )
                 .padding(horizontal = 12.dp, vertical = 8.dp)
         },
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Spacer(Modifier.weight(1f))
         RuntimeTextButton(onClick = onMoveToMain) { Text("到主屏") }
         RuntimeIconButton(
             onClick = onRestart,

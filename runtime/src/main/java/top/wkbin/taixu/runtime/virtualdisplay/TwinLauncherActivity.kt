@@ -178,7 +178,7 @@ class TwinLauncherActivity : Activity() {
     }
 
     private fun appTile(app: LaunchApp): LinearLayout {
-        val iconSize = dp(48)
+        val iconSize = dp(56)
         val tile = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
@@ -224,6 +224,6 @@ class TwinLauncherActivity : Activity() {
         ).toInt()
 
     private companion object {
-        const val COLUMNS = 4
+        const val COLUMNS = 5
     }
 }

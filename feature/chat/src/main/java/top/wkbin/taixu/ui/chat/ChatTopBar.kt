@@ -75,7 +75,12 @@ internal fun ChatTopBar(
     ) {
         // 手机页：去掉左侧抽屉按钮，避免与虚拟屏手势抢触控。
         if (phoneChrome) {
-            Spacer(Modifier.width(40.dp))
+            // 手机页：左侧为「搜索应用」圆形入口，与右侧全屏键同规格对称；无回调时保持等宽空位。
+            val onSearchApps = surface?.onSearchApps
+            if (onSearchApps != null) {
+                // 与右侧全屏键同样包在浮动工具条内：经 GlassIconButton 渲染，带圆形底。
+                RuntimeFloatingToolbar { TwinSearchAppsButton(onClick = onSearchApps) }
+            } else Spacer(Modifier.width(40.dp))
         } else if (!LocalRuntimeWidthClass.current.hasPersistentNavigation) {
             RuntimeFloatingToolbar {
                 RuntimeIconButton(onClick = onOpenSessions, modifier = Modifier.size(40.dp),

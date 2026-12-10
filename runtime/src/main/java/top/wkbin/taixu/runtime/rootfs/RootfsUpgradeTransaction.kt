@@ -41,6 +41,15 @@ internal class RootfsUpgradeTransaction(
     fun beginPreparing(distroId: String) {
         writePhase(distroId, Phase.PREPARING, version = null, digest = null)
     }
+    /**
+     * 删除失败不致命：旧目录里可能存在 \.l2s 等 000 权限占位链，删除会抛错。
+     * 失败时改为重命名隔离（带时间戳后缀），避免整条升级流程被残留目录阻断。
+     */
+    private fun deleteOrRename(file: File) {
+        runCatching { SafeFileTree.delete(file) }.onFailure {
+            if (!file.renameTo(File(file.parentFile, file.name + "." + System.currentTimeMillis()))) throw it
+        }
+    }
 
     fun swapRootfs(
         distroId: String,
@@ -51,7 +60,7 @@ internal class RootfsUpgradeTransaction(
     ): File? {
         val rootfs = pathManager.rootfsDir(distroId)
         val backup = pathManager.rootfsPreviousDir(distroId)
-        SafeFileTree.delete(backup)
+        deleteOrRename(backup)
         if (rootfs.exists() && !rootfs.renameTo(backup)) error("无法暂存旧 RootFS")
         syncDirectory(rootfs.parentFile)
         if (!staging.renameTo(rootfs)) {
@@ -72,7 +81,7 @@ internal class RootfsUpgradeTransaction(
             return backup
         }
         writePhase(distroId, Phase.COMMITTED, version, digest)
-        SafeFileTree.delete(backup)
+        deleteOrRename(backup)
         txFile(distroId).delete()
         return null
     }
@@ -86,7 +95,7 @@ internal class RootfsUpgradeTransaction(
         )
         pathManager.invalidateInstalledDistrosCache()
         val backup = pathManager.rootfsPreviousDir(distroId)
-        if (backup.exists()) SafeFileTree.delete(backup)
+        if (backup.exists()) deleteOrRename(backup)
         pathManager.invalidateDistroSizeCache(distroId)
         pathManager.rootfsUpdatePendingMarker(distroId).delete()
         txFile(distroId).delete()
@@ -96,8 +105,8 @@ internal class RootfsUpgradeTransaction(
         val backup = pathManager.rootfsPreviousDir(distroId).takeIf { it.exists() } ?: return false
         val rootfs = pathManager.rootfsDir(distroId)
         if (rootfs.exists()) {
-            val broken = File(rootfs.parentFile, "rootfs.broken")
-            SafeFileTree.delete(broken)
+            val broken = File(rootfs.parentFile, "rootfs.broken.${System.currentTimeMillis()}")
+            deleteOrRename(broken)
             if (!rootfs.renameTo(broken)) {
                 throw IllegalStateException("无法移开当前 RootFS（旧版本保留在 ${backup.path}）")
             }
@@ -106,7 +115,7 @@ internal class RootfsUpgradeTransaction(
                 throw IllegalStateException("无法恢复旧 RootFS（旧版本保留在 ${backup.path}）")
             }
             syncDirectory(rootfs.parentFile)
-            SafeFileTree.delete(broken)
+            deleteOrRename(broken)
         } else {
             check(backup.renameTo(rootfs)) { "无法恢复旧 RootFS（旧版本保留在 ${backup.path}）" }
             syncDirectory(rootfs.parentFile)
@@ -126,7 +135,7 @@ internal class RootfsUpgradeTransaction(
                 txFile(distroId).delete()
             }
             Phase.COMMITTED -> {
-                if (backup.exists()) SafeFileTree.delete(backup)
+                if (backup.exists()) deleteOrRename(backup)
                 pathManager.rootfsUpdatePendingMarker(distroId).delete()
                 txFile(distroId).delete()
             }

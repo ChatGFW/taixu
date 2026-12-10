@@ -6,6 +6,7 @@
     <string name="chat_surface_phone">Phone</string>
     <string name="chat_surface_fullscreen">Fullscreen</string>
     <string name="chat_surface_exit_fullscreen">Exit fullscreen</string>
+    <string name="chat_twin_search_apps">Search apps</string>
     <string name="chat_twin_mini_need">Needs you</string>
     <string name="chat_twin_mini_paused">Taken over</string>
     <string name="chat_twin_mini_confirm">Confirm</string>

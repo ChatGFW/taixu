@@ -7,7 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -37,6 +40,9 @@ internal fun ChatTwinHost(
     onExpand: () -> Unit,
     onCollapse: () -> Unit,
     twin: @Composable () -> Unit,
+    /** 顶栏左侧搜索入口的开关由父层（ChatAdaptiveLayout）持有，避免顶栏与底栏两处状态。 */
+    appSearchOpen: Boolean = false,
+    onAppSearchDismiss: () -> Unit = {},
 ) {
     val twinCoordinator = koinInject<VirtualDisplayCoordinator>()
     val scope = rememberCoroutineScope()
@@ -158,5 +164,19 @@ internal fun ChatTwinHost(
         ) {
             twin()
         }
+    }
+    if (appSearchOpen) {
+        TwinAppSearchDialog(
+            onDismiss = onAppSearchDismiss,
+            onPick = { packageName ->
+                onAppSearchDismiss()
+                val session = twinWaiting?.sessionId
+                    ?: twinRunning
+                    ?: VirtualDisplayCoordinator.DEFAULT_SESSION_ID
+                scope.launch {
+                    twinCoordinator.launchApp(sessionId = session, packageName = packageName)
+                }
+            },
+        )
     }
 }

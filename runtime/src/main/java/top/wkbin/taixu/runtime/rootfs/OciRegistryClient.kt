@@ -124,7 +124,8 @@ class OciRegistryClient private constructor(
     private fun endpointsFor(route: RegistryRoute): List<Endpoint> = when (route) {
         RegistryRoute.OFFICIAL -> listOf(Endpoint.dockerHub())
         RegistryRoute.CHINA_ACCELERATED -> listOf(Endpoint.daoCloud())
-        RegistryRoute.AUTO -> listOf(Endpoint.daoCloud(), Endpoint.dockerHub())
+        // 改造：DaoCloud 已停匿名服务（auth/token 不再发牌），AUTO 改 Docker Hub 优先，DaoCloud 降为无代理兵底。
+        RegistryRoute.AUTO -> listOf(Endpoint.dockerHub(), Endpoint.daoCloud())
     }
 
     private suspend fun pullFrom(

@@ -83,6 +83,8 @@ internal data class ChatSurfaceSwitch(
     val onSelectPhone: (Boolean) -> Unit,
     /** 手机页右侧「全屏」：隐藏顶栏，虚拟屏铺满。 */
     val onFullscreen: (() -> Unit)? = null,
+    /** 手机页左侧「搜索应用」：与右侧全屏键对称的圆形图标入口。 */
+    val onSearchApps: (() -> Unit)? = null,
 )
 
 /**
@@ -167,6 +169,8 @@ internal fun ChatAdaptiveLayout(
         val phonePage = mode == CompanionMode.Pager && effectiveTwinPane != null &&
             (twinInPip || (companionShown && !browserSelected))
         var phoneFullscreen by rememberSaveable { mutableStateOf(false) }
+        // 顶栏左侧「搜索应用」入口的开关状态（对话框由 ChatTwinHost 渲染）。
+        var showAppSearch by rememberSaveable { mutableStateOf(false) }
         // 画中画：只留分身画面，强制展开全屏。
         LaunchedEffect(twinInPip) {
             if (twinInPip && effectiveTwinPane != null) {
@@ -252,6 +256,11 @@ internal fun ChatAdaptiveLayout(
                     } else {
                         null
                     },
+                    onSearchApps = if (companionShown && !browserSelected) {
+                        { showAppSearch = true }
+                    } else {
+                        null
+                    },
                 )
             } else {
                 null
@@ -329,6 +338,8 @@ internal fun ChatAdaptiveLayout(
                     phoneFullscreen = false
                     companionShown = false
                 },
+                appSearchOpen = showAppSearch,
+                onAppSearchDismiss = { showAppSearch = false },
                 twin = { twin() },
             )
         }
