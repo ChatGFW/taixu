@@ -31,9 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -61,9 +59,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import top.wkbin.taixu.feature.chat.R
@@ -72,8 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil3.compose.AsyncImage
-import coil3.request.ImageRequest
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.CapabilityEvent
 import top.wkbin.taixu.harness.SkillSuggestion
@@ -87,7 +81,6 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.theme.chatReadingTypography
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.core.context.GlobalContext
 import top.wkbin.taixu.core.common.navigation.AppNavigationTarget
@@ -128,21 +121,11 @@ internal fun UserBubble(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             if (message.imageUrls.isNotEmpty()) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(bottom = 2.dp),
-                ) {
-                    itemsIndexed(
-                        items = message.imageUrls,
-                        key = { index, _ -> "${message.id}:$index" },
-                    ) { index, imageUrl ->
-                        ImageThumbnail(
-                            imageUrl = imageUrl,
-                            cacheKey = "chat-image-${message.id}-$index",
-                            onClick = { showMenu = true },
-                        )
-                    }
-                }
+                UserImageAttachmentRow(
+                    messageId = message.id,
+                    imageUrls = message.imageUrls,
+                    onLongPress = { showMenu = true },
+                )
             }
 
             if (displayText.isNotBlank()) {
@@ -323,48 +306,6 @@ private fun RewindScopeOption(
 private fun Modifier.clipBubbleShape(shape: Shape): Modifier = drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
-}
-
-/**
- * 🌟 多模态图片优雅缩略图卡片（支持 Base64 Data URL 与本地文件路径）。
- *
- * Base64 解码不能放在 remember 里：remember 的计算发生在 Compose 主线程，历史大图会
- * 直接阻塞切换智枢的首帧。交给 Coil 后，DataUriFetcher/图片解码在后台执行，并按缩略图
- * 的实际尺寸采样；稳定的 cacheKey 也让 Navigation3 重组页面时直接命中内存缓存。
- */
-@Composable
-internal fun ImageThumbnail(
-    imageUrl: String,
-    cacheKey: String,
-    onClick: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val thumbnailPx = with(LocalDensity.current) { 130.dp.roundToPx() }
-    val request = remember(imageUrl, cacheKey, thumbnailPx) {
-        val data: Any = when {
-            imageUrl.startsWith("file://") -> File(imageUrl.removePrefix("file://"))
-            imageUrl.startsWith("/") -> File(imageUrl)
-            else -> imageUrl
-        }
-        ImageRequest.Builder(context)
-            .data(data)
-            .size(thumbnailPx, thumbnailPx)
-            .memoryCacheKey(cacheKey)
-            .diskCacheKey(cacheKey)
-            .build()
-    }
-
-    AsyncImage(
-        model = request,
-        contentDescription = stringResource(R.string.chat_user_image),
-        contentScale = ContentScale.Crop,
-        modifier = Modifier
-            .size(width = 130.dp, height = 130.dp)
-            .clip(RuntimeTheme.shapes.small)
-            .background(RuntimeTheme.colorScheme.surfaceContainerHigh)
-            // 与文字气泡一致的点击语义：弹出操作菜单
-            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-    )
 }
 
 @Composable

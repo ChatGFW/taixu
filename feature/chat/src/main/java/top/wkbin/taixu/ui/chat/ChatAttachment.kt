@@ -283,3 +283,14 @@ object AttachmentHelper {
         }.getOrDefault(bitmap)
     }
 }
+
+/**
+ * 待发图片的可预览数据源：优先已落盘的宿主副本，回退原始 uri；非图片或无源返回 null。
+ *
+ * 全屏看图与缩略图必须共用同一份解析，避免「缩略图出图、点开放大黑屏」。
+ */
+internal fun ChatAttachment.previewModel(): Any? = when {
+    !isImage -> null
+    !hostFilePath.isNullOrBlank() -> File(hostFilePath)
+    else -> uri.takeIf { it != Uri.EMPTY }
+}

@@ -160,6 +160,7 @@
     <string name="fbot_attachment_limit">最多添加 %1$d 个附件</string>
     <string name="fbot_attachment_open_failed">无法打开附件：%1$s</string>
     <string name="fbot_remove_attachment">移除附件</string>
+    <string name="fbot_attachment_preview">预览图片</string>
     <string name="fbot_react">添加表情回应</string>
     <string name="fbot_steps_title">工具步骤 %1$d</string>
     <string name="fbot_steps_expand">展开全部</string>
