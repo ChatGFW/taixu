@@ -179,7 +179,7 @@ internal fun ChatPaneContent(
             // 顶/底渐隐：顶=状态栏+工具栏；底=输入框高+导航栏，不越过输入框上方正文。
             val topContentFade = chatTopEdgeFadeHeight()
             val bottomContentFade = composerHeight + chatBottomNavFadeHeight()
-            ChatMessageViewport(listState, Modifier.fillMaxSize(), bottomInset = bottomChrome) {
+            ChatMessageViewport(listState, Modifier.fillMaxSize(), bottomInset = bottomChrome, streaming = running) {
                 ChatMessageList(
                     modifier = Modifier
                         .fillMaxSize()

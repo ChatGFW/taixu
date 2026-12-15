@@ -1208,6 +1208,7 @@ class ChatViewModel(
 
     private val _modelPickerProfileId = MutableStateFlow<String?>(null)
     val modelPickerProfileId: StateFlow<String?> = _modelPickerProfileId.asStateFlow()
+    private var modelDiscoveryJob: kotlinx.coroutines.Job? = null
 
     fun addModel(name: String, provider: String, model: String, baseUrl: String) {
         val trimmedName = name.trim().ifBlank { model }
@@ -1283,24 +1284,22 @@ class ChatViewModel(
     }
 
     fun selectModel(id: String, subModel: String? = null) {
+        _providerModelDiscoveryError.value = null
         viewModelScope.launch {
             val sessionId = currentSessionId.value.takeIf { it.isNotBlank() } ?: return@launch
-            sessionModelSwitcher.switchModel(
-                sessionId = sessionId,
-                profileId = id,
-                variant = subModel,
-                compactIfNeeded = !running.value,
-            )
+            sessionModelSwitcher.switchModel(sessionId, id, subModel, compactIfNeeded = !running.value)
         }
     }
 
     /** 打开某供应商档案后，通过 v1/models 拉取同端点可用模型列表。 */
     fun openProviderModelPicker(profileId: String) {
+        modelDiscoveryJob?.cancel()
         _modelPickerProfileId.value = profileId
         discoverProviderModels(profileId)
     }
 
     fun closeProviderModelPicker() {
+        modelDiscoveryJob?.cancel()
         _modelPickerProfileId.value = null
         _providerModelIds.value = emptyList()
         _providerModelDiscoveryError.value = null
@@ -1308,49 +1307,41 @@ class ChatViewModel(
     }
 
     fun discoverProviderModels(profileId: String) {
-        viewModelScope.launch {
+        modelDiscoveryJob?.cancel()
+        modelDiscoveryJob = viewModelScope.launch {
             val profile = aiModelDao.findById(profileId) ?: return@launch
             _discoveringProviderModels.value = true
             _providerModelDiscoveryError.value = null
             _providerModelIds.value = emptyList()
             val provider = providerCatalog.find(profile.provider)
-            val baseUrl = profile.baseUrl.ifBlank { provider.baseUrl }
-            val cleanUrl = ProviderEndpointPolicy.normalizeUrl(baseUrl)
+            val cleanUrl = ProviderEndpointPolicy.normalizeUrl(profile.baseUrl.ifBlank { provider.baseUrl })
             if (!ProviderEndpointPolicy.isSafeBaseUrl(cleanUrl)) {
-                _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_bad_url)
+                if (_modelPickerProfileId.value == profileId) _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_bad_url)
                 _discoveringProviderModels.value = false
                 return@launch
             }
-            val apiKey = profile.secretRef.takeIf { it.isNotBlank() }
-                ?.let { providerRepository.readModelApiKeys(it).firstOrNull() }
-                ?: providerRepository.readApiKey()
-            runCatching { modelDiscovery.discover(provider, cleanUrl, apiKey) }
-                .onSuccess { ids ->
-                    _providerModelIds.value = ids
-                    if (ids.isEmpty()) {
-                        _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_empty)
-                    }
-                }
-                .onFailure {
-                    Log.w(TAG, "模型发现失败 profile=$profileId", it)
-                    _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_failed)
-                }
+            val apiKey = profile.secretRef.takeIf { it.isNotBlank() }?.let { providerRepository.readModelApiKeys(it).firstOrNull() } ?: providerRepository.readApiKey()
+            val result = runCatching { modelDiscovery.discover(provider, cleanUrl, apiKey) }
+            result.exceptionOrNull()?.let { if (it is kotlinx.coroutines.CancellationException) throw it }
+            if (_modelPickerProfileId.value != profileId) return@launch
+            result.onSuccess { ids ->
+                _providerModelIds.value = ids
+                if (ids.isEmpty()) _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_empty)
+            }.onFailure {
+                Log.w(TAG, "模型发现失败 profile=$profileId", it)
+                _providerModelDiscoveryError.value = context.getString(R.string.chat_model_discovery_failed)
+            }
             _discoveringProviderModels.value = false
         }
     }
 
     /** 在同一供应商档案内为当前会话选择具体模型 ID（复用 baseUrl / Key / 推理参数）；档案本身保持不变，避免其他会话被连带切换。 */
     fun switchModelInProfile(profileId: String, modelId: String) {
-        val trimmed = modelId.trim()
-        if (trimmed.isBlank()) return
+        val trimmed = modelId.trim().takeIf { it.isNotBlank() } ?: return
+        _providerModelDiscoveryError.value = null
         viewModelScope.launch {
             val sessionId = currentSessionId.value.takeIf { it.isNotBlank() } ?: return@launch
-            sessionModelSwitcher.switchModel(
-                sessionId = sessionId,
-                profileId = profileId,
-                variant = trimmed,
-                compactIfNeeded = !running.value,
-            )
+            sessionModelSwitcher.switchModel(sessionId, profileId, trimmed, compactIfNeeded = !running.value)
             closeProviderModelPicker()
         }
     }
