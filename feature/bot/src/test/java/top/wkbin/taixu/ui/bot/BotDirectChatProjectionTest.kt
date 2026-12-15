@@ -11,6 +11,7 @@ import top.wkbin.taixu.harness.HarnessTool
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.groupchat.AttachmentPromptText
 
 class BotDirectChatProjectionTest {
     private val chief = Bot(
@@ -102,5 +103,24 @@ class BotDirectChatProjectionTest {
         assertEquals(1, turnJumps.size)
         assertEquals("grp-7788", turnJumps.single().groupId)
         assertEquals("前后端冲刺群", turnJumps.single().groupName)
+    }
+
+    @Test
+    fun `keeps document attachments while trimming mount block from user text`() {
+        val raw = listOf(
+            UserMessage(
+                id = "u1",
+                createdAt = 10L,
+                text = "看下这份需求\n\n${AttachmentPromptText.MOUNT_HEADER}\n" +
+                    "- photo.png：/attachments/s1/0-photo.png\n" +
+                    "- 需求.pdf：/attachments/s1/1-需求.pdf",
+            ),
+        )
+
+        val bubble = projectBotDirectMessages(chief, raw, sessionActive = false).single()
+
+        assertEquals("看下这份需求", bubble.content)
+        assertEquals(listOf("需求.pdf"), bubble.attachments.map { it.name })
+        assertFalse(bubble.attachments.single().isImageAttachment())
     }
 }

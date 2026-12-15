@@ -3,6 +3,8 @@ package top.wkbin.taixu.ui.bot
 import android.content.ClipData
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,10 @@ import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,11 +39,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.core.model.bot.Bot
+import top.wkbin.taixu.core.model.bot.GroupAttachment
 import top.wkbin.taixu.core.model.bot.GroupMessage
 import top.wkbin.taixu.core.model.bot.GroupSenderType
 import top.wkbin.taixu.feature.bot.R
 import top.wkbin.taixu.ui.components.RuntimeIcon
+import top.wkbin.taixu.ui.components.ImageAttachmentCard
+import top.wkbin.taixu.ui.components.LocalImageGalleryDialog
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.attachmentIndexLabel
+import top.wkbin.taixu.ui.components.resolveImageModel
 
 private val AvatarSize = 24.dp
 private val GroupGap = 2.dp
@@ -227,8 +238,9 @@ private fun UserMessageBubble(
                             color = RuntimeTheme.colorScheme.onPrimaryContainer,
                         )
                     }
+                    UserAttachmentImages(message.id, message.attachments)
                     AttachmentChips(
-                        attachments = message.attachments,
+                        attachments = message.attachments.filterNot { it.isImageAttachment() },
                         tint = RuntimeTheme.colorScheme.onPrimaryContainer,
                     )
                 }
@@ -277,3 +289,35 @@ private fun userShape(first: Boolean, last: Boolean) = RoundedCornerShape(
     bottomEnd = if (last) 16.dp else 4.dp,
     bottomStart = 16.dp,
 )
+
+/** 用户消息里的图片附件：长方形预览卡 + 点开全屏；文档附件仍走 [AttachmentChips]。 */
+@Composable
+private fun UserAttachmentImages(messageId: String, attachments: List<GroupAttachment>) {
+    val images = attachments.filter { it.isImageAttachment() }
+    if (images.isEmpty()) return
+    val previewModels = remember(images) { images.map { resolveImageModel(it.uri) } }
+    var previewingIndex by remember(images) { mutableStateOf<Int?>(null) }
+    Row(
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        images.forEachIndexed { index, attachment ->
+            ImageAttachmentCard(
+                model = previewModels[index],
+                // cacheKey 必须带 messageId：bot 图片名固定为 image-N.jpg，缺消息 id 会跨消息串图
+                cacheKey = "bot-attachment-$messageId-$index",
+                label = attachmentIndexLabel(index),
+                sizeText = attachment.sizeBytes.takeIf { it > 0 }?.let(::formatBytes),
+                onClick = { previewingIndex = index },
+                contentDescription = stringResource(R.string.fbot_attachment_preview),
+            )
+        }
+    }
+    previewingIndex?.let { index ->
+        LocalImageGalleryDialog(
+            models = previewModels,
+            initialIndex = index,
+            onDismiss = { previewingIndex = null },
+        )
+    }
+}

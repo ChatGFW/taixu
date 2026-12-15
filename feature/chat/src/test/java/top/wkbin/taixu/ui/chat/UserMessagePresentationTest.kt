@@ -2,6 +2,7 @@ package top.wkbin.taixu.ui.chat
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import top.wkbin.taixu.harness.groupchat.AttachmentPromptText
 
 class UserMessagePresentationTest {
     private val header = "\n\n[附件：已复制并挂载到 Linux 沙箱]\n"
@@ -44,5 +45,27 @@ class UserMessagePresentationTest {
         for (text in listOf("请分析附带的图片：", "引用$header$image", "引用$header$hint", "/attachments/photo.png")) {
             assertEquals(text, userMessageDisplayText(text, false))
         }
+    }
+
+    @Test
+    fun `bot mount block trims instructions and keeps document names when image previews exist`() {
+        val message = "请结合文档看图\n\n${AttachmentPromptText.MOUNT_HEADER}\n" +
+            "- photo.png：/attachments/s1/0-photo.png\n" +
+            "- spec.pdf：/attachments/s1/1-spec.pdf"
+        assertEquals("请结合文档看图\n\nspec.pdf", userMessageDisplayText(message, true))
+    }
+
+    @Test
+    fun `bot mount block keeps all file names when image previews are unavailable`() {
+        val message = "看下原图\n\n${AttachmentPromptText.MOUNT_HEADER}\n" +
+            "- photo.heic：/attachments/s1/0-photo.heic\n" +
+            "- spec.pdf：/attachments/s1/1-spec.pdf"
+        assertEquals("看下原图\n\nphoto.heic\n\nspec.pdf", userMessageDisplayText(message, false))
+    }
+
+    @Test
+    fun `bot mount header mentioned inside body is not truncated`() {
+        val message = "为什么消息里会出现 ${AttachmentPromptText.MOUNT_HEADER} 这一行？\n\n请帮忙排查"
+        assertEquals(message, userMessageDisplayText(message, true))
     }
 }

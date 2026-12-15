@@ -163,6 +163,7 @@
     <string name="fbot_attachment_limit">Up to %1$d attachments</string>
     <string name="fbot_attachment_open_failed">Cannot open attachment: %1$s</string>
     <string name="fbot_remove_attachment">Remove attachment</string>
+    <string name="fbot_attachment_preview">Preview image</string>
     <string name="fbot_react">Add reaction</string>
     <string name="fbot_steps_title">Tool steps %1$d</string>
     <string name="fbot_steps_expand">Show all</string>

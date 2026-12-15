@@ -27,4 +27,5 @@
     <string name="components_md_code_badge">代码</string>
     <string name="components_md_copy">复制</string>
     <string name="components_clear_search">清空搜索</string>
+    <string name="components_attachment_index_label">图%1$s</string>
 </resources>

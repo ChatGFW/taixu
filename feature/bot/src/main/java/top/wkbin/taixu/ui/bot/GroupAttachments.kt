@@ -41,3 +41,11 @@ internal fun pickAttachments(context: Context, uris: List<Uri>): List<GroupAttac
         )
     }.getOrNull()
 }
+
+private val IMAGE_ATTACHMENT_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "bmp", "heic", "heif")
+
+/** 是否为可内置预览的图片附件：mimeType 优先，缺失时回退文件名后缀。 */
+internal fun GroupAttachment.isImageAttachment(): Boolean {
+    if (mimeType.startsWith("image/", ignoreCase = true)) return true
+    return name.substringAfterLast('.', "").lowercase() in IMAGE_ATTACHMENT_EXTENSIONS
+}

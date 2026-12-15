@@ -27,6 +27,8 @@ import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,8 +38,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.model.bot.GroupAttachment
 import top.wkbin.taixu.feature.bot.R
+import top.wkbin.taixu.ui.components.LocalImagePreviewDialog
+import top.wkbin.taixu.ui.components.LocalImageThumbnail
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.components.resolveImageModel
 
 @Composable
 internal fun AttachmentChips(
@@ -47,14 +52,26 @@ internal fun AttachmentChips(
 ) {
     if (attachments.isEmpty()) return
     val context = LocalContext.current
+    // 图片附件优先走内置看图（可缩放/下拉关闭），文档仍交给外部应用打开
+    var previewing by remember { mutableStateOf<Any?>(null) }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         attachments.forEach { attachment ->
+            val imageModel = remember(attachment.uri) {
+                if (attachment.isImageAttachment()) resolveImageModel(attachment.uri) else null
+            }
             Surface(
-                onClick = { openAttachment(context, attachment) },
-                shape = RuntimeTheme.shapes.chip,
+                onClick = {
+                    when {
+                        imageModel != null -> previewing = imageModel
+                        // 文档附件可能只有名字（来自模型 prompt 的挂载清单），没有可打开的 URI
+                        attachment.uri.isNotBlank() -> openAttachment(context, attachment)
+                        else -> Unit
+                    }
+                },
+                shape = RuntimeTheme.shapes.small,
                 color = tint.copy(alpha = 0.14f),
                 contentColor = tint,
             ) {
@@ -63,7 +80,11 @@ internal fun AttachmentChips(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    RuntimeIcon(RuntimeIconName.Attach, Modifier.size(14.dp))
+                    if (imageModel != null) {
+                        LocalImageThumbnail(model = imageModel, size = 22.dp)
+                    } else {
+                        RuntimeIcon(RuntimeIconName.Attach, Modifier.size(14.dp))
+                    }
                     Text(
                         text = attachment.name,
                         style = RuntimeTheme.typography.labelMedium,
@@ -79,6 +100,10 @@ internal fun AttachmentChips(
                 }
             }
         }
+    }
+
+    previewing?.let { model ->
+        LocalImagePreviewDialog(model = model, onDismiss = { previewing = null })
     }
 }
 
