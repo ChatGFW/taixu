@@ -11,14 +11,14 @@ class ImageModelResolutionTest {
     fun `file scheme becomes a File so Coil reads from disk`() {
         val model = resolveImageModel("file:///workspace/photo.png")
         assertTrue(model is File)
-        assertEquals("/workspace/photo.png", (model as File).path)
+        assertEquals("/workspace/photo.png", (model as File).invariantSeparatorsPath)
     }
 
     @Test
     fun `absolute path becomes a File`() {
         val model = resolveImageModel("/sdcard/Download/a.jpg")
         assertTrue(model is File)
-        assertEquals("/sdcard/Download/a.jpg", (model as File).path)
+        assertEquals("/sdcard/Download/a.jpg", (model as File).invariantSeparatorsPath)
     }
 
     @Test

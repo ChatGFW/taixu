@@ -28,6 +28,7 @@ internal fun userMessageDisplayText(text: String, hasImagePreviews: Boolean): St
     AttachmentPromptText.parseMountBlock(text)?.let { block ->
         // 有图片预览时图片不必重复列出；没预览时（含 heic/bmp 等不在 IMAGE_TYPES 的图）名字全部保留
         val names = if (hasImagePreviews) block.documentFileNames else block.fileNames
+        return (listOf(block.userText) + names)
             .filter(String::isNotBlank)
             .joinToString("\n\n")
     }

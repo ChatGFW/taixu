@@ -29,7 +29,7 @@ class ChatAttachmentPreviewModelTest {
         val model = attachment.previewModel()
 
         assertTrue(model is File)
-        assertEquals("/data/files/attachments/photo.png", (model as File).path)
+        assertEquals("/data/files/attachments/photo.png", (model as File).invariantSeparatorsPath)
     }
 
     @Test

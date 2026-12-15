@@ -92,13 +92,12 @@ internal fun GroupChatComposer(
                 ) {
                     attachments.forEachIndexed { index, attachment ->
                         if (attachment.isImageAttachment()) {
+                            val imageIndex = attachments.subList(0, index).count { it.isImageAttachment() }
                             PendingImageAttachmentChip(
                                 attachment = attachment,
-                                label = attachmentIndexLabel(index),
+                                label = attachmentIndexLabel(imageIndex),
                                 onRemove = { onRemoveAttachment(attachment) },
-                                onPreview = {
-                                    previewingIndex = imageAttachments.indexOf(attachment).coerceAtLeast(0)
-                                },
+                                onPreview = { previewingIndex = imageIndex },
                             )
                         } else {
                             RuntimeFilterChip(
