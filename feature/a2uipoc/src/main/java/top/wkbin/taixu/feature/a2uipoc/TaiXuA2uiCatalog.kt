@@ -42,6 +42,8 @@ internal object TaiXuA2uiCatalog {
         components = basic.components + TaiXuTableComponent,
         functions = basic.functions,
         themeSchema = basic.themeSchema,
+        title = "太墟 A2UI 基础目录",
+        description = "太墟原生 Miuix 组件与只读表格目录",
     )
 
     fun alignCatalogId(messagesJson: String): String =
@@ -88,7 +90,7 @@ internal object TaiXuTableComponent : A2uiComponent {
         maxItems = MAX_COLUMNS,
     )
 
-    private val rowsProperty = A2uiProperty.nestedList(
+    private val rowsProperty = A2uiProperty.nestedObjectList(
         key = "rows",
         properties = listOf(cellsProperty),
         required = true,
