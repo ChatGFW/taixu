@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.model.ChatTopToolbarAction
 import top.wkbin.taixu.core.model.RunMode
 import top.wkbin.taixu.feature.chat.R
+import top.wkbin.taixu.ui.components.LocalSlimModeConfig
 import top.wkbin.taixu.ui.components.MainDestination
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
@@ -61,11 +62,13 @@ internal fun rememberChatTopToolbarEntries(
     val toolchainLabel = stringResource(R.string.chat_toolchain_entry)
     val reasoningLabel = stringResource(R.string.chat_reasoning_effort)
     val floatingLabel = stringResource(R.string.chat_workbench_floating_window)
+    val slim = LocalSlimModeConfig.current
     return pinned.mapNotNull { action ->
         when (action) {
-            ChatTopToolbarAction.BOTS -> ChatTopToolbarEntry(action, MainDestination.Bots.icon, botsLabel, onOpenBots)
+            ChatTopToolbarAction.BOTS ->
+                if (!slim.hideBots) ChatTopToolbarEntry(action, MainDestination.Bots.icon, botsLabel, onOpenBots) else null
             ChatTopToolbarAction.WORKSPACE ->
-                ChatTopToolbarEntry(action, MainDestination.Workspace.icon, workshopLabel, onOpenWorkshop)
+                if (!slim.hideWorkspace) ChatTopToolbarEntry(action, MainDestination.Workspace.icon, workshopLabel, onOpenWorkshop) else null
             ChatTopToolbarAction.MEMORY ->
                 ChatTopToolbarEntry(action, RuntimeIconName.Brain, memoryLabel, onOpenMemory)
             ChatTopToolbarAction.OUTLINE ->
@@ -73,9 +76,10 @@ internal fun rememberChatTopToolbarEntries(
             ChatTopToolbarAction.EXPORT_MARKDOWN -> onExportMarkdown?.let {
                 ChatTopToolbarEntry(action, RuntimeIconName.Save, exportLabel, it)
             }
-            ChatTopToolbarAction.BROWSER -> onOpenBrowser?.let {
-                ChatTopToolbarEntry(action, RuntimeIconName.Globe, browserLabel, it, browserHighlight)
-            }
+            ChatTopToolbarAction.BROWSER ->
+                if (!slim.hideBrowser) onOpenBrowser?.let {
+                    ChatTopToolbarEntry(action, RuntimeIconName.Globe, browserLabel, it, browserHighlight)
+                } else null
             ChatTopToolbarAction.REPOSITORY -> onOpenRepository?.let {
                 ChatTopToolbarEntry(action, RuntimeIconName.GitBranch, repositoryLabel, it, repositoryHighlight)
             }

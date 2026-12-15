@@ -103,7 +103,7 @@ internal fun EmptyChatGuidance(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 10.dp),
             ) {
-                if (xuanCatConfig.showInChatWelcome) {
+                if (xuanCatConfig.showInChatWelcome && !LocalSlimModeConfig.current.hideXuanCat) {
                     val catMood = when {
                         happyActive -> XuanCatMood.HAPPY
                         hour in 0..5 -> XuanCatMood.SLEEPING

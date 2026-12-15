@@ -21,6 +21,7 @@ import top.wkbin.taixu.feature.components.R as ComponentsR
 import top.wkbin.taixu.ui.components.AppNavigationSection
 import top.wkbin.taixu.ui.components.LocalPluginDestinationActive
 import top.wkbin.taixu.ui.components.LocalRuntimeWidthClass
+import top.wkbin.taixu.ui.components.LocalSlimModeConfig
 import top.wkbin.taixu.ui.components.MainDestination
 import top.wkbin.taixu.ui.components.RuntimeAdaptiveNavigationScaffold
 import top.wkbin.taixu.ui.components.RuntimeIconName
@@ -67,6 +68,7 @@ fun ChatNavigationDrawer(
     val remoteServers by koinInject<RemoteServerRepository>().servers.collectAsStateWithLifecycle()
     val remoteProjectsByServer by viewModel.remoteProjectsByServer.collectAsStateWithLifecycle()
     val pluginActive = LocalPluginDestinationActive.current
+    val slim = LocalSlimModeConfig.current
     val sidebarShowing = remoteSidebarWatchEnabled(LocalRuntimeWidthClass.current, visible, docked)
     LaunchedEffect(sidebarShowing) {
         if (!sidebarShowing) viewModel.setWatchedRemoteProjects(emptySet())
@@ -88,9 +90,11 @@ fun ChatNavigationDrawer(
                         RuntimeRailItem(stringResource(ComponentsR.string.components_rail_sessions), RuntimeIconName.Sessions, onClick = onOpenSidebar),
                         RuntimeRailItem(stringResource(ComponentsR.string.components_rail_new_session), RuntimeIconName.Plus) { onDismiss(); onNewSession() },
                     ),
-                    items = listOf(
+                    items = listOfNotNull(
                         destination(MainDestination.Agent, stringResource(ComponentsR.string.components_nav_agent)),
-                        destination(MainDestination.Workspace, stringResource(ComponentsR.string.components_drawer_tab_workspace)),
+                        if (!slim.hideWorkspace) {
+                            destination(MainDestination.Workspace, stringResource(ComponentsR.string.components_drawer_tab_workspace))
+                        } else null,
                     ),
                     footer = listOf(destination(MainDestination.Settings, stringResource(ComponentsR.string.components_drawer_settings))),
                 )
@@ -100,7 +104,7 @@ fun ChatNavigationDrawer(
                     visible = true,
                     remoteWatchEnabled = sidebarShowing,
                     sessions = normalSessions,
-                    botSessions = botSessions,
+                    botSessions = if (slim.hideBots) emptyList() else botSessions,
                     botSessionGroups = botSessionGroups,
                     hiddenBotSessionIds = hiddenBotSessionIds,
                     onHideBotSession = { id, hidden ->

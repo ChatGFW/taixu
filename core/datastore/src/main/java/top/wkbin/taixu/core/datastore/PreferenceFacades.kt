@@ -7,6 +7,7 @@ import top.wkbin.taixu.core.model.ChatTopToolbarAction
 import top.wkbin.taixu.core.model.EnvironmentVariable
 import top.wkbin.taixu.core.model.ExecutionMode
 import top.wkbin.taixu.core.model.RunningSendMode
+import top.wkbin.taixu.core.model.SlimModeConfig
 import top.wkbin.taixu.core.model.ThemePaletteStyle
 /** Narrow preference views keep consumers from depending on the complete settings schema. */
 class AppearancePreferences(private val store: SettingsDataStore) {
@@ -23,6 +24,12 @@ class AppearancePreferences(private val store: SettingsDataStore) {
     val themePalette get() = paletteStore.palette
     suspend fun selectThemeColor(id: String) = paletteStore.selectColor(id)
     suspend fun setPaletteStyle(style: ThemePaletteStyle) = paletteStore.selectStyle(style)
+    private val chatFontSizeStore = ChatFontSizePreferences(store.appearanceDataStore)
+    val chatFontSizeSp get() = chatFontSizeStore.fontSizeSp
+    suspend fun setChatFontSizeSp(sp: Int) = chatFontSizeStore.setFontSizeSp(sp)
+    private val slimModeStore = SlimModePreferences(store.appearanceDataStore)
+    val slimMode get() = slimModeStore.config
+    suspend fun setSlimMode(config: SlimModeConfig) = slimModeStore.setConfig(config)
     val themeMode get() = store.themeMode
     val dynamicColorEnabled get() = store.dynamicColorEnabled
     val appFontScale get() = store.appFontScale

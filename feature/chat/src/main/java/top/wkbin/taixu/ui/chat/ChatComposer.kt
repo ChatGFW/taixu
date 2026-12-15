@@ -13,7 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator as CircularProgressIndicator
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyListState
 import top.wkbin.taixu.ui.components.RuntimeComposerTextField
+import top.wkbin.taixu.ui.components.horizontalEdgeFade
 import top.wkbin.taixu.ui.theme.chatBackdropSurface
 import top.wkbin.taixu.ui.theme.chatReadingTypography
 import top.wkbin.taixu.ui.theme.chatSoftDropShadow
@@ -93,7 +94,7 @@ internal fun ChatComposer(
 ) {
     val focusRequester = remember { FocusRequester() }
     val pasteLongTextReceiver = rememberPasteLongTextReceiver(onPasteLongText)
-    var showAttachSheet by remember { mutableStateOf(false) }; var showSketchSheet by remember { mutableStateOf(false) }
+    var showAttachSheet by remember { mutableStateOf(false) }; var showSketchSheet by remember { mutableStateOf(false) }; var showFullEditor by remember { mutableStateOf(false) }
     var textFieldValue by remember {
         mutableStateOf(TextFieldValue(input, TextRange(input.length)))
     }
@@ -175,19 +176,14 @@ internal fun ChatComposer(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             // 待发送附件：放在输入框上方，避免被胶囊底栏或键盘区域遮挡。
-            AttachmentPreviewRow(
-                attachments = attachments,
-                onRemove = onRemoveAttachment,
-            )
+            AttachmentPreviewRow(attachments = attachments, onRemove = onRemoveAttachment)
             // 显式挂载的能力才展示标签；常驻能力从 + 菜单管理。
-            val allDisplayItems = remember(pinnedCapabilities, attachedMentions) {
-                attachedMentions.distinctBy { it.id }
-            }
+            val allDisplayItems = remember(pinnedCapabilities, attachedMentions) { attachedMentions.distinctBy { it.id } }
             if (allDisplayItems.isNotEmpty()) {
+                val mentionRowState = rememberLazyListState()
                 LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 2.dp, vertical = 1.dp),
+                    state = mentionRowState,
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp).horizontalEdgeFade(mentionRowState),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -330,9 +326,8 @@ internal fun ChatComposer(
             ) {
                 ComposerQuickActions(
                     approvalMode = approvalMode, onOpenApprovalModes = onOpenApprovalModes,
-                    activeModel = activeModel,
-                    onOpenModels = onOpenModels,
-                    onOpenAttachSheet = { showAttachSheet = true },
+                    activeModel = activeModel, onOpenModels = onOpenModels,
+                    onOpenAttachSheet = { showAttachSheet = true }, onOpenFullScreenEditor = { showFullEditor = true },
                 )
                 // 右侧发送 / 停止控制区。
                 val canSend = !initializing && (input.isNotBlank() || attachments.isNotEmpty())
@@ -389,4 +384,10 @@ internal fun ChatComposer(
         onOpenSkillsMcp = onOpenSkillsMcp,
         onCompactContext = onCompactContext,
     )
+    if (showFullEditor) {
+        FullScreenComposerDialog(
+            text = input, running = running, canSend = !initializing && (input.isNotBlank() || attachments.isNotEmpty()),
+            onTextChange = onInputChanged, onSend = { doSend(onSend) }, onDismiss = { showFullEditor = false },
+        )
+    }
 }

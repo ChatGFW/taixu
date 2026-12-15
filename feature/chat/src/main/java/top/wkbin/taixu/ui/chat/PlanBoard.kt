@@ -259,10 +259,12 @@ internal fun StickyPlanBar(
     goal: String,
     steps: List<PlanStepUi>,
     modifier: Modifier = Modifier,
+    onIntervene: ((String) -> Unit)? = null,
 ) {
     if (steps.isEmpty()) return
     val haptic = LocalHapticFeedback.current
     var expanded by remember { mutableStateOf(false) }
+    var interventionStepIndex by remember { mutableStateOf<Int?>(null) }
     val completedCount = steps.count { it.isCompleted }
     val allDone = completedCount == steps.size
     val activeStep = steps.firstOrNull { !it.isCompleted }
@@ -340,26 +342,19 @@ internal fun StickyPlanBar(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    steps.forEach { step ->
+                    steps.forEachIndexed { stepIdx, step ->
+                        val stepMod = if (onIntervene != null) Modifier.clickable { interventionStepIndex = stepIdx } else Modifier
                         Row(
+                            modifier = stepMod.fillMaxWidth().padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             if (step.isCompleted) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(13.dp)
-                                        .background(RuntimeTheme.colorScheme.primary, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
+                                Box(Modifier.size(13.dp).background(RuntimeTheme.colorScheme.primary, CircleShape), Alignment.Center) {
                                     RuntimeIcon(RuntimeIconName.Check, Modifier.size(8.dp), RuntimeTheme.colorScheme.onPrimary)
                                 }
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(13.dp)
-                                        .border(1.5.dp, RuntimeTheme.colorScheme.outline, CircleShape),
-                                )
+                                Box(Modifier.size(13.dp).border(1.5.dp, RuntimeTheme.colorScheme.outline, CircleShape))
                             }
                             Text(
                                 step.title,
@@ -380,5 +375,11 @@ internal fun StickyPlanBar(
                 }
             }
         }
+    }
+    if (onIntervene != null && interventionStepIndex != null) {
+        PlanTimelineInterventionSheet(
+            goal = goal, steps = steps, initialSelectedIndex = interventionStepIndex,
+            onIntervene = onIntervene, onDismiss = { interventionStepIndex = null },
+        )
     }
 }

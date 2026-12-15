@@ -207,25 +207,29 @@ internal fun ChatMessageList(
                             }
                             is ModelSwitchEvent -> ModelSwitchCard(message)
                             is TurnChangesEvent -> TurnChangesCard(message)
-                            is UserMessage -> UserBubble(
-                                message = message,
-                                knownMentionNames = knownMentionNames,
-                                onEdit = { onEditMessage(message) },
-                                onDelete = { onDeleteMessage(message.id) },
-                                onCreateBranch = { onCreateBranch(message.id) },
-                                onRewind = { scope -> onRewindMessage(message.id, scope) },
-                            )
-                            is AssistantText -> AssistantBubble(
-                                // 思考已作为链内步骤渲染时，气泡不再重复展示。
-                                message = if (item.showReasoning) message else message.copy(reasoning = null),
-                                defaultExpanded = thinkingExpanded,
-                                live = thinkingLive && message.id == liveThinkingMessageId,
-                                showRegenerate = !running && message.id == lastAssistantMessageId, prominentActions = message.id in toolbarIds,
-                                onRegenerate = onRegenerate,
-                                onCreateBranch = { onCreateBranch(message.id) },
-                                autoTranslate = thinkingAutoTranslate,
-                                onNavigateToSettings = onNavigateToSettings,
-                            )
+                            is UserMessage -> MessageMetaRevealBox(message.id, message.createdAt, alignEnd = true) {
+                                UserBubble(
+                                    message = message,
+                                    knownMentionNames = knownMentionNames,
+                                    onEdit = { onEditMessage(message) },
+                                    onDelete = { onDeleteMessage(message.id) },
+                                    onCreateBranch = { onCreateBranch(message.id) },
+                                    onRewind = { scope -> onRewindMessage(message.id, scope) },
+                                )
+                            }
+                            is AssistantText -> MessageMetaRevealBox(message.id, message.createdAt, alignEnd = false, message.modelId, message.totalMs) {
+                                AssistantBubble(
+                                    // 思考已作为链内步骤渲染时，气泡不再重复展示。
+                                    message = if (item.showReasoning) message else message.copy(reasoning = null),
+                                    defaultExpanded = thinkingExpanded,
+                                    live = thinkingLive && message.id == liveThinkingMessageId,
+                                    showRegenerate = !running && message.id == lastAssistantMessageId, prominentActions = message.id in toolbarIds,
+                                    onRegenerate = onRegenerate,
+                                    onCreateBranch = { onCreateBranch(message.id) },
+                                    autoTranslate = thinkingAutoTranslate,
+                                    onNavigateToSettings = onNavigateToSettings,
+                                )
+                            }
                             is ToolCall -> {
                                 val rawIndex = item.rawIndex
                                 if (message.tool == HarnessTool.SUBAGENT) {

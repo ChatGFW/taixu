@@ -57,6 +57,7 @@ internal fun ChatWorkbenchSheetBody(
     closeThen: (() -> Unit) -> () -> Unit,
     onDismiss: () -> Unit = {},
 ) {
+    val slim = LocalSlimModeConfig.current
     val quickEntries = buildList {
         if (ChatTopToolbarAction.REPOSITORY !in pinned && onOpenRepository != null) {
             add(WorkbenchAction(RuntimeIconName.GitBranch, stringResource(R.string.chat_repository),
@@ -71,11 +72,11 @@ internal fun ChatWorkbenchSheetBody(
             add(WorkbenchAction(RuntimeIconName.OpenInNew, stringResource(R.string.chat_workbench_floating_window),
                 onClick = closeThen(onFloatingChat)))
         }
-        if (ChatTopToolbarAction.BOTS !in pinned) {
+        if (ChatTopToolbarAction.BOTS !in pinned && !slim.hideBots) {
             add(WorkbenchAction(MainDestination.Bots.icon, stringResource(MainDestination.Bots.labelRes),
                 onClick = closeThen(onOpenBots)))
         }
-        if (ChatTopToolbarAction.WORKSPACE !in pinned) {
+        if (ChatTopToolbarAction.WORKSPACE !in pinned && !slim.hideWorkspace) {
             add(WorkbenchAction(MainDestination.Workspace.icon, stringResource(MainDestination.Workspace.labelRes),
                 onClick = closeThen(onOpenWorkshop)))
         }
