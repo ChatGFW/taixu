@@ -8,14 +8,14 @@ $projectRoot = Split-Path -Parent $PSScriptRoot
 $jniDirectory = Join-Path $projectRoot 'app\src\main\jniLibs\arm64-v8a'
 $prootTarget = Join-Path $jniDirectory 'libproot.so'
 $loaderTarget = Join-Path $jniDirectory 'libproot-loader.so'
-$packageVersion = '5.1.107.101'
+$packageVersion = '5.1.107.105'
 # Official termux-main binary-aarch64 Packages index; tracer and loader from this deb.
-$packageSha256 = 'a28355e9be257e1f87f4e9294b3118470d4fd7a5442fed8b278f4443c83407d7'
-$prootSha256 = 'bc3e5416748276374c513eaad1c6cabedc94246fdf2dd58fa6531374e481fa09'
+$packageSha256 = 'da329490a50b9708d3be17357013cb3cd1c20b84c1849b51d437cb19ea2b1439'
+$prootSha256 = 'cc40ca2e090178eee6a5a2fa59105cf394e8c83230315abc8aa2aacc56136826'
 $loaderSha256 = '1da54355333cca3fb6ee10e3b82a24df24fb230c99241ce83809bf9e240609b5'
 $packageUrls = @(
-    "https://termux.librehat.com/apt/termux-main/pool/main/p/proot/proot_${packageVersion}_aarch64.deb",
-    "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_${packageVersion}_aarch64.deb"
+    "https://packages.termux.dev/apt/termux-main/pool/main/p/proot/proot_${packageVersion}_aarch64.deb",
+    "https://termux.librehat.com/apt/termux-main/pool/main/p/proot/proot_${packageVersion}_aarch64.deb"
 )
 # The ARM64 tracee loader lives at this exact path inside the Termux package.
 $prootEntry = './data/data/com.termux/files/usr/bin/proot'

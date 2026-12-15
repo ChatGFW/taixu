@@ -1,5 +1,8 @@
 package top.wkbin.taixu.runtime.gui
 
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,6 +34,8 @@ class GuiTaskJournal(
         val taskId: Long,
         val lifecycle: Long,
         val startedAt: Long,
+        val tool: String? = null,
+        val action: String? = null,
     )
 
     enum class State {
@@ -46,6 +51,9 @@ class GuiTaskJournal(
         val interruptedCount: Int,
         val batchToken: String?,
         val error: String?,
+        val latestInterruptedAt: Long? = null,
+        val latestTool: String? = null,
+        val latestAction: String? = null,
     )
 
     private val lock = Any()
@@ -70,13 +78,20 @@ class GuiTaskJournal(
 
     fun status(): Status = statusSnapshot
 
-    fun createEntry(taskId: Long, lifecycle: Long): Entry =
+    fun createEntry(
+        taskId: Long,
+        lifecycle: Long,
+        tool: String? = null,
+        action: String? = null,
+    ): Entry =
         Entry(
             token = UUID.randomUUID().toString(),
             processInstance = processInstance,
             taskId = taskId,
             lifecycle = lifecycle,
             startedAt = clock(),
+            tool = tool?.trim()?.take(32)?.ifEmpty { null },
+            action = sanitizeAction(action),
         )
 
     fun load(): Boolean = synchronized(lock) { loadLocked() }
@@ -106,21 +121,45 @@ class GuiTaskJournal(
         }
     }
 
+    /** 仅存储读取/写入失败或日志损坏时才阻塞执行；早先进程的中断记录只作提示，不再锁死后续手机操控。 */
     fun refusal(): String? = synchronized(lock) {
-        if (!loadLocked() || error != null) STORAGE_MESSAGE
-        else if (interruptedBatch.isNotEmpty()) INTERRUPTION_MESSAGE
-        else null
+        if (!loadLocked() || error != null) STORAGE_MESSAGE else null
+    }
+
+    /** 早先进程遗留的未结束任务提醒（不阻塞新任务；可在 设置 → 手机操作模型 确认清除）。 */
+    fun interruptionNotice(): String? = synchronized(lock) {
+        if (!loadLocked() || interruptedBatch.isEmpty()) return@synchronized null
+        val snap = statusSnapshot
+        val detail = buildList {
+            snap.latestInterruptedAt?.let { ts ->
+                add("时间 ${SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(ts))}")
+            }
+            snap.latestTool?.let { add("工具 $it") }
+            snap.latestAction?.let { add("动作 $it") }
+        }.joinToString(" · ")
+        if (detail.isEmpty()) {
+            "上次手机任务（共 ${snap.interruptedCount} 条）在应用退出前未及保存结束状态；不影响新任务，可在「我已核对」后清除提示。"
+        } else {
+            "上次手机任务中断（共 ${snap.interruptedCount} 条，$detail）；不影响新任务。"
+        }
     }
 
     fun mark(entry: Entry): Boolean = synchronized(lock) {
-        if (!loadLocked() || error != null || interruptedBatch.isNotEmpty()) return false
+        if (!loadLocked() || error != null) return false
         if (records.any { it.token == entry.token }) return true
-        if (records.size >= MAX_RECORDS) {
-            error = "writeFailed"
-            publishLocked()
-            return false
+        val base = if (records.size >= MAX_RECORDS) {
+            val staleOld = records.firstOrNull { it.processInstance != processInstance }
+            if (staleOld != null) {
+                records.filterNot { it.token == staleOld.token }
+            } else {
+                error = "writeFailed"
+                publishLocked()
+                return false
+            }
+        } else {
+            records
         }
-        writeLocked(records + entry)
+        writeLocked(base + entry)
     }
 
     /** 确认任务体与严格清理已完成后调用：即使早先 mark 曾写盘失败，也执行真实提交以抹除潜在残留。 */
@@ -184,6 +223,8 @@ class GuiTaskJournal(
                                 put("taskId", item.taskId)
                                 put("lifecycle", item.lifecycle)
                                 put("startedAt", item.startedAt)
+                                item.tool?.let { put("tool", it) }
+                                item.action?.let { put("action", it) }
                             },
                         )
                     }
@@ -196,15 +237,13 @@ class GuiTaskJournal(
     }
 
     private fun publishLocked() {
-        val previousInterrupted = records
-            .asSequence()
-            .filter { it.processInstance != processInstance }
-            .map { it.token }
-            .toSet()
+        val priorEntries = records.filter { it.processInstance != processInstance }
+        val previousInterrupted = priorEntries.mapTo(mutableSetOf()) { it.token }
         if (previousInterrupted != interruptedBatch) {
             interruptedBatch = previousInterrupted
             batchToken = if (previousInterrupted.isEmpty()) null else UUID.randomUUID().toString()
         }
+        val latestPrior = priorEntries.maxByOrNull { it.startedAt }
         val state = when {
             corruptToken != null -> State.CORRUPT
             error != null -> State.ERROR
@@ -217,6 +256,9 @@ class GuiTaskJournal(
             interruptedCount = interruptedBatch.size,
             batchToken = corruptToken ?: batchToken.takeIf { state == State.READY },
             error = error,
+            latestInterruptedAt = latestPrior?.startedAt,
+            latestTool = latestPrior?.tool,
+            latestAction = latestPrior?.action,
         )
     }
 
@@ -230,7 +272,14 @@ class GuiTaskJournal(
 
         val entries = list.map { element ->
             val obj = element as? JsonObject ?: error("Invalid entry")
-            require(obj.keys == ENTRY_KEYS) { "Unexpected entry keys" }
+            require(obj.keys.containsAll(ENTRY_KEYS) && OPTIONAL_ENTRY_KEYS.containsAll(obj.keys - ENTRY_KEYS)) {
+                "Unexpected entry keys"
+            }
+            fun optionalText(key: String): String? {
+                val el = obj[key] ?: return null
+                return (el as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
+                    ?: error("Expected string for $key")
+            }
             fun canonicalUuid(key: String): String {
                 val value = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
                     ?: error("Expected string for $key")
@@ -249,6 +298,8 @@ class GuiTaskJournal(
                 taskId = nonNegativeLong("taskId"),
                 lifecycle = nonNegativeLong("lifecycle"),
                 startedAt = nonNegativeLong("startedAt"),
+                tool = optionalText("tool"),
+                action = optionalText("action"),
             )
         }
         require(entries.mapTo(HashSet(entries.size)) { it.token }.size == entries.size) { "Duplicate token" }
@@ -259,11 +310,22 @@ class GuiTaskJournal(
         private const val MAX_RECORDS = 256
         private val ROOT_KEYS = setOf("version", "records")
         private val ENTRY_KEYS = setOf("token", "processInstance", "taskId", "lifecycle", "startedAt")
+        private val OPTIONAL_ENTRY_KEYS = setOf("tool", "action")
         private val PROCESS_INSTANCE = UUID.randomUUID().toString()
+        private val QUOTED_SEGMENT = Regex(""""[^"]*"|'[^']*'""")
+        private val URL_WITH_PATH = Regex("""(https?://[^/\s?#]+)\S*""", RegexOption.IGNORE_CASE)
+
+        fun sanitizeAction(raw: String?): String? {
+            val cleaned = raw?.trim().orEmpty()
+            if (cleaned.isEmpty()) return null
+            val maskedQuotes = QUOTED_SEGMENT.replace(cleaned, "[...]")
+            val hostOnlyUrl = URL_WITH_PATH.replace(maskedQuotes) { it.groupValues[1] }
+            return hostOnlyUrl.replace(Regex("\\s+"), " ").trim().take(64).ifEmpty { null }
+        }
 
         const val INTERRUPTION_MESSAGE =
-            "上次手机任务中断或未能保存结束状态，操作结果可能已经发生。本次未执行。请先核对中断提示。"
+            "上次手机任务中断或未能保存结束状态；不影响新任务，可在 设置 → 手机操作模型 确认清除。"
         const val STORAGE_MESSAGE =
-            "无法保存或读取任务状态，本次未执行。请重试保存或读取任务日志。"
+            "无法保存或读取手机任务状态，本次未执行。请前往 设置 → 手机操作模型 重试恢复。"
     }
 }

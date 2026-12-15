@@ -539,7 +539,7 @@
     {
       "id": "feature.a2uipoc",
       "path": "feature/a2uipoc",
-      "_doc": "A2UI 渲染器：官方 androidx.a2ui 1.0.0-alpha01 仅允许在本模块使用，对外暴露 A2uiPocSurfaceCard / A2uiPocScreen",
+      "_doc": "A2UI 渲染器：官方 androidx.a2ui 1.0.0-alpha03 仅允许在本模块使用，对外暴露 A2uiPocSurfaceCard / A2uiPocScreen",
       "requires": [
         "harness",
         "feature.theme",

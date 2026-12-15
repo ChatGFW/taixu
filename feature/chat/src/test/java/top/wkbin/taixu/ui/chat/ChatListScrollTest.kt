@@ -35,4 +35,16 @@ class ChatListScrollTest {
         assertEquals(true, isAwayFromChatBottom(10, 9, 900, 800, 64))
         assertEquals(true, isAwayFromChatBottom(10, 8, 850, 800, 64))
     }
+
+    @Test
+    fun `follow state stays paused during upward fling and resumes only when settled at bottom`() {
+        // 开始拖拽 -> 立即解除跟随
+        assertEquals(false, nextChatFollowState(currentlyFollowing = true, isDragging = true, isScrollInProgress = true, awayFromBottom = false, canScrollForward = true))
+        // 手指抬起进入惯性甩动阶段：即使仍靠近底部也保持未跟随，避免反向拉回
+        assertEquals(false, nextChatFollowState(currentlyFollowing = false, isDragging = false, isScrollInProgress = true, awayFromBottom = false, canScrollForward = true))
+        // 滚动停稳且远离底部 -> 保持未跟随
+        assertEquals(false, nextChatFollowState(currentlyFollowing = false, isDragging = false, isScrollInProgress = false, awayFromBottom = true, canScrollForward = true))
+        // 滚动停稳且到达底部（canScrollForward = false）-> 恢复自动跟随
+        assertEquals(true, nextChatFollowState(currentlyFollowing = false, isDragging = false, isScrollInProgress = false, awayFromBottom = false, canScrollForward = false))
+    }
 }

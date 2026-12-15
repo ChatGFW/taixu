@@ -10,6 +10,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
@@ -31,6 +32,8 @@ fun AppearanceSettingsScreen(
     val fontScale by viewModel?.appFontScale?.collectAsStateWithLifecycle() ?: previewStateOf(1f)
     LocalConfiguration.current // Refresh after AppCompat changes locales.
     val locales = AppCompatDelegate.getApplicationLocales()
+    val context = LocalContext.current
+    val motorTierLabel = remember(context) { TaiXuHaptics.detectTier(context).label }
     val language = if (locales.isEmpty) "system" else locales[0]?.language.orEmpty()
     var terminalSize by rememberSaveable { mutableFloatStateOf(fontSize.toFloat()) }
     var pageScale by rememberSaveable { mutableFloatStateOf(fontScale) }
@@ -60,6 +63,7 @@ fun AppearanceSettingsScreen(
         item("background") { ChatBackgroundSettingsCard() }
         item("chat_top_toolbar") { ChatTopToolbarSettingsCard() }
         item("tool_status_style") { ToolStatusStyleSettingsCard() }
+        item("slim_mode") { SlimModeSettingsCard() }
         item("scale") {
             PersonalizationSection(stringResource(R.string.settings_interface_scale)) {
                 PreferenceSurface {
@@ -70,6 +74,7 @@ fun AppearanceSettingsScreen(
                 }
             }
         }
+        item("chat_font_size") { ChatFontSizeSettingsCard() }
         item("language") {
             PersonalizationSection(stringResource(R.string.settings_language_title)) {
                 Column(Modifier.selectableGroup()) {
@@ -121,9 +126,13 @@ fun AppearanceSettingsScreen(
                         onFinished = { viewModel?.setTerminalFontSize(terminalSize.roundToInt()) })
                 }
                 PreferenceSurface(first = false) {
+                    val hapticsSub = "${stringResource(R.string.settings_terminal_haptics_description)} · $motorTierLabel"
                     PersonalizationToggle(RuntimeIconName.Vibrate,
-                        stringResource(R.string.settings_terminal_haptics), stringResource(R.string.settings_terminal_haptics_description),
-                        checked = haptics, onCheckedChange = { viewModel?.setTerminalHapticsEnabled(it) })
+                        stringResource(R.string.settings_terminal_haptics), hapticsSub,
+                        checked = haptics, onCheckedChange = {
+                            if (it) TaiXuHaptics.toggle(context)
+                            viewModel?.setTerminalHapticsEnabled(it)
+                        })
                 }
             }
         }

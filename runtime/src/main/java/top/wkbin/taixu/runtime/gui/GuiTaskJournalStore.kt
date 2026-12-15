@@ -26,8 +26,15 @@ class GuiTaskJournalStore(
 
     fun checkRefusal(): String? = journal.refusal()
 
-    fun beginTask(taskId: Long, lifecycle: Long = 1L): GuiTaskJournal.Entry? {
-        val entry = journal.createEntry(taskId = taskId, lifecycle = lifecycle)
+    fun interruptionNotice(): String? = journal.interruptionNotice()
+
+    fun beginTask(
+        taskId: Long,
+        lifecycle: Long = 1L,
+        tool: String? = null,
+        action: String? = null,
+    ): GuiTaskJournal.Entry? {
+        val entry = journal.createEntry(taskId = taskId, lifecycle = lifecycle, tool = tool, action = action)
         return if (journal.mark(entry)) entry else null
     }
 

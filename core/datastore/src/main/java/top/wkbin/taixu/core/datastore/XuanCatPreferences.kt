@@ -17,6 +17,9 @@ data class XuanCatConfig(
     val hideDuringCapture: Boolean = true,
     val perchOnComposer: Boolean = true,
     val floatingChatAvatar: Boolean = true,
+    val edgePeekEnabled: Boolean = true,
+    val idleDimEnabled: Boolean = true,
+    val resultAlertEnabled: Boolean = true,
 )
 
 /**
@@ -36,6 +39,9 @@ class XuanCatPreferences(private val dataStore: DataStore<Preferences>) {
             hideDuringCapture = prefs[HIDE_DURING_CAPTURE] ?: true,
             perchOnComposer = prefs[PERCH_ON_COMPOSER] ?: true,
             floatingChatAvatar = prefs[FLOATING_CHAT_AVATAR] ?: true,
+            edgePeekEnabled = prefs[EDGE_PEEK_ENABLED] ?: true,
+            idleDimEnabled = prefs[IDLE_DIM_ENABLED] ?: true,
+            resultAlertEnabled = prefs[RESULT_ALERT_ENABLED] ?: true,
         )
     }
 
@@ -63,6 +69,18 @@ class XuanCatPreferences(private val dataStore: DataStore<Preferences>) {
         dataStore.edit { it[FLOATING_CHAT_AVATAR] = enabled }
     }
 
+    suspend fun setEdgePeekEnabled(enabled: Boolean) {
+        dataStore.edit { it[EDGE_PEEK_ENABLED] = enabled }
+    }
+
+    suspend fun setIdleDimEnabled(enabled: Boolean) {
+        dataStore.edit { it[IDLE_DIM_ENABLED] = enabled }
+    }
+
+    suspend fun setResultAlertEnabled(enabled: Boolean) {
+        dataStore.edit { it[RESULT_ALERT_ENABLED] = enabled }
+    }
+
     private companion object {
         val PERCH_ON_COMPOSER = booleanPreferencesKey("xuancat_perch_on_composer")
         val FLOATING_CHAT_AVATAR = booleanPreferencesKey("xuancat_floating_chat_avatar")
@@ -70,5 +88,8 @@ class XuanCatPreferences(private val dataStore: DataStore<Preferences>) {
         val DISPLAY_MODE = stringPreferencesKey("xuancat_display_mode")
         val SHOW_IN_CHAT_WELCOME = booleanPreferencesKey("xuancat_show_in_chat_welcome")
         val HIDE_DURING_CAPTURE = booleanPreferencesKey("xuancat_hide_during_capture")
+        val EDGE_PEEK_ENABLED = booleanPreferencesKey("xuancat_edge_peek_enabled")
+        val IDLE_DIM_ENABLED = booleanPreferencesKey("xuancat_idle_dim_enabled")
+        val RESULT_ALERT_ENABLED = booleanPreferencesKey("xuancat_result_alert_enabled")
     }
 }

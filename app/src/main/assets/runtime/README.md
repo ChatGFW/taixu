@@ -14,7 +14,7 @@ manifest 和压缩 layer 均校验原始字节，完整缓存可离线重装，�
 PRoot 的主程序与 loader 必须来自同一官方 Termux 包；构建前运行
 `tools/prepare-proot-runtime.ps1` 可校验包 SHA-256 并同时准备两者。
 
-当前打包 Termux PRoot **5.1.107.101**（主程序和 ARM64 loader 来自同一个官方 deb）。
+当前打包 Termux PRoot **5.1.107.105**（主程序和 ARM64 loader 来自同一个官方 deb；较 `.101` 修复了 Android 中间目录 `stat` 返回 `EACCES` 时如 `/dev/dri` 的路径规范化问题）。
 PRoot 引擎与 proot-distro 是两个独立版本；Kotlin OCI 安装器与运行环境已对齐至 `proot-distro 5.11.0`：
 - `5.10.1`：HTTP 429/503 遵守 `Retry-After`（上限 60s）与 `RateLimit-Remaining: 0` 配额耗尽快速失败、Docker Hub / 中继镜像源限流提示；
 - `5.10.2` / `5.11.0`：`WWW-Authenticate` Bearer/Basic 挑战与按 Registry 限定作用域的凭据预检、跨源重定向剥离 `Authorization`；

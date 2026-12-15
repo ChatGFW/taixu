@@ -44,6 +44,7 @@ import top.wkbin.taixu.core.datastore.XuanCatPreferences
 import top.wkbin.taixu.core.model.XuanCatMood
 import top.wkbin.taixu.runtime.audio.VoiceCaptureController
 import top.wkbin.taixu.runtime.audio.VoiceVadSnapshot
+import top.wkbin.taixu.ui.components.LocalSlimModeConfig
 import top.wkbin.taixu.ui.components.TaiXuXuanCat
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
@@ -69,7 +70,7 @@ internal fun ComposerXuanCatPerch(
     val prefs = previewOrNull { koinInject<XuanCatPreferences>() }
     val config by prefs?.config?.collectAsStateWithLifecycle(XuanCatConfig())
         ?: previewStateOf(XuanCatConfig())
-    if (!config.perchOnComposer) return
+    if (!config.perchOnComposer || LocalSlimModeConfig.current.hideXuanCat) return
 
     val voice = previewOrNull { koinInject<VoiceCaptureController>() }
     val vad by voice?.snapshot?.collectAsStateWithLifecycle() ?: previewStateOf(VoiceVadSnapshot())

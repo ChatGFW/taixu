@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
@@ -21,9 +22,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
 import top.wkbin.taixu.core.common.logging.AppLogger
 import top.wkbin.taixu.core.database.McpServerRepository
+import top.wkbin.taixu.core.datastore.McpClientPreferences
 import top.wkbin.taixu.core.datastore.McpToolPolicyPreferences
 import top.wkbin.taixu.core.datastore.RemoteServerRepository
 import top.wkbin.taixu.core.model.McpConnectionState
+import top.wkbin.taixu.core.model.McpServerAdvancedConfig
 import top.wkbin.taixu.core.model.McpServerConfig
 import top.wkbin.taixu.core.model.McpToolInfo
 import top.wkbin.taixu.core.model.McpTransportType
@@ -43,7 +46,9 @@ class McpManager(
     private val remoteServers: RemoteServerRepository? = null,
     private val catalogAvailability: McpCatalogAvailability = McpCatalogAvailability(linuxRuntime, remoteServers = remoteServers),
     private val toolPolicy: McpToolPolicyPreferences? = null,
+    private val clientPrefs: McpClientPreferences? = null,
 ) {
+    @Volatile internal var retryDelayOverride: (suspend (Long) -> Unit)? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val standaloneScope = stdio.standaloneScope ?: remoteServers?.let { StandaloneMcpScope(it) }
     private val cache = ConcurrentHashMap<String, CachedMcpTools>()
@@ -77,32 +82,33 @@ class McpManager(
     suspend fun checkConnection(server: McpServerConfig): Boolean = withContext(Dispatchers.IO) {
         val ready = catalogAvailability.resolve(listOf(server)).single()
         if (server.requiresInstall && ready.installationReady != true) return@withContext false
-        // B1: 与 executeTool 一致先做 workspace 绑定，避免 fingerprint 乒乓导致进程反复重启；
-        // 在线清掉旧错误、离线记录原因：状态点在线却仍挂旧故障描述会误导用户反复手动刷新。
         val bound = boundConfig(ready)
         val key = discoveryKey(bound)
-        val result = withContext(McpConnectionScope(key)) { withTimeoutOrNull(DISCOVERY_TIMEOUT_MS.milliseconds) { transport(bound).check(bound) } }
+        val cfg = advancedConfigOf(server.id)
+        val timeoutMs = effectiveMcpConnectTimeoutMs(cfg, DISCOVERY_TIMEOUT_MS)
+        val result = withContext(McpConnectionScope(key) + McpRequestPolicyContext(cfg)) {
+            withTimeoutOrNull(timeoutMs.milliseconds) { transport(bound).check(bound) }
+        }
         if (result?.online == true) lastErrors.remove(key) else result?.error?.let { lastErrors[key] = it }
         state(server.id, if (result?.online == true) McpConnectionState.ONLINE else McpConnectionState.OFFLINE, key)
         result?.online == true
     }
 
-    suspend fun invalidateServer(serverId: String) {
+    private fun clearServerState(serverId: String) {
         removeScoped(cache, serverId)
         removeScoped(lastErrors, serverId)
         clearDiscoveryCooldown(serverId)
+    }
+
+    suspend fun invalidateServer(serverId: String) {
+        clearServerState(serverId)
         effectiveServers().firstOrNull { it.id == serverId }?.let { closeTransportConnection(it) }
         statuses.forget(serverId)
     }
 
     suspend fun refreshConnections(probeSleeping: Boolean = true) = withContext(Dispatchers.IO) {
         val servers = effectiveServers()
-        servers.filterNot { it.isEnabled }.forEach { server ->
-            removeScoped(cache, server.id)
-            removeScoped(lastErrors, server.id)
-            clearDiscoveryCooldown(server.id)
-            closeTransportConnection(server)
-        }
+        servers.filterNot { it.isEnabled }.forEach { server -> clearServerState(server.id); closeTransportConnection(server) }
         // 用户手动刷新是明确的重试意图：清掉退避，不让冷却把这次刷新变成空操作。
         val targets = servers.filter { it.isEnabled }.filter { server ->
             val key = discoveryKey(server)
@@ -111,24 +117,14 @@ class McpManager(
         }
         targets.forEach { clearDiscoveryCooldown(it.id); state(it.id, McpConnectionState.CHECKING) }
         servers.filterNot { it.isEnabled }.forEach { state(it.id, McpConnectionState.UNKNOWN) }
-        coroutineScope {
-            targets.map { server ->
-                launch {
-                    checkConnection(server)
-                }
-            }.joinAll()
-        }
+        coroutineScope { targets.map { server -> launch { checkConnection(server) } }.joinAll() }
     }
 
     /** 开关仅影响当前服务，避免重新启动和探测列表里的其他 MCP 服务。 */
     suspend fun refreshConnection(serverId: String) = withContext(Dispatchers.IO) {
         val server = effectiveServers().firstOrNull { it.id == serverId } ?: return@withContext
         if (!server.isEnabled) {
-            removeScoped(cache, serverId)
-            removeScoped(lastErrors, serverId)
-            clearDiscoveryCooldown(serverId)
-            statuses.forget(serverId)
-            closeTransportConnection(server)
+            clearServerState(serverId); statuses.forget(serverId); closeTransportConnection(server)
             return@withContext
         }
         clearDiscoveryCooldown(serverId)
@@ -147,9 +143,18 @@ class McpManager(
         sweepDisabledServers()
         val enabledServers = effectiveServers().filter { it.isEnabled }
         if (enabledServers.isEmpty()) return@withContext emptyList()
-
+        val advancedConfigs = allAdvancedConfigs()
         coroutineScope {
-            enabledServers.map { server -> async { discoverServerIfNeeded(server) } }
+            enabledServers.map { server ->
+                async {
+                    val cfg = advancedConfigs[server.id] ?: McpServerAdvancedConfig()
+                    val bound = boundConfig(server)
+                    val key = discoveryKey(bound)
+                    val cached = cache[key]?.takeIf { it.fingerprint == fingerprint(bound) && it.isFresh() }
+                    if (shouldSkipEagerMcpDiscovery(cfg, cached != null)) return@async emptyList()
+                    discoverServerIfNeeded(server, cfg)
+                }
+            }
         }.awaitAll().flatten()
     }
 
@@ -163,7 +168,10 @@ class McpManager(
     }
 
     /** 每次先核对当前环境就绪状态，再复用缓存或按需连接。 */
-    private suspend fun discoverServerIfNeeded(server: McpServerConfig): List<McpToolInfo> = withContext(Dispatchers.IO) {
+    private suspend fun discoverServerIfNeeded(
+        server: McpServerConfig,
+        preloadedConfig: McpServerAdvancedConfig? = null,
+    ): List<McpToolInfo> = withContext(Dispatchers.IO) {
         if (server.requiresInstall && catalogAvailability.resolve(listOf(server)).single().installationReady != true) {
             closeTransportConnection(server)
             removeScoped(cache, server.id)
@@ -200,36 +208,22 @@ class McpManager(
                 }
                 // 总超时兜底：沙箱会话拉起或 MCP 进程挂起时不能阻塞每轮对话（挂起是无日志的），
                 // 超时按失败处理，本轮不注入该服务工具，退避到期后重试。
+                val cfg = preloadedConfig ?: advancedConfigOf(server.id)
                 agentEventLogger.log(DISCOVERY_LOG_SESSION, "McpDiscovery", "MCP[${server.name}] 工具发现开始（transport=${server.transportType}）")
                 val startedAtNanos = System.nanoTime()
-                cancellableResult { discoverWithTimeout(bound, key) }.onSuccess {
-                    agentEventLogger.log(
-                        DISCOVERY_LOG_SESSION,
-                        "McpDiscovery",
-                        "MCP[${server.name}] 发现 ${it.size} 个工具，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms",
-                    )
+                mcpCancellableResult { discoverWithTimeout(bound, key, cfg) }.onSuccess {
+                    agentEventLogger.log(DISCOVERY_LOG_SESSION, "McpDiscovery", "MCP[${server.name}] 发现 ${it.size} 个工具，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms")
                     cache[key] = CachedMcpTools(fingerprint, it, bound.catalogDistribution, bound.catalogRevision)
                     lastErrors.remove(key)
                     clearDiscoveryCooldown(key)
                     state(server.id, McpConnectionState.ONLINE, key)
                 }.onFailure {
-                    agentEventLogger.log(
-                        DISCOVERY_LOG_SESSION,
-                        "McpDiscovery",
-                        "MCP[${server.name}] 工具发现失败，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms：${it.message ?: it::class.simpleName}",
-                        it,
-                    )
+                    agentEventLogger.log(DISCOVERY_LOG_SESSION, "McpDiscovery", "MCP[${server.name}] 工具发现失败，耗时 ${(System.nanoTime() - startedAtNanos) / 1_000_000L}ms：${it.message ?: it::class.simpleName}", it)
                     val msg = it.message ?: "工具发现异常"
                     lastErrors[key] = msg
-                    val cooldownMs = recordDiscoveryFailure(key)
-                    // 静默失败会让"模型不调用 MCP 工具"无从排查，这里必须留下线索；
-                    // 冷却期内的重复失败只记一行，不再打整段堆栈刷屏。
+                    val cooldownMs = recordDiscoveryFailure(key, cfg)
                     val inCooldown = msg.contains("冷却中")
-                    logger.w(
-                        "MCP[${server.name}] 工具发现失败，本轮对话不注入该服务的工具" +
-                            "（后续 ${cooldownMs / 1000}s 内不再重试）: $msg",
-                        if (inCooldown) null else it,
-                    )
+                    logger.w("MCP[${server.name}] 工具发现失败，本轮对话不注入该服务的工具（后续 ${cooldownMs / 1000}s 内不再重试）: $msg", if (inCooldown) null else it)
                     cache.remove(key)
                     state(server.id, McpConnectionState.OFFLINE, key)
                 }.getOrDefault(emptyList())
@@ -272,32 +266,17 @@ class McpManager(
         val bound = boundConfig(server, workspace)
         val tools = discoverServerIfNeeded(bound)
         val tool = tools.firstOrNull { it.name == toolName }
-            ?: return@withContext false to buildString {
-                append("MCP[${server.name}] 没有名为 `$toolName` 的工具。")
-                val visible = tools.filter { authorize(it) }
-                val available = visible.take(12).joinToString("、") { it.name }
-                if (available.isNotBlank()) {
-                    append("可用：$available")
-                    if (visible.size > 12) append(" 等 ${visible.size} 个")
-                    append("。")
-                }
-                append("可用 use_capability(action=\"inspect\", server=\"$serverId\") 查看工具清单与参数。")
-            }
+            ?: return@withContext false to missingMcpToolMessage(server.name, serverId, toolName, tools.filter { authorize(it) })
         if (toolPolicy?.policyFor(server.id, tool.name)?.enabled == false) return@withContext false to "MCP[${server.name}] 工具 `${tool.name}` 已在设置中禁用，本次调用未执行。"
         if (!authorize(tool)) return@withContext false to "MCP[${server.id}] 工具 `${tool.name}` 不在当前 Bot 的工具授权内，本次调用未执行。"
-        cancellableResult { transport(bound).execute(bound, tool.name, arguments) }
-            .onFailure { logger.e("MCP[${server.name}] 工具 ${tool.name} 执行异常: ${it.message}", it) }
-            .onSuccess { (ok, output) ->
-                state(server.id, McpConnectionState.ONLINE, discoveryKey(bound))
-                if (!ok) logger.w("MCP[${server.name}] 工具 ${tool.name} 返回错误: $output".take(500))
-            }
-            .getOrElse { false to "MCP 工具执行异常：${it.message ?: it::class.simpleName}" }
+        runTransportExecute(server, bound, tool.name, arguments)
     }
     suspend fun discoverTools(server: McpServerConfig): List<McpToolInfo> = withContext(Dispatchers.IO) {
         val ready = catalogAvailability.resolve(listOf(server)).single()
         check(!server.requiresInstall || ready.installationReady == true) { "MCP 未启用或当前环境未安装：${server.id}" }
         val bound = boundConfig(ready)
-        transport(bound).discover(bound)
+        val cfg = advancedConfigOf(server.id)
+        withContext(McpRequestPolicyContext(cfg)) { transport(bound).discover(bound) }
     }
     suspend fun testServer(server: McpServerConfig): Result<List<McpToolInfo>> = withContext(Dispatchers.IO) {
         val ready = catalogAvailability.resolve(listOf(server)).single()
@@ -307,7 +286,7 @@ class McpManager(
         // 设置页手动测试不受冷却限制，成功时也顺带清掉对话路径的退避。
         val key = discoveryKey(bound)
         clearDiscoveryCooldown(key)
-        cancellableResult { discoverWithTimeout(bound, key) }
+        mcpCancellableResult { discoverWithTimeout(bound, key, advancedConfigOf(server.id)) }
         .onSuccess {
             cache[key] = CachedMcpTools(fingerprint(bound), it, bound.catalogDistribution, bound.catalogRevision)
             state(server.id, McpConnectionState.ONLINE, key)
@@ -342,25 +321,37 @@ class McpManager(
         if (toolPolicy?.policyFor(server.id, tool.name)?.enabled == false) return@withContext false to "MCP[${server.name}] 工具 `${tool.name}` 已在设置中禁用，本次调用未执行。"
         val bound = boundConfig(server, workspace)
         if (!authorize(tool)) return@withContext false to "MCP[${server.id}] 工具 `${tool.name}` 不在当前 Bot 的工具授权内，本次调用未执行。"
-        return@withContext cancellableResult { transport(bound).execute(bound, tool.name, arguments) }
-            .onFailure { logger.e("MCP[${server.name}] 工具 ${tool.name} 执行异常: ${it.message}", it) }
+        return@withContext runTransportExecute(server, bound, tool.name, arguments)
+    }
+
+    private suspend fun runTransportExecute(
+        server: McpServerConfig,
+        bound: McpServerConfig,
+        toolName: String,
+        arguments: JsonObject,
+    ): Pair<Boolean, String> {
+        val cfg = advancedConfigOf(server.id)
+        return mcpCancellableResult { withContext(McpRequestPolicyContext(cfg)) { transport(bound).execute(bound, toolName, arguments) } }
+            .onFailure { logger.e("MCP[${server.name}] 工具 $toolName 执行异常: ${it.message}", it) }
             .onSuccess { (ok, output) ->
                 state(server.id, McpConnectionState.ONLINE, discoveryKey(bound))
-                if (!ok) logger.w("MCP[${server.name}] 工具 ${tool.name} 返回错误: $output".take(500))
+                if (!ok) logger.w("MCP[${server.name}] 工具 $toolName 返回错误: $output".take(500))
             }
             .getOrElse { false to "MCP 工具执行异常：${it.message ?: it::class.simpleName}" }
     }
-    private suspend fun discoverWithTimeout(server: McpServerConfig, key: String? = null): List<McpToolInfo> =
-        withContext(McpConnectionScope(key ?: discoveryKey(server))) { withTimeoutOrNull(DISCOVERY_TIMEOUT_MS.milliseconds) { transport(server).discover(server) } }
-            ?: error("工具发现超时（${DISCOVERY_TIMEOUT_MS / 1000}s）：沙箱会话或 MCP 进程可能已挂起")
 
-    private suspend fun <T> cancellableResult(block: suspend () -> T): Result<T> = try {
-        Result.success(block())
-    } catch (cancellation: CancellationException) {
-        throw cancellation
-    } catch (throwable: Throwable) {
-        Result.failure(throwable)
+    private suspend fun discoverWithTimeout(server: McpServerConfig, key: String? = null, config: McpServerAdvancedConfig = McpServerAdvancedConfig()): List<McpToolInfo> {
+        val timeoutMs = effectiveMcpConnectTimeoutMs(config, DISCOVERY_TIMEOUT_MS)
+        val scopedKey = key ?: discoveryKey(server)
+        return executeMcpWithReconnectRetries(config, retryDelayOverride ?: { delay(it) }, { attempt, max, delayMs, err ->
+            logger.w("MCP[${server.name}] 连接失败，${delayMs / 1000}s 后第 $attempt/$max 次自动重连: ${err.message}")
+        }) {
+            withContext(McpConnectionScope(scopedKey) + McpRequestPolicyContext(config)) {
+                withTimeoutOrNull(timeoutMs.milliseconds) { transport(server).discover(server) }
+            } ?: error("工具发现超时（${timeoutMs / 1000}s）：沙箱会话或 MCP 进程可能已挂起")
+        }
     }
+
     private suspend fun state(id: String, state: McpConnectionState, key: String? = null) {
         val scoped = key ?: discoveryKey(McpServerConfig(id, id))
         metadata.retain(scoped) { statuses.update(state, scoped) }
@@ -371,12 +362,18 @@ class McpManager(
         discoveryCooldownUntil[serverId]?.minus(System.nanoTime() / 1_000_000L)?.takeIf { it > 0L }
 
     /** 记录一次发现失败并推进退避，返回本次生效的冷却时长。 */
-    private fun recordDiscoveryFailure(serverId: String): Long {
+    private fun recordDiscoveryFailure(serverId: String, config: McpServerAdvancedConfig? = null): Long {
         val streak = discoveryFailureStreak.merge(serverId, 1) { old, delta -> old + delta } ?: 1
-        val cooldown = mcpDiscoveryCooldownMs(streak)
+        val cooldown = effectiveMcpDiscoveryCooldownMs(config, streak)
         discoveryCooldownUntil[serverId] = System.nanoTime() / 1_000_000L + cooldown
         return cooldown
     }
+
+    private suspend fun advancedConfigOf(serverId: String): McpServerAdvancedConfig =
+        clientPrefs?.advancedConfig(serverId)?.first() ?: McpServerAdvancedConfig()
+
+    private suspend fun allAdvancedConfigs(): Map<String, McpServerAdvancedConfig> =
+        clientPrefs?.allAdvancedConfigs?.first().orEmpty()
 
     private fun clearDiscoveryCooldown(serverId: String) {
         removeScoped(discoveryCooldownUntil, serverId)

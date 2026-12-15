@@ -117,7 +117,7 @@ class HarnessLoop(
     private val executionEnvironments: SessionExecutionEnvironments? = null,
     private val approvalAuditor: ApprovalAuditRecorder? = null,
     private val feedbackService: MessageFeedbackService? = null,
-    private val backgroundSubagents: BackgroundSubagentRegistry? = null,
+    private val backgroundSubagents: BackgroundSubagentRegistry? = null, private val modelGroupRepository: top.wkbin.taixu.core.database.repository.ModelGroupRepository? = null,
 ) : InteractiveSessionControl {
     private val loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -290,7 +290,7 @@ class HarnessLoop(
         val selection = sessionTracker.reserveSelection()
         val id = UUID.randomUUID().toString()
         val executionTarget = executionEnvironments?.captureTarget(workspace, distribution)
-        val defaultModel = modelRepository.activeModel()
+        val binding = top.wkbin.taixu.harness.session.resolveNewSessionDefaultBinding(modelGroupRepository?.activeGroup(), modelRepository.activeModel(), runCatching { modelRepository.observeAll().first() }.getOrDefault(emptyList()))
         tombstonedSessions.remove(id)
         sessionDao.upsert(
             HarnessSessionEntity(
@@ -298,8 +298,7 @@ class HarnessLoop(
                 title = title.ifBlank { "新会话" },
                 createdAt = System.currentTimeMillis(),
                 updatedAt = System.currentTimeMillis(),
-                modelId = defaultModel?.id,
-                modelVariant = defaultModel?.model?.substringBefore(',')?.trim()?.takeIf { it.isNotBlank() },
+                modelId = binding.modelId, modelVariant = binding.modelVariant,
                 workspace = workspace,
                 projectType = projectType,
                 approvalMode = approvalRepository.currentMode().id,

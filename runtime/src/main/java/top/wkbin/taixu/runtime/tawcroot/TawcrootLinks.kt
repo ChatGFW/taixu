@@ -1,6 +1,7 @@
 package top.wkbin.taixu.runtime.tawcroot
 
 import java.io.File
+import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,14 +16,21 @@ import java.nio.file.attribute.BasicFileAttributes
 object TawcrootLinks {
     const val PROOT_L2S_DIR = ".l2s"
 
+    private const val STALE_TEMP_PREFIX = ".tawc-mat-"
+    private const val STALE_TEMP_SUFFIX = ".tmp"
+
     data class Audit(
         val proxySymlinks: Int,
         val danglingProxies: Int,
+        val unreadableDirs: Int = 0,
     )
 
     data class MaterializeResult(
         val materialized: Int,
         val skipped: Int,
+        val unreadableDirs: Int = 0,
+        val missingObjects: Int = 0,
+        val cleanedTemps: Int = 0,
     )
 
     fun inspectProxies(rootfsDir: File): Audit {
@@ -32,14 +40,14 @@ object TawcrootLinks {
         var proxies = 0
         var dangling = 0
 
-        walkRootfs(rootCanonical, l2sRoot) { _, linkTarget ->
+        val scan = walkRootfs(rootCanonical, l2sRoot) { _, linkTarget ->
             proxies++
             val resolved = resolveWithinL2s(rootCanonical, l2sRoot, linkTarget)
             if (resolved == null || !Files.isRegularFile(resolved)) {
                 dangling++
             }
         }
-        return Audit(proxySymlinks = proxies, danglingProxies = dangling)
+        return Audit(proxySymlinks = proxies, danglingProxies = dangling, unreadableDirs = scan.unreadableDirs)
     }
 
     fun materializeProxies(rootfsDir: File): MaterializeResult {
@@ -48,15 +56,21 @@ object TawcrootLinks {
         val l2sRoot = rootCanonical.resolve(PROOT_L2S_DIR).normalize()
         var materialized = 0
         var skipped = 0
+        var missingObjects = 0
 
-        walkRootfs(rootCanonical, l2sRoot) { linkPath, linkTarget ->
+        val scan = walkRootfs(
+            rootCanonical = rootCanonical,
+            l2sRoot = l2sRoot,
+            cleanupStaleTemps = true,
+        ) { linkPath, linkTarget ->
             val payload = resolveWithinL2s(rootCanonical, l2sRoot, linkTarget)
             if (payload == null || !Files.isRegularFile(payload)) {
                 skipped++
+                missingObjects++
                 return@walkRootfs
             }
             val ok = runCatching {
-                val tmp = Files.createTempFile(linkPath.parent, ".tawc-mat-", ".tmp")
+                val tmp = Files.createTempFile(linkPath.parent, STALE_TEMP_PREFIX, STALE_TEMP_SUFFIX)
                 try {
                     Files.copy(payload, tmp, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                     Files.delete(linkPath)
@@ -68,14 +82,25 @@ object TawcrootLinks {
             }.isSuccess
             if (ok) materialized++ else skipped++
         }
-        return MaterializeResult(materialized = materialized, skipped = skipped)
+        return MaterializeResult(
+            materialized = materialized,
+            skipped = skipped,
+            unreadableDirs = scan.unreadableDirs,
+            missingObjects = missingObjects,
+            cleanedTemps = scan.cleanedTemps,
+        )
     }
+
+    private data class WalkSummary(val unreadableDirs: Int, val cleanedTemps: Int)
 
     private fun walkRootfs(
         rootCanonical: Path,
         l2sRoot: Path,
+        cleanupStaleTemps: Boolean = false,
         onProxy: (linkPath: Path, target: String) -> Unit,
-    ) {
+    ): WalkSummary {
+        var unreadableDirs = 0
+        var cleanedTemps = 0
         Files.walkFileTree(
             rootCanonical,
             object : SimpleFileVisitor<Path>() {
@@ -84,7 +109,21 @@ object TawcrootLinks {
                     return FileVisitResult.CONTINUE
                 }
 
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    unreadableDirs++
+                    return FileVisitResult.CONTINUE
+                }
+
                 override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    val fileName = file.fileName?.toString().orEmpty()
+                    if (cleanupStaleTemps && attrs.isRegularFile &&
+                        fileName.startsWith(STALE_TEMP_PREFIX) && fileName.endsWith(STALE_TEMP_SUFFIX)
+                    ) {
+                        if (runCatching { Files.deleteIfExists(file) }.getOrDefault(false)) {
+                            cleanedTemps++
+                        }
+                        return FileVisitResult.CONTINUE
+                    }
                     if (!attrs.isSymbolicLink) return FileVisitResult.CONTINUE
                     val rawTarget = runCatching { Files.readSymbolicLink(file).toString() }.getOrNull()
                         ?: return FileVisitResult.CONTINUE
@@ -95,6 +134,7 @@ object TawcrootLinks {
                 }
             },
         )
+        return WalkSummary(unreadableDirs = unreadableDirs, cleanedTemps = cleanedTemps)
     }
 
     private fun resolveWithinL2s(rootCanonical: Path, l2sRoot: Path, rawTarget: String): Path? {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -142,13 +143,22 @@ fun TaiXuXuanCatPetBadge(
     onOpenFloatingChat: () -> Unit,
     onDragBy: (dx: Float, dy: Float) -> Unit,
     onDragEnd: () -> Unit,
+    peekOutFraction: Float = 0f,
+    idleDimEnabled: Boolean = true,
 ) {
     val colors = RuntimeTheme.colorScheme
+    val clampedOut = peekOutFraction.coerceIn(0f, 1f)
     val peekSide = when {
         !peekHidden -> 0
+        clampedOut > 0.35f -> 0
         dockedOnLeft -> -1
         else -> 1
     }
+    val catAlpha = when {
+        !peekHidden || !idleDimEnabled -> 1f
+        else -> 0.72f + 0.28f * clampedOut
+    }
+    val catSize = if (peekHidden && idleDimEnabled && clampedOut < 0.2f) 48.dp else 60.dp
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -168,12 +178,19 @@ fun TaiXuXuanCatPetBadge(
             PetQuickMenuBubble(state, onPet, onOpenFloatingChat, onOpenApp)
         }
 
-        // 桌宠本体：无底板、无阴影，猫咪直接"站"在屏幕上。
+        // 桌宠本体：无底板、无阴影，猫咪直接"站"在屏幕上；贴边时周期探头张望。
         TaiXuXuanCat(
             mood = state.mood,
-            size = if (peekHidden) 48.dp else 60.dp,
+            size = catSize,
             dockedPeekSide = peekSide,
             onClick = onTap,
+            modifier = Modifier.graphicsLayer {
+                alpha = catAlpha
+                if (peekHidden && clampedOut > 0f) {
+                    val shiftPx = 18.dp.toPx() * clampedOut
+                    translationX = if (dockedOnLeft) shiftPx else -shiftPx
+                }
+            },
         )
 
         if (dockedOnLeft && showQuickMenu && !peekHidden) {

@@ -230,7 +230,7 @@ fun ChatScreen(
     // Navigation3 removes inactive tab content from composition. Persist this marker with the
     // entry so returning to 智枢 does not perform a second, redundant scrollToItem during the
     // tab transition.
-    var initialPositionedSessionKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val positionedSessionKey = rememberSaveable { mutableStateOf<String?>(null) }
     // 会话键只需首条消息 id，依赖单值而非整个 list。
     val currentSessionKey = remember(messages.firstOrNull()?.id) { messages.firstOrNull()?.id ?: "" }
 
@@ -246,19 +246,16 @@ fun ChatScreen(
     }
 
     val followLatest = rememberChatFollowLatest(listState)
-    // 🌟 1. 消息发送与流式输出跟随滚动
-    // 仅当用户本来就停在底部附近时才跟随输出滚动；上滑阅读历史时不打扰，
-    // 重新滑回底部（或新发消息）后恢复自动跟随。
-    var lastSeenMessageCount by remember { mutableStateOf(messages.size) }
-    LaunchedEffect(messages.size, lastMessageSignature) {
-        val userSent = messages.size > lastSeenMessageCount && messages.lastOrNull() is UserMessage
-        lastSeenMessageCount = messages.size
-        if (messages.isNotEmpty()) {
-            delay(30)
-            val reposition = initialPositionedSessionKey != currentSessionKey; if (reposition) initialPositionedSessionKey = currentSessionKey
-            if (reposition || followLatest || userSent) listState.safeScrollToAbsoluteBottom()
-        }
-    }
+    ChatAutoFollowEffect(
+        listState = listState,
+        currentSessionKey = currentSessionKey,
+        messageCount = messages.size,
+        lastMessageIsUser = messages.lastOrNull() is UserMessage,
+        lastMessageSignature = lastMessageSignature,
+        running = running,
+        followLatest = followLatest,
+        positionedSessionKey = positionedSessionKey,
+    )
 
     ChatImeFollowLatest(listState, isImeVisible, followLatest)
 

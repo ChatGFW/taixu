@@ -246,16 +246,19 @@ class McpStdioTransport(
         }
         discardConnection(server.id)
         setProcessState(server.id, McpConnectionState.WAKING)
+        val cfg = currentMcpAdvancedConfig()
+        val startupMs = effectiveMcpConnectTimeoutMs(cfg, STARTUP_TIMEOUT_MS)
+        val cooldownMs = effectiveMcpTransportCooldownMs(cfg, FAILURE_COOLDOWN_MS)
         val channel = try {
-            withTimeoutOrNull(STARTUP_TIMEOUT_MS.milliseconds) {
+            withTimeoutOrNull(startupMs.milliseconds) {
                 channelFactory.open(server)
             } ?: run {
-                downUntil[server.id] = clock() + FAILURE_COOLDOWN_MS
-                error("MCP 沙箱会话启动超时（" + STARTUP_TIMEOUT_MS / 1000 + "s）：" + server.command)
+                downUntil[server.id] = clock() + cooldownMs
+                error("MCP 沙箱会话启动超时（" + startupMs / 1000 + "s）：" + server.command)
             }
         } catch (t: Throwable) {
             setProcessState(server.id, if (t is CancellationException) McpConnectionState.UNKNOWN else McpConnectionState.OFFLINE)
-            if (t !is CancellationException) downUntil[server.id] = clock() + FAILURE_COOLDOWN_MS
+            if (t !is CancellationException) downUntil[server.id] = clock() + cooldownMs
             throw t
         }
         downUntil.remove(server.id)

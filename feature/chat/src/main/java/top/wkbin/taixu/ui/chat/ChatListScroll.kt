@@ -2,6 +2,17 @@ package top.wkbin.taixu.ui.chat
 
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import top.wkbin.taixu.ui.components.runProgrammaticScroll
 
 /** Last item index for [LazyListState.scrollToItem], or null when the list has not laid out yet. */
@@ -41,5 +52,50 @@ internal suspend fun LazyListState.safeScrollToAbsoluteBottom() {
         throw e
     } catch (_: Exception) {
         // 补跳失败可容忍（布局已变化），但不能吞掉协程取消
+    }
+}
+
+/**
+ * 合并首屏切换/新发送回底与流式输出防抖跟随：
+ * 流式输出时经 [conflate] 合并高频 token 并限制最低 90ms 节拍，降低帧抖动与发热；
+ * 用户上滑后立刻终止流式追底协程，绝不与阅读抢焦点。
+ */
+@Composable
+internal fun ChatAutoFollowEffect(
+    listState: LazyListState,
+    currentSessionKey: String,
+    messageCount: Int,
+    lastMessageIsUser: Boolean,
+    lastMessageSignature: String,
+    running: Boolean,
+    followLatest: Boolean,
+    positionedSessionKey: MutableState<String?>,
+) {
+    var lastSeenMessageCount by remember(currentSessionKey) { mutableStateOf(messageCount) }
+    LaunchedEffect(currentSessionKey, messageCount, lastMessageIsUser) {
+        val userSent = messageCount > lastSeenMessageCount && lastMessageIsUser
+        lastSeenMessageCount = messageCount
+        if (messageCount > 0) {
+            val reposition = positionedSessionKey.value != currentSessionKey
+            if (reposition) positionedSessionKey.value = currentSessionKey
+            if (reposition || userSent) {
+                delay(30)
+                listState.safeScrollToAbsoluteBottom()
+            }
+        }
+    }
+    val latestSignature by rememberUpdatedState(lastMessageSignature)
+    val isRunning by rememberUpdatedState(running)
+    val hasMessages by rememberUpdatedState(messageCount > 0)
+    LaunchedEffect(followLatest, currentSessionKey) {
+        if (!followLatest) return@LaunchedEffect
+        snapshotFlow { latestSignature }
+            .conflate()
+            .collect {
+                if (hasMessages) {
+                    delay(if (isRunning) 90L else 30L)
+                    listState.safeScrollToAbsoluteBottom()
+                }
+            }
     }
 }

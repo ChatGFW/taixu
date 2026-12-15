@@ -33,6 +33,7 @@ class TawcrootLinksTest {
         val outside = tempFolder.newFile("outside.txt").apply { writeText("secret") }
 
         val usrBin = File(rootfs, "usr/bin").apply { mkdirs() }
+        val staleTmp = File(usrBin, ".tawc-mat-leftover.tmp").apply { writeText("interrupted") }
         val validLink = File(usrBin, "tool").toPath()
         val danglingLink = File(usrBin, "broken").toPath()
         val escapedLink = File(usrBin, "escaped").toPath()
@@ -44,10 +45,14 @@ class TawcrootLinksTest {
         val audit = TawcrootLinks.inspectProxies(rootfs)
         assertEquals(3, audit.proxySymlinks)
         assertEquals(2, audit.danglingProxies)
+        assertEquals(0, audit.unreadableDirs)
 
         val result = TawcrootLinks.materializeProxies(rootfs)
         assertEquals(1, result.materialized)
         assertEquals(2, result.skipped)
+        assertEquals(2, result.missingObjects)
+        assertEquals(1, result.cleanedTemps)
+        assertFalse(staleTmp.exists())
         assertFalse(Files.isSymbolicLink(validLink))
         assertTrue(Files.isRegularFile(validLink))
         assertEquals("hardlink-content", validLink.toFile().readText())

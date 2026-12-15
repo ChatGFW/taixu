@@ -157,7 +157,7 @@ val harnessModule = module {
             executionEnvironments = get(),
             approvalAuditor = get(),
             feedbackService = get(),
-            backgroundSubagents = get(),
+            backgroundSubagents = get(), modelGroupRepository = getOrNull(),
         )
     }
     single<SessionControl> { get<HarnessLoop>() }
@@ -304,7 +304,7 @@ val harnessModule = module {
             repository = get(), stdio = get(), http = get(),
             commandBuilder = get(), linuxRuntime = get(), logger = get(),
             agentEventLogger = get(), remoteServers = get(), catalogAvailability = get(),
-            toolPolicy = get(),
+            toolPolicy = get(), clientPrefs = get(),
         )
     }
     single { McpToolCallPolicy(mcpManager = get(), repository = get(), preferences = get()) }

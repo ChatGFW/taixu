@@ -15,11 +15,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.common.result.AppResult
+import top.wkbin.taixu.core.database.McpServerRepository
 import top.wkbin.taixu.core.datastore.RuntimePreferences
 import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.runtime.RuntimeSafeModeTracker
 import top.wkbin.taixu.runtime.SafeModeState
 import top.wkbin.taixu.runtime.proot.ProotL2sMigrator
+import top.wkbin.taixu.runtime.provider.RootfsMaintenanceState
 import top.wkbin.taixu.runtime.recovery.DistroLkgSnapshot
 import top.wkbin.taixu.runtime.recovery.RuntimeLkgSnapshotStore
 import top.wkbin.taixu.runtime.recovery.RuntimeRecoveryCoordinator
@@ -34,6 +36,7 @@ data class RuntimeReliabilityUiState(
     val report: RuntimeRecoveryReport? = null,
     val lkgSnapshot: DistroLkgSnapshot? = null,
     val snapshots: List<SnapshotFileInfo> = emptyList(),
+    val maintenanceDistro: String? = null,
     val busy: Boolean = false,
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -50,6 +53,7 @@ class RuntimeReliabilityViewModel(
     private val snapshotArchive: RootfsSnapshotArchive,
     private val pathManager: RuntimePathManager,
     private val runtimePreferences: RuntimePreferences,
+    private val mcpServers: McpServerRepository? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RuntimeReliabilityUiState())
@@ -83,6 +87,8 @@ class RuntimeReliabilityViewModel(
                     snapshotArchive.listSnapshots(),
                 )
             }
+            val appFilesDir = pathManager.baseDir.parentFile ?: pathManager.baseDir
+            val maintDistro = withContext(Dispatchers.IO) { RootfsMaintenanceState.activeDistroId(appFilesDir) }
             _uiState.update { state ->
                 state.copy(
                     selectedDistro = target,
@@ -90,6 +96,7 @@ class RuntimeReliabilityViewModel(
                     report = report,
                     lkgSnapshot = lkg,
                     snapshots = snapshots,
+                    maintenanceDistro = maintDistro,
                 )
             }
         }
@@ -152,6 +159,46 @@ class RuntimeReliabilityViewModel(
             SafeModeState.OFF -> "当前已处于正常模式。"
         }
         msg to false
+    }
+
+    fun disableThirdPartyMcpAndRecover() = runAction {
+        val disabledNames = mutableListOf<String>()
+        val repo = mcpServers
+        if (repo != null) {
+            val all = repo.servers.first()
+            all.filter { !it.isBuiltin && it.isEnabled }.forEach { server ->
+                repo.setEnabled(server.id, false)
+                disabledNames += server.name
+            }
+        }
+        val reap = withContext(Dispatchers.IO) { recoveryCoordinator.reapAllOrphanedProot(allowObservationGap = true) }
+        withContext(Dispatchers.IO) { safeModeTracker.enterSafeMode() }
+        val msg = if (disabledNames.isEmpty()) {
+            "未发现已启用的第三方 MCP 服务（已保留核心内置工具），已清理 ${reap.signaledPids.size} 个残留进程并进入救援模式。"
+        } else {
+            "已停用 ${disabledNames.size} 个第三方 MCP（${disabledNames.joinToString("、")}），保留核心内置服务并进入救援模式。"
+        }
+        msg to false
+    }
+
+    fun setRootfsMaintenanceMode(context: Context, enable: Boolean) = runAction { distro ->
+        val appCtx = context.applicationContext
+        val appFilesDir = pathManager.baseDir.parentFile ?: pathManager.baseDir
+        val authority = "${appCtx.packageName}.documents"
+        if (enable) {
+            val rootfs = pathManager.rootfsDir(distro)
+            if (!rootfs.isDirectory) {
+                return@runAction "发行版「$distro」尚未安装完整，无法开启维护模式。" to true
+            }
+            val reap = withContext(Dispatchers.IO) { recoveryCoordinator.reapAllOrphanedProot(allowObservationGap = true) }
+            withContext(Dispatchers.IO) { RootfsMaintenanceState.enter(appFilesDir, distro) }
+            RootfsMaintenanceState.notifyAndRevokeSafGrants(appCtx, authority)
+            "已开启「$distro」RootFS 维护模式（清理 ${reap.signaledPids.size} 个进程并锁定启动），可在文件管理器中访问根目录。" to false
+        } else {
+            withContext(Dispatchers.IO) { RootfsMaintenanceState.exit(appFilesDir) }
+            RootfsMaintenanceState.notifyAndRevokeSafGrants(appCtx, authority)
+            "已关闭 RootFS 维护模式，外部文件管理器权限已即时撤销，容器恢复可启动状态。" to false
+        }
     }
 
     fun exportSnapshot() = runAction { distro ->

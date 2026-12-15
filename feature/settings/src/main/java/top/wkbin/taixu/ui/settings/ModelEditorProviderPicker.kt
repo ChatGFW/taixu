@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.*
@@ -31,7 +32,8 @@ internal fun ProviderPickerDialog(
     }
     RuntimeSelectionSheet(title = "选择服务商预设", subtitle = "选择预设后可继续编辑接口地址与模型", onDismissRequest = onDismiss) {
         RuntimeSearchBar(query, { query = it }, Modifier.fillMaxWidth(), placeholder = "搜索服务商名称或端点")
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val groupRowState = rememberLazyListState()
+        LazyRow(modifier = Modifier.horizontalEdgeFade(groupRowState), state = groupRowState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 RuntimeFilterChip(group == null, { group = null }, label = { Text("全部") }, shape = RuntimeTheme.shapes.small)
             }

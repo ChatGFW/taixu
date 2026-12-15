@@ -49,6 +49,7 @@ fun resolveXuanCatState(
     hideDuringCapture: Boolean,
     hourOfDay: Int,
     pendingApprovalsCount: Int = 0,
+    isOverlay: Boolean = false,
 ): XuanCatState {
     val hiddenForCapture = hideDuringCapture && !workflowOverlayVisible
     val step = workflowStepLabel?.trim().orEmpty()
@@ -126,9 +127,15 @@ fun resolveXuanCatState(
             active = false,
             hiddenForCapture = hiddenForCapture,
         )
-        hourOfDay in 0..5 -> XuanCatState(
+        hourOfDay in 0..5 && !isOverlay -> XuanCatState(
             mood = XuanCatMood.SLEEPING,
             statusText = "夜深啦，小玄猫打盹待命中…",
+            active = false,
+            hiddenForCapture = hiddenForCapture,
+        )
+        hourOfDay in 0..4 && isOverlay -> XuanCatState(
+            mood = XuanCatMood.SLEEPING,
+            statusText = "夜深待命中…",
             active = false,
             hiddenForCapture = hiddenForCapture,
         )

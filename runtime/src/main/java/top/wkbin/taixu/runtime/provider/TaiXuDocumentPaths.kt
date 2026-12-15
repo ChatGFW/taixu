@@ -11,7 +11,7 @@ import java.io.File
  * - 严禁暴露 `noBackupFilesDir`（含加密凭据）、Room 数据库、`distros` 与 `attachments/sessions`；
  * - 所有读写均核验 `canonicalFile` 严格落在对应挂载根之内，阻断 `..` 与符号链接越界。
  */
-internal class TaiXuDocumentPaths(appFilesDir: File) {
+internal class TaiXuDocumentPaths(private val appFilesDir: File) {
 
     data class MountDomain(
         val key: String,
@@ -30,7 +30,7 @@ internal class TaiXuDocumentPaths(appFilesDir: File) {
         ) : ResolvedDoc
     }
 
-    val domains: List<MountDomain> = listOf(
+    private val baseDomains: List<MountDomain> = listOf(
         MountDomain(
             key = DOMAIN_WORKSPACE,
             title = "workspace",
@@ -51,7 +51,18 @@ internal class TaiXuDocumentPaths(appFilesDir: File) {
         ),
     )
 
-    private val domainByKey = domains.associateBy { it.key }
+    val domains: List<MountDomain>
+        get() {
+            val maintDistro = RootfsMaintenanceState.activeDistroId(appFilesDir) ?: return baseDomains
+            val rootfsDir = File(appFilesDir, "linux-runtime/distros/$maintDistro/rootfs")
+            if (!rootfsDir.isDirectory) return baseDomains
+            return baseDomains + MountDomain(
+                key = DOMAIN_ROOTFS,
+                title = "rootfs ($maintDistro · 维护模式)",
+                dir = rootfsDir,
+                writable = true,
+            )
+        }
 
     fun resolve(documentId: String): ResolvedDoc {
         val clean = documentId.trim()
@@ -60,7 +71,12 @@ internal class TaiXuDocumentPaths(appFilesDir: File) {
 
         val domainKey = clean.substringBefore('/')
         val relative = clean.substringAfter('/', missingDelimiterValue = "")
-        val domain = domainByKey[domainKey] ?: throw SecurityException("未授权的文档域：$domainKey")
+        val domain = domains.firstOrNull { it.key == domainKey }
+            ?: if (domainKey == DOMAIN_ROOTFS) {
+                throw SecurityException("RootFS 维护模式已关闭，请先在开发者 → 运行时自愈中开启")
+            } else {
+                throw SecurityException("未授权的文档域：$domainKey")
+            }
         domain.dir.mkdirs()
         val domainCanonical = domain.dir.canonicalFile
 
@@ -135,5 +151,6 @@ internal class TaiXuDocumentPaths(appFilesDir: File) {
         const val DOMAIN_WORKSPACE = "workspace"
         const val DOMAIN_TRAJECTORIES = "trajectories"
         const val DOMAIN_LOGS = "logs"
+        const val DOMAIN_ROOTFS = "rootfs"
     }
 }

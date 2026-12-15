@@ -67,6 +67,7 @@ import top.wkbin.taixu.runtime.DistributionCatalog
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalogState
 import top.wkbin.taixu.runtime.WorkspaceProject
+import top.wkbin.taixu.ui.components.LocalHtmlPreviewFixCallback
 import top.wkbin.taixu.ui.components.MainDestination
 import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.previewStateOf
@@ -164,12 +165,21 @@ internal fun ChatPaneContent(
     var composerPx by remember { mutableIntStateOf(0) }
     val bottomChrome = with(density) { bottomChromePx.toDp() }
     val composerHeight = with(density) { composerPx.toDp() }
+    CompositionLocalProvider(
+        LocalHtmlPreviewFixCallback provides { code, language, errorLog ->
+            val clipped = if (code.length > 2_000) code.take(2_000) + "\n..." else code
+            onInputChanged(
+                "下面这段 $language 预览在运行时出现了报错，请定位问题并输出修复后的完整代码：\n\n" +
+                    "报错信息：\n$errorLog\n\n原代码：\n```$language\n$clipped\n```",
+            )
+        },
+    ) {
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
         Box(Modifier.widthIn(max = 840.dp).fillMaxSize()) {
             // 顶/底渐隐：顶=状态栏+工具栏；底=输入框高+导航栏，不越过输入框上方正文。
             val topContentFade = chatTopEdgeFadeHeight()
             val bottomContentFade = composerHeight + chatBottomNavFadeHeight()
-            ChatMessageViewport(listState, Modifier.fillMaxSize(), bottomInset = bottomChrome) {
+            ChatMessageViewport(listState, Modifier.fillMaxSize(), bottomInset = bottomChrome, streaming = running) {
                 ChatMessageList(
                     modifier = Modifier
                         .fillMaxSize()
@@ -229,6 +239,7 @@ internal fun ChatPaneContent(
                             goal = plan.goal,
                             steps = steps,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            onIntervene = onInputChanged,
                         )
                     }
                 }
@@ -299,5 +310,6 @@ internal fun ChatPaneContent(
                 }
             }
         }
+    }
     }
 }

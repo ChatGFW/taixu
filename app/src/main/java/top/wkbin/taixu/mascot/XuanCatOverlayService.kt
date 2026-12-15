@@ -2,10 +2,13 @@ package top.wkbin.taixu.mascot
 
 import android.app.Service
 import android.content.Intent
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.provider.Settings
 import android.view.WindowManager
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.util.Calendar
@@ -59,10 +62,14 @@ class XuanCatOverlayService : Service() {
     private var islandExpanded by mutableStateOf(false)
     private var petDockedOnLeft by mutableStateOf(false)
     private var petPeekHidden by mutableStateOf(false)
+    private var petPeekOutFraction by mutableFloatStateOf(0f)
     private var petQuickMenu by mutableStateOf(false)
 
     private var autoHideJob: Job? = null
     private var petJob: Job? = null
+    private var previousPendingApprovals = 0
+    private var previousState: XuanCatState? = null
+    private lateinit var edgePeek: XuanCatEdgePeek
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -76,6 +83,18 @@ class XuanCatOverlayService : Service() {
             stopSelf()
             return
         }
+        edgePeek = XuanCatEdgePeek(
+            main = Handler(Looper.getMainLooper()),
+            canPeek = {
+                !effectiveIslandMode(currentConfig, currentState) &&
+                    currentConfig.edgePeekEnabled &&
+                    petPeekHidden &&
+                    !petQuickMenu &&
+                    !currentState.active &&
+                    currentState.mood != XuanCatMood.SLEEPING
+            },
+            onProgress = { progress -> petPeekOutFraction = progress },
+        )
         overlayWindow = XuanCatOverlayWindow(
             context = this,
             windowManager = wm,
@@ -105,6 +124,8 @@ class XuanCatOverlayService : Service() {
                         onOpenFloatingChat = ::openFloatingChat,
                         onDragBy = { dx, dy -> dragPetBy(dx, dy) },
                         onDragEnd = ::snapPetToEdge,
+                        peekOutFraction = petPeekOutFraction,
+                        idleDimEnabled = currentConfig.idleDimEnabled,
                     )
                 }
             }
@@ -154,30 +175,64 @@ class XuanCatOverlayService : Service() {
                     hideDuringCapture = config.hideDuringCapture,
                     hourOfDay = hour,
                     pendingApprovalsCount = pendingCount,
+                    isOverlay = true,
                 )
-                config to resolved
-            }.collect { (config, state) ->
+                Triple(config, resolved, pendingCount)
+            }.collect { (config, state, pendingCount) ->
+                val prevState = previousState
+                val prevApprovals = previousPendingApprovals
+                previousState = state
+                previousPendingApprovals = pendingCount
                 currentConfig = config
                 currentState = state
                 if (!config.overlayEnabled || !Settings.canDrawOverlays(this@XuanCatOverlayService)) {
                     stopSelf()
                     return@collect
                 }
+                maybeAlertResult(config, prevState, state, prevApprovals, pendingCount)
                 val island = effectiveIslandMode(config, state)
                 val modeChanged = overlayWindow?.syncVisibilityAndMode(
                     shouldShow = config.overlayEnabled && !state.hiddenForCapture,
                     islandMode = island,
                 ) ?: false
-                if (modeChanged) {
+                if (modeChanged || island || !config.edgePeekEnabled || !petPeekHidden) {
                     if (island) {
                         petQuickMenu = false
                         autoHideJob?.cancel()
+                        edgePeek.stop()
+                    } else if (petPeekHidden && config.edgePeekEnabled && !state.active && state.mood != XuanCatMood.SLEEPING) {
+                        edgePeek.keepUp()
                     } else {
-                        schedulePetAutoHide()
+                        edgePeek.stop()
                     }
+                }
+                if (modeChanged && !island) {
+                    schedulePetAutoHide()
                 }
             }
         }
+    }
+
+    private fun maybeAlertResult(
+        config: XuanCatConfig,
+        prevState: XuanCatState?,
+        state: XuanCatState,
+        prevApprovals: Int,
+        pendingCount: Int,
+    ) {
+        if (!config.resultAlertEnabled || state.hiddenForCapture) return
+        val alertKind = when {
+            pendingCount > prevApprovals -> XuanCatOverlayAlert.Kind.APPROVAL
+            prevState?.active == true && !state.active && state.mood == XuanCatMood.HAPPY ->
+                XuanCatOverlayAlert.Kind.DONE
+            prevState?.active == true && !state.active && state.mood == XuanCatMood.ALERT ->
+                XuanCatOverlayAlert.Kind.FAILED
+            else -> null
+        } ?: return
+        petPeekHidden = false
+        edgePeek.stop()
+        XuanCatOverlayAlert.vibrate(this, alertKind)
+        if (!effectiveIslandMode(config, state)) schedulePetAutoHide()
     }
 
     private fun effectiveIslandMode(config: XuanCatConfig, state: XuanCatState): Boolean = when (config.displayMode) {
@@ -189,6 +244,7 @@ class XuanCatOverlayService : Service() {
     private fun dragPetBy(dx: Float, dy: Float) {
         if (effectiveIslandMode(currentConfig, currentState)) return
         autoHideJob?.cancel()
+        edgePeek.stop()
         petPeekHidden = false
         petQuickMenu = false
         overlayWindow?.dragPetBy(dx, dy)
@@ -201,6 +257,7 @@ class XuanCatOverlayService : Service() {
 
     private fun onPetTapped() {
         if (petPeekHidden) {
+            edgePeek.stop()
             petPeekHidden = false
             schedulePetAutoHide()
         } else {
@@ -211,15 +268,24 @@ class XuanCatOverlayService : Service() {
 
     private fun schedulePetAutoHide() {
         autoHideJob?.cancel()
+        if (!currentConfig.idleDimEnabled && !currentConfig.edgePeekEnabled) {
+            petPeekHidden = false
+            edgePeek.stop()
+            return
+        }
         autoHideJob = serviceScope.launch {
             delay(6_000L)
             if (!petQuickMenu && !currentState.active) {
                 petPeekHidden = true
+                if (currentConfig.edgePeekEnabled && currentState.mood != XuanCatMood.SLEEPING) {
+                    edgePeek.keepUp()
+                }
             }
         }
     }
 
     private fun triggerPetting() {
+        edgePeek.stop()
         petPeekHidden = false
         petJob?.cancel()
         pettingFlow.value = true
@@ -265,6 +331,7 @@ class XuanCatOverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        if (::edgePeek.isInitialized) edgePeek.stop()
         autoHideJob?.cancel()
         petJob?.cancel()
         pettingFlow.value = false

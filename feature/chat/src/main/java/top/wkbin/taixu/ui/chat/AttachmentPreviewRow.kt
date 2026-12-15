@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +34,7 @@ import top.wkbin.taixu.ui.components.LocalImageGalleryDialog
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.attachmentIndexLabel
+import top.wkbin.taixu.ui.components.horizontalEdgeFade
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
@@ -58,9 +60,11 @@ fun AttachmentPreviewRow(
         attachments.mapNotNull { it.previewModel() }
     }
     var previewingIndex by remember(attachments) { mutableStateOf<Int?>(null) }
+    val rowListState = rememberLazyListState()
 
     LazyRow(
-        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp),
+        state = rowListState,
+        modifier = modifier.fillMaxWidth().padding(vertical = 2.dp).horizontalEdgeFade(rowListState),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         itemsIndexed(attachments, key = { _, item -> item.id }) { index, item ->

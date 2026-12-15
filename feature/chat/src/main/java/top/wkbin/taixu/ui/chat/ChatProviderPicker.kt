@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import top.wkbin.taixu.ui.miuix.ButtonDefaults
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -153,7 +154,8 @@ internal fun ModelDialog(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         if (options.size > 1) {
-                            LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val optionListState = rememberLazyListState()
+                            LazyRow(Modifier.weight(1f).horizontalEdgeFade(optionListState), state = optionListState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(options) { modelId ->
                                     RuntimeFilterChip(selected = current && modelId == selectedModelVariant,
                                         onClick = { onSelectSubModel(profile.id, modelId); onDismiss() },

@@ -5,8 +5,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
 import androidx.a2ui.compose.runtime.A2uiMessageParser
+import androidx.a2ui.compose.runtime.A2uiMessageProcessor
 import androidx.a2ui.compose.ui.A2uiCatalog
-import androidx.a2ui.compose.ui.A2uiMessageProcessor
 import androidx.a2ui.model.protocol.A2uiClientErrorMessage
 import androidx.a2ui.model.protocol.A2uiClientEventMessage
 import androidx.a2ui.model.protocol.A2uiDeleteSurfaceMessage
@@ -44,7 +44,7 @@ import top.wkbin.taixu.harness.A2uiSurfaceBus
  * - 用户交互事件（Button 点击等）经 [processor].outboundEvents 收集后转发到
  *   A2uiSurfaceBus，由装配层路由回原会话的 agent 循环。
  *
- * 注意：A2UI 库当前为 1.0.0-alpha02，API 可能随版本变动；本文件是唯一的对接点，
+ * 注意：A2UI 库当前为 1.0.0-alpha03，API 可能随版本变动；本文件是唯一的对接点，
  * 升级库版本时只需调整这里（关键符号：miuixA2uiBasicCatalogV1 /
  * A2uiMessageProcessor / A2uiMessageParser / A2uiSurface / outboundEvents）。
  */

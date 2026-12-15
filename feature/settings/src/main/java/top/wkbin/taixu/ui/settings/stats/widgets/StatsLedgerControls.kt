@@ -19,6 +19,7 @@ import top.wkbin.taixu.core.model.StatsLedgerScopeDim
 import top.wkbin.taixu.core.model.StatsLedgerScopeOption
 import top.wkbin.taixu.core.model.StatsLedgerScopeOptions
 import top.wkbin.taixu.ui.components.RuntimeFilterChip
+import top.wkbin.taixu.ui.components.horizontalEdgeFade
 
 /**
  * 作用域控件组：上面的「维度」是大控件，下面的「取值」是小部件，两者是父子关系
@@ -35,10 +36,12 @@ fun LedgerScopeControls(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
+        val scopeDimScroll = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalEdgeFade(scopeDimScroll)
+                .horizontalScroll(scopeDimScroll),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             for (dim in LEDGER_SCOPE_DIMS) {
@@ -61,11 +64,13 @@ fun LedgerScopeControls(
 
         val values = ledgerScopeValuesOf(options, scopeDim)
         if (values.isNotEmpty()) {
+            val scopeValueScroll = rememberScrollState()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = 6.dp)
-                    .horizontalScroll(rememberScrollState()),
+                    .horizontalEdgeFade(scopeValueScroll)
+                    .horizontalScroll(scopeValueScroll),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 for (option in values) {
@@ -99,10 +104,12 @@ fun LedgerGroupControls(
     onGroupChange: (StatsLedgerGroupDim) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val groupScroll = rememberScrollState()
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+            .horizontalEdgeFade(groupScroll)
+            .horizontalScroll(groupScroll),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         for (dim in LEDGER_GROUP_DIMS) {

@@ -25,16 +25,43 @@ private fun parseHeaderObject(obj: JsonObject): Map<String, String> = obj.mapVal
     value.content
 }.also(::validateMcpHttpHeaders)
 
-/** 解析标准 mcpServers 或单个服务；不回显含凭据的原始 JSON 解析错误。 */
+/** 统一解析 MCP 批量导入文本：兼容标准 mcpServers JSON、Claude Code projects 配置及 Codex TOML。 */
+internal fun parseMcpImport(raw: String): Result<List<McpServerConfig>> {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return Result.failure(IllegalArgumentException("请输入 MCP JSON 或 Codex TOML 配置"))
+    if (trimmed.startsWith("{")) return parseMcpJson(trimmed)
+    if (trimmed.contains("[mcp_servers")) return parseCodexMcpToml(trimmed)
+    val jsonTry = parseMcpJson(trimmed)
+    if (jsonTry.isSuccess) return jsonTry
+    val tomlTry = parseCodexMcpToml(trimmed)
+    return if (tomlTry.isSuccess) tomlTry else jsonTry
+}
+
+/** 解析标准 mcpServers / Claude Code projects.*.mcpServers 或单个服务；不回显含凭据的原始 JSON 解析错误。 */
 internal fun parseMcpJson(rawJson: String): Result<List<McpServerConfig>> = runCatching {
     if (rawJson.isBlank()) error("请输入 JSON 内容")
     val root = runCatching { Json.parseToJsonElement(rawJson.trim()).jsonObject }
         .getOrElse { error("请输入有效的 MCP JSON 对象") }
-    val entries = if ("mcpServers" in root) root.getValue("mcpServers").jsonObject.entries.map { it.key to it.value.jsonObject }
-        else listOf((root["name"]?.jsonPrimitive?.contentOrNull ?: "custom_mcp") to root)
+    val rawEntries = linkedMapOf<String, JsonObject>()
+    (root["mcpServers"] as? JsonObject)?.entries?.forEach { (k, v) ->
+        (v as? JsonObject)?.let { rawEntries.putIfAbsent(k, it) }
+    }
+    (root["projects"] as? JsonObject)?.values?.forEach { projectVal ->
+        val projectObj = projectVal as? JsonObject ?: return@forEach
+        (projectObj["mcpServers"] as? JsonObject)?.entries?.forEach { (k, v) ->
+            (v as? JsonObject)?.let { rawEntries.putIfAbsent(k, it) }
+        }
+    }
+    val entries = if (rawEntries.isNotEmpty()) {
+        rawEntries.entries.map { it.key to it.value }
+    } else if ("mcpServers" in root) {
+        root.getValue("mcpServers").jsonObject.entries.map { it.key to it.value.jsonObject }
+    } else {
+        listOf((root["name"]?.jsonPrimitive?.contentOrNull ?: "custom_mcp") to root)
+    }
     entries.map { (name, obj) ->
         fun text(key: String) = obj[key]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val url = text("url")
+        val url = text("url").ifBlank { text("httpUrl") }.ifBlank { text("serverUrl") }
         val command = text("command")
         require(command.isNotBlank() || url.isNotBlank()) { "配置中必须包含 command 或 url 字段" }
         val remote = url.isNotBlank()

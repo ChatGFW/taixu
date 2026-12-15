@@ -34,37 +34,73 @@ class GuiTaskJournalTest {
     }
 
     @Test
-    fun `interrupted entry from prior process blocks new marks until acknowledged`() {
+    fun `interrupted entry from prior process surfaces notice without blocking new marks and clears on acknowledge`() {
         var persisted: String? = null
         val oldJournal = GuiTaskJournal(
             read = { persisted },
             commit = { persisted = it; true },
             processInstance = "00000000-0000-4000-8000-000000000001",
+            clock = { 10_000L },
         )
-        val dangling = oldJournal.createEntry(taskId = 7L, lifecycle = 3L)
+        val dangling = oldJournal.createEntry(
+            taskId = 7L,
+            lifecycle = 3L,
+            tool = "virtual_screen_tap",
+            action = "open \"secret_token\" https://example.com/private/path?k=1",
+        )
         assertTrue(oldJournal.mark(dangling))
 
         val restarted = GuiTaskJournal(
             read = { persisted },
             commit = { persisted = it; true },
             processInstance = "00000000-0000-4000-8000-000000000002",
+            clock = { 20_000L },
         )
-        assertEquals(GuiTaskJournal.INTERRUPTION_MESSAGE, restarted.refusal())
+        assertNull(restarted.refusal())
+        val notice = restarted.interruptionNotice()
+        assertNotNull(notice)
+        assertTrue(notice!!.contains("virtual_screen_tap"))
+        assertFalse(notice.contains("secret_token"))
+        assertFalse(notice.contains("/private/path"))
+
         val status = restarted.status()
         assertEquals(GuiTaskJournal.State.READY, status.state)
         assertEquals(1, status.interruptedCount)
         assertNotNull(status.batchToken)
 
+        // 不阻塞后续任务，同时允许确认清除旧中断提示
         val fresh = restarted.createEntry(taskId = 8L, lifecycle = 1L)
-        assertFalse(restarted.mark(fresh))
-
-        // Wrong token rejected; valid batchToken clears interrupted batch
-        assertFalse(restarted.acknowledge("wrong-token"))
-        assertTrue(restarted.acknowledge(status.batchToken!!))
-        assertNull(restarted.refusal())
         assertTrue(restarted.mark(fresh))
         assertTrue(persisted!!.contains(fresh.token))
+
+        assertFalse(restarted.acknowledge("wrong-token"))
+        assertTrue(restarted.acknowledge(status.batchToken!!))
+        assertNull(restarted.interruptionNotice())
+        assertTrue(persisted!!.contains(fresh.token))
         assertFalse(persisted.orEmpty().contains(dangling.token))
+    }
+
+    @Test
+    fun `decodes legacy five-key records and evicts oldest stale prior record when full`() {
+        val staleProc = "aaaaaaaa-0000-4000-8000-000000000001"
+        val currentProc = "bbbbbbbb-0000-4000-8000-000000000002"
+        val entriesJson = (1..256).joinToString(",") { idx ->
+            val token = String.format("00000000-0000-4000-8000-%012d", idx)
+            """{"token":"$token","processInstance":"$staleProc","taskId":$idx,"lifecycle":1,"startedAt":$idx}"""
+        }
+        var persisted: String? = """{"version":1,"records":[$entriesJson]}"""
+        val journal = GuiTaskJournal(
+            read = { persisted },
+            commit = { persisted = it; true },
+            processInstance = currentProc,
+        )
+        assertNull(journal.refusal())
+        assertEquals(256, journal.status().interruptedCount)
+        val fresh = journal.createEntry(taskId = 300L, lifecycle = 1L)
+        assertTrue(journal.mark(fresh))
+        val updated = persisted.orEmpty()
+        assertFalse(updated.contains("00000000-0000-4000-8000-000000000001"))
+        assertTrue(updated.contains(fresh.token))
     }
 
     @Test

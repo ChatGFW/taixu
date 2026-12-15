@@ -47,6 +47,7 @@ class VirtualDisplayCoordinator(
     val phoneTasks = PhoneTaskRegistry()
     private val lifecycleMutex = Mutex()
     private val phoneTaskUi = PhoneTaskPublisher(context.applicationContext, phoneTasks)
+    private val cleanupRetry = VirtualDisplayCleanupRetry<ShowerController>(logger) { it.shutdown() }
     private val screencap = VirtualDisplayScreencap(context.applicationContext, logger) { getDisplayId(it) }
 
     init {
@@ -118,6 +119,11 @@ class VirtualDisplayCoordinator(
             return null
         }
         creationFailures.remove(sessionId)
+        if (!cleanupRetry.retryPending(sessionId)) {
+            creationFailures[sessionId] = "上次虚拟屏回收尚未确认释放，本次已跳过新建以避免叠屏；可稍后重试"
+            logger.w(creationFailure(sessionId))
+            return null
+        }
         val controller = controller(sessionId)
         if (!ShowerServerManager.ensureServerStarted(context) { creationFailures[sessionId] = it }) {
             logger.w(creationFailure(sessionId))
@@ -254,10 +260,7 @@ class VirtualDisplayCoordinator(
         return screencap.capture(sessionId, runner)
     }
 
-    /**
-     * 打开分身 Tab + 发进度通知；不再弹半透明 Overlay 视频窗。
-     * [minimized] 保留兼容旧调用，忽略。
-     */
+    /** 打开分身 Tab + 发进度通知；不再弹半透明 Overlay 视频窗。 */
     @Suppress("UNUSED_PARAMETER")
     fun reveal(
         sessionId: String = DEFAULT_SESSION_ID,
@@ -266,7 +269,6 @@ class VirtualDisplayCoordinator(
     ): String? {
         TwinPhonePresence.requestOpen()
         publishPhoneTaskProgress(step)
-        // 清掉旧版本可能残留的黑块悬浮窗。
         hideOverlay()
         return null
     }
@@ -362,8 +364,10 @@ class VirtualDisplayCoordinator(
             hideOverlay()
         }
         val controller = sessions.remove(sessionId) ?: return
-        runCatching { controller.shutdown() }
-            .onFailure { logger.w("关闭虚拟屏会话失败 (session=$sessionId): ${it.message}") }
+        runCatching { controller.shutdown() }.onFailure {
+            logger.w("关闭虚拟屏会话失败，已加入延迟回收队列 (session=$sessionId): ${it.message}")
+            cleanupRetry.recordFailedCleanup(sessionId, controller)
+        }
         if (sessions.isEmpty()) {
             TwinDisplayKeepAlive.stop(context)
             phoneTaskUi.cancelAllNotifications()

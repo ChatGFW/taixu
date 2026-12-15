@@ -55,6 +55,7 @@ import top.wkbin.taixu.ui.navigation.TaiXuNavHost
 import top.wkbin.taixu.ui.navigation.openOnboardingAutostartSettings
 import top.wkbin.taixu.ui.InterfaceScale
 import top.wkbin.taixu.ui.TaiXuSplash
+import top.wkbin.taixu.ui.theme.ProvideChatFontSize
 import top.wkbin.taixu.ui.theme.TaiXuTheme
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 
@@ -69,8 +70,10 @@ import top.wkbin.taixu.ui.chat.floating.FloatingChatService
 import org.koin.android.ext.android.getKoin
 import top.wkbin.taixu.core.database.repository.BotGroupSessionRepository
 import top.wkbin.taixu.navigation.AgentNotificationIntentExtractor
+import top.wkbin.taixu.core.model.SlimModeConfig
 import top.wkbin.taixu.core.model.ThemePalette
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
+import top.wkbin.taixu.ui.components.ProvideSlimModeConfig
 
 class MainActivity : AppCompatActivity() {
     val settingsDataStore: AppearancePreferences by inject()
@@ -110,6 +113,8 @@ class MainActivity : AppCompatActivity() {
             val dynamicColorEnabled by settingsDataStore.dynamicColorEnabled.collectAsStateWithLifecycle(initialValue = true)
             val themePalette by settingsDataStore.themePalette.collectAsStateWithLifecycle(initialValue = ThemePalette())
             val classicToolStatusDots by settingsDataStore.classicToolStatusDots.collectAsStateWithLifecycle(initialValue = false)
+            val chatFontSizeSp by settingsDataStore.chatFontSizeSp.collectAsStateWithLifecycle(initialValue = 15)
+            val slimMode by settingsDataStore.slimMode.collectAsStateWithLifecycle(initialValue = SlimModeConfig())
             val systemDark = isSystemInDarkTheme()
             val fontScale = LocalDensity.current.fontScale
             // densityEpoch 只作为重组句柄：系统 dpi 变化发生在组合外，LocalDensity 不能自动感知。
@@ -128,7 +133,9 @@ class MainActivity : AppCompatActivity() {
                     dynamicColor = dynamicColorEnabled,
                     palette = themePalette,
                 ) {
-                    ProvideClassicToolStatusDots(enabled = classicToolStatusDots) {
+                    ProvideChatFontSize(chatFontSizeSp) {
+                        ProvideSlimModeConfig(slimMode) {
+                            ProvideClassicToolStatusDots(enabled = classicToolStatusDots) {
                         val onboardingViewModel: OnboardingViewModel = koinViewModel()
                         val onboarding by onboardingViewModel.status.collectAsStateWithLifecycle()
                         // 应用内启动页：动画播完才揭幕，不再依赖系统闪屏的播放时长。
@@ -187,6 +194,8 @@ class MainActivity : AppCompatActivity() {
                                 )
                             }
                         }
+                        }
+                    }
                     }
                 }
             }
