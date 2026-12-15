@@ -87,6 +87,24 @@ fun PhoneAgentSettingsScreen(
                 color = RuntimeTheme.colorScheme.onSurfaceVariant,
             )
         }
+        journalRecovery?.let { recovery ->
+            item(key = "gui-journal-refusal") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    NoticeBanner(text = recovery.refusal, isError = recovery.isBlocking)
+                    RuntimeOutlinedButton(
+                        onClick = { viewModel?.acknowledgeJournal() },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val buttonText = when {
+                            recovery.isStorageError -> "重试读取/恢复 GUI 任务日志"
+                            recovery.isBlocking -> "确认异常并解除 GUI 任务日志锁定"
+                            else -> "我已核对，清除提示"
+                        }
+                        Text(buttonText)
+                    }
+                }
+            }
+        }
         item(key = "fields") {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 RuntimeFilledTextField(
@@ -222,19 +240,6 @@ fun PhoneAgentSettingsScreen(
         }
         item(key = "lightweight-ai") {
             LightweightAiSection()
-        }
-        journalRecovery?.let { recovery ->
-            item(key = "gui-journal-refusal") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NoticeBanner(text = recovery.refusal, isError = true)
-                    RuntimeOutlinedButton(
-                        onClick = { viewModel?.acknowledgeJournal() },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (recovery.isStorageError) "重试读取/恢复 GUI 任务日志" else "确认异常并解除 GUI 任务日志锁定")
-                    }
-                }
-            }
         }
         item(key = "phone-skills") {
             PhoneSkillsSection(

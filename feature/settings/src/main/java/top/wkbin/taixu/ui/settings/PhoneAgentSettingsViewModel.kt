@@ -51,6 +51,7 @@ class PhoneAgentSettingsViewModel(
         val refusal: String,
         val token: String?,
         val isStorageError: Boolean,
+        val isBlocking: Boolean = true,
     )
 
     val config: Flow<PhoneAgentEndpoint> = preferences.phoneAgentConfig
@@ -179,12 +180,15 @@ class PhoneAgentSettingsViewModel(
 
     private fun readJournalRecovery(): JournalRecoveryUi? {
         val store = taskJournal ?: return null
-        val refusal = store.checkRefusal() ?: return null
+        val refusal = store.checkRefusal()
+        val notice = if (refusal == null) store.interruptionNotice() else null
+        val message = refusal ?: notice ?: return null
         val status = store.status()
         return JournalRecoveryUi(
-            refusal = refusal,
+            refusal = message,
             token = status.batchToken,
             isStorageError = status.state == GuiTaskJournal.State.ERROR,
+            isBlocking = refusal != null,
         )
     }
 

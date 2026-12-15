@@ -31,11 +31,17 @@ class TaiXuDocumentsProvider : DocumentsProvider() {
         val appLabel = context?.applicationInfo?.let { context?.packageManager?.getApplicationLabel(it)?.toString() }
             ?.takeIf { it.isNotBlank() } ?: "太墟"
         val iconRes = context?.applicationInfo?.icon ?: 0
+        val maintDistro = context?.filesDir?.let { RootfsMaintenanceState.activeDistroId(it) }
+        val summary = if (maintDistro != null) {
+            "RootFS 维护模式（$maintDistro · 已锁定容器）"
+        } else {
+            "工作区与分身诊断轨迹"
+        }
         cursor.newRow().apply {
             add(Root.COLUMN_ROOT_ID, TaiXuDocumentPaths.ROOT_ID)
             add(Root.COLUMN_DOCUMENT_ID, TaiXuDocumentPaths.ROOT_DOC_ID)
             add(Root.COLUMN_TITLE, appLabel)
-            add(Root.COLUMN_SUMMARY, "工作区与分身诊断轨迹")
+            add(Root.COLUMN_SUMMARY, summary)
             add(
                 Root.COLUMN_FLAGS,
                 Root.FLAG_SUPPORTS_CREATE or Root.FLAG_SUPPORTS_IS_CHILD or Root.FLAG_LOCAL_ONLY,

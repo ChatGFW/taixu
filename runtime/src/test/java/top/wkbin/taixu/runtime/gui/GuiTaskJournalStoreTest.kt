@@ -24,27 +24,27 @@ class GuiTaskJournalStoreTest {
         // 进程 A 启动任务并落盘标记，但未调用 endTask（模拟强杀/崩溃）
         val storeA = GuiTaskJournalStore(journalFile, processInstance = procA, clock = { 1_000L })
         assertNull(storeA.checkRefusal())
-        val entryA = storeA.beginTask(taskId = 42L, lifecycle = 1L)
+        val entryA = storeA.beginTask(taskId = 42L, lifecycle = 1L, tool = "tap", action = "button")
         assertNotNull(entryA)
         assertTrue(journalFile.isFile)
 
-        // 重启后新进程 B 必须拦截任何未核对的后续任务
+        // 重启后新进程 B 只暴露可清除的中断提示，不再阻塞新任务
         val storeB = GuiTaskJournalStore(journalFile, processInstance = procB, clock = { 2_000L })
-        assertEquals(GuiTaskJournal.INTERRUPTION_MESSAGE, storeB.checkRefusal())
-        val blocked = storeB.beginTask(taskId = 43L, lifecycle = 1L)
-        assertNull(blocked)
+        assertNull(storeB.checkRefusal())
+        assertNotNull(storeB.interruptionNotice())
 
         val status = storeB.status()
         assertEquals(GuiTaskJournal.State.READY, status.state)
         assertEquals(1, status.interruptedCount)
+        assertEquals("tap", status.latestTool)
         assertNotNull(status.batchToken)
 
-        // 确认中断提醒后，清理遗留标记并允许正常启动和正常结束任务
-        assertTrue(storeB.acknowledge(status.batchToken!!))
-        assertNull(storeB.checkRefusal())
+        // 新任务可直接运行，确认中断提示后清理遗留标记
         val entryB = storeB.beginTask(taskId = 44L, lifecycle = 1L)
         assertNotNull(entryB)
         assertTrue(storeB.endTask(entryB!!))
+        assertTrue(storeB.acknowledge(status.batchToken!!))
+        assertNull(storeB.interruptionNotice())
 
         // 损坏日志文件触发 CORRUPT 状态拒绝，并在确认后自愈
         journalFile.writeText("{not valid journal json")

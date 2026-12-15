@@ -33,6 +33,7 @@ val featureDeveloperModule = module {
             snapshotArchive = get(),
             pathManager = get(),
             runtimePreferences = get(),
+            mcpServers = getOrNull(),
         )
     }
 }

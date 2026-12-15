@@ -19,21 +19,28 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import top.wkbin.taixu.runtime.closeRuntimeResources
 import top.wkbin.taixu.runtime.environment.ExecutionEnvironmentContext
+import top.wkbin.taixu.runtime.provider.RootfsMaintenanceState
 import kotlinx.coroutines.currentCoroutineContext
 
 class ProcessShellExecutor internal constructor(
     private val baseEnvironment: () -> Map<String, String>,
     private val captureDirectory: () -> File = { File(System.getProperty("java.io.tmpdir"), "taixu-command-output") },
     private val reaper: ProcessTreeReaper = SystemProcessTreeReaper,
+    private val maintenanceLockCheck: () -> String? = { null },
     private val startProcess: (List<String>, File?, Map<String, String>) -> Process,
 ) : ShellExecutor {
-    constructor(pathManager: RuntimePathManager) : this({ pathManager.hostProcessEnvironment() }, { pathManager.commandOutputCacheDir }, startProcess = { command, cwd, env ->
-        ProcessBuilder(command).apply {
-            cwd?.let { directory(it) }
-            environment().clear()
-            environment().putAll(env)
-        }.redirectErrorStream(false).start()
-    })
+    constructor(pathManager: RuntimePathManager) : this(
+        baseEnvironment = { pathManager.hostProcessEnvironment() },
+        captureDirectory = { pathManager.commandOutputCacheDir },
+        maintenanceLockCheck = { RootfsMaintenanceState.activeDistroId(pathManager.baseDir.parentFile ?: pathManager.baseDir) },
+        startProcess = { command, cwd, env ->
+            ProcessBuilder(command).apply {
+                cwd?.let { directory(it) }
+                environment().clear()
+                environment().putAll(env)
+            }.redirectErrorStream(false).start()
+        },
+    )
     private val pending = ConcurrentHashMap<ShellProcessOwner, Boolean>()
     override fun hasPending() = pending.isNotEmpty()
     override fun hasUnsettled() = pending.values.any { it }
@@ -47,6 +54,14 @@ class ProcessShellExecutor internal constructor(
         timeoutMs: Long,
         onOutput: ((String) -> Unit)?,
     ): CommandResult = withContext(Dispatchers.IO) {
+        maintenanceLockCheck()?.let { lockedDistro ->
+            return@withContext CommandResult(
+                exitCode = 126,
+                stdout = "",
+                stderr = "当前处于 RootFS 维护模式（$lockedDistro），容器执行已锁定；请先在开发者 → 运行时自愈中关闭维护模式。",
+                durationMs = 0L,
+            )
+        }
         val startedAtNanos = System.nanoTime()
         var acquired: ShellProcessOwner? = null
         val capture = currentCoroutineContext()[CommandOutputCapture]?.start(captureDirectory())

@@ -52,7 +52,29 @@ class TaiXuDocumentPathsTest {
             }
 
             assertEquals("report_1.txt", paths.sanitizeChildName("  report_1.txt "))
+
+            // 开启维护模式后动态开放 rootfs 可写域，关闭后立即拦截访问
+            val rootfsFile = File(appFilesDir, "linux-runtime/distros/ubuntu/rootfs/etc/hosts").apply {
+                parentFile?.mkdirs()
+                writeText("127.0.0.1 localhost\n")
+            }
+            RootfsMaintenanceState.enter(appFilesDir, "ubuntu")
+            assertTrue(paths.domains.any { it.key == TaiXuDocumentPaths.DOMAIN_ROOTFS })
+            val resolvedRootfs = paths.resolve("rootfs/etc/hosts") as TaiXuDocumentPaths.ResolvedDoc.Entry
+            assertEquals(rootfsFile.canonicalFile, resolvedRootfs.file)
+            assertTrue(resolvedRootfs.domain.writable)
+
+            RootfsMaintenanceState.exit(appFilesDir)
+            assertFalse(paths.domains.any { it.key == TaiXuDocumentPaths.DOMAIN_ROOTFS })
+            var blockedAfterExit = false
+            try {
+                paths.resolve("rootfs/etc/hosts")
+            } catch (_: SecurityException) {
+                blockedAfterExit = true
+            }
+            assertTrue("Expected rootfs domain lock after exiting maintenance mode", blockedAfterExit)
         } finally {
+            RootfsMaintenanceState.exit(appFilesDir)
             appFilesDir.deleteRecursively()
         }
     }

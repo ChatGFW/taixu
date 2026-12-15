@@ -129,9 +129,14 @@ internal fun RuntimeReliabilityPanel(
             } else {
                 RuntimeTextButton(onClick = { viewModel?.toggleSafeMode(enter = true) }, enabled = !state.busy) { Text("进入救援") }
             }
+            RuntimeOutlinedButton(
+                onClick = { viewModel?.disableThirdPartyMcpAndRecover() },
+                enabled = !state.busy,
+            ) { Text("停用第三方 MCP 并救援") }
         }
     }
 
+    RuntimeMaintenanceCard(state = state, viewModel = viewModel)
     RuntimeSnapshotCard(state = state, viewModel = viewModel)
 }
 
