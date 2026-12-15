@@ -39,8 +39,8 @@ class RuntimeLifecycleSupervisor(
     private val _isActive = MutableStateFlow(false)
     val isActive: StateFlow<Boolean> = _isActive.asStateFlow()
 
-    /** 活跃租约的 holderId 集合，所有访问必须持有对象锁。 */
-    private val holders = mutableSetOf<String>()
+    /** 活跃租约的 holderId → 持有计数映射，所有访问必须持有对象锁，防止同名并发租约被先退出方误释放。 */
+    private val holders = mutableMapOf<String, Int>()
 
     /** 进程唯一 CPU 唤醒锁，防止息屏后 CPU 休眠冻结推理 / PRoot 进程。 */
     private var wakeLock: PowerManager.WakeLock? = null
@@ -67,7 +67,7 @@ class RuntimeLifecycleSupervisor(
         val totalHolders: Int
         synchronized(this) {
             val wasEmpty = holders.isEmpty()
-            holders.add(holderId)
+            holders[holderId] = (holders[holderId] ?: 0) + 1
             if (wasEmpty) {
                 acquireLocks()
             }
@@ -83,7 +83,12 @@ class RuntimeLifecycleSupervisor(
                 synchronized(this@RuntimeLifecycleSupervisor) {
                     if (released) return
                     released = true
-                    holders.remove(holderId)
+                    val current = holders[holderId] ?: 0
+                    if (current <= 1) {
+                        holders.remove(holderId)
+                    } else {
+                        holders[holderId] = current - 1
+                    }
                     if (holders.isEmpty()) {
                         releaseLocks()
                     }
@@ -94,11 +99,14 @@ class RuntimeLifecycleSupervisor(
         }
     }
 
-    /** 当前活跃租约数（线程安全快照）。 */
+    /** 当前活跃租约方数量（去重 holderId）。 */
     fun holderCount(): Int = synchronized(this) { holders.size }
 
+    /** 当前进程内累计未关闭的活跃租约句柄总数（同一 holderId 并发持有多个租约时累加）。 */
+    fun activeLeaseCount(): Int = synchronized(this) { holders.values.sum() }
+
     /** 当前活跃租约 holderId 集合的快照（仅用于诊断/日志）。 */
-    fun holderSnapshot(): Set<String> = synchronized(this) { holders.toSet() }
+    fun holderSnapshot(): Set<String> = synchronized(this) { holders.keys.toSet() }
 
     /** A live foreground owner renews the bounded lock; abandoned owners still time out. */
     fun refreshActiveLeases() = synchronized(this) {

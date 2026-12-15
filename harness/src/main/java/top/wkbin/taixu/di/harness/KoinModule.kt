@@ -157,7 +157,7 @@ val harnessModule = module {
             executionEnvironments = get(),
             approvalAuditor = get(),
             feedbackService = get(),
-            backgroundSubagents = get(),
+            backgroundSubagents = get(), modelGroupRepository = getOrNull(),
         )
     }
     single<SessionControl> { get<HarnessLoop>() }

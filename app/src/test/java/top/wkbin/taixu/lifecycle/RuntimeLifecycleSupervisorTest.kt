@@ -77,6 +77,34 @@ class RuntimeLifecycleSupervisorTest {
     }
 
     @Test
+    fun sameHolderConcurrentLeasesKeepWakeLockUntilLastCloses() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val supervisor = RuntimeLifecycleSupervisor(app)
+
+        val lease1 = supervisor.acquireLease("agent")
+        val lock = org.robolectric.shadows.ShadowPowerManager.getLatestWakeLock()
+        val lease2 = supervisor.acquireLease("agent")
+
+        assertTrue(supervisor.isActive.value)
+        assertTrue(lock.isHeld)
+        assertEquals(1, supervisor.holderCount())
+        assertEquals(2, supervisor.activeLeaseCount())
+
+        lease1.close()
+        lease1.close()
+        assertTrue(supervisor.isActive.value)
+        assertTrue(lock.isHeld)
+        assertEquals(1, supervisor.holderCount())
+        assertEquals(1, supervisor.activeLeaseCount())
+
+        lease2.close()
+        assertFalse(supervisor.isActive.value)
+        assertFalse(lock.isHeld)
+        assertEquals(0, supervisor.holderCount())
+        assertEquals(0, supervisor.activeLeaseCount())
+    }
+
+    @Test
     fun leaseLifecycle_concurrentAcquireAndRelease() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val supervisor = RuntimeLifecycleSupervisor(app)
