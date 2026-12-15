@@ -22,7 +22,10 @@ import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +45,10 @@ import top.yukonga.miuix.kmp.squircle.squircleBackground
 internal fun CodeBlock(block: MdCodeBlock) {
     val context = LocalContext.current
     val isDark = RuntimeTheme.colorScheme.surface.luminance() < 0.5f
+    val previewable = remember(block.language, block.code) {
+        block.language.trim().lowercase() in setOf("html", "htm", "svg") && block.code.isNotBlank()
+    }
+    var showHtmlPreview by remember(block.code, block.language) { mutableStateOf(false) }
 
     val copyCode = {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -65,7 +72,7 @@ internal fun CodeBlock(block: MdCodeBlock) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column {
-            // 代码块顶部信息栏：语言徽章 + 复制按钮 (紧凑设计)
+            // 代码块顶部信息栏：语言徽章 + 预览/复制按钮 (紧凑设计)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -83,26 +90,55 @@ internal fun CodeBlock(block: MdCodeBlock) {
                     ),
                     color = headerTextColor,
                 )
-                Surface(
-                    color = Color.Transparent,
-                    shape = RoundedCornerShape(4.dp),
-                    modifier = Modifier.clickable(onClick = copyCode),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    if (previewable) {
+                        Surface(
+                            color = Color.Transparent,
+                            shape = RoundedCornerShape(4.dp),
+                            modifier = Modifier.clickable { showHtmlPreview = true },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                            ) {
+                                RuntimeIcon(
+                                    RuntimeIconName.OpenInNew,
+                                    Modifier.size(11.dp),
+                                    tint = RuntimeTheme.colorScheme.primary,
+                                )
+                                Text(
+                                    text = "预览",
+                                    style = RuntimeTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                    color = RuntimeTheme.colorScheme.primary,
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        color = Color.Transparent,
+                        shape = RoundedCornerShape(4.dp),
+                        modifier = Modifier.clickable(onClick = copyCode),
                     ) {
-                        RuntimeIcon(
-                            RuntimeIconName.Copy,
-                            Modifier.size(11.dp),
-                            tint = headerTextColor,
-                        )
-                        Text(
-                            text = stringResource(R.string.components_md_copy),
-                            style = RuntimeTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                            color = headerTextColor,
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                        ) {
+                            RuntimeIcon(
+                                RuntimeIconName.Copy,
+                                Modifier.size(11.dp),
+                                tint = headerTextColor,
+                            )
+                            Text(
+                                text = stringResource(R.string.components_md_copy),
+                                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                color = headerTextColor,
+                            )
+                        }
                     }
                 }
             }
@@ -124,6 +160,13 @@ internal fun CodeBlock(block: MdCodeBlock) {
                 )
             }
         }
+    }
+    if (showHtmlPreview) {
+        HtmlCodeBlockPreviewDialog(
+            code = block.code,
+            language = block.language,
+            onDismiss = { showHtmlPreview = false },
+        )
     }
 }
 

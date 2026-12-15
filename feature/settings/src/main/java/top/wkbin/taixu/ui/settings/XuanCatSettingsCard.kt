@@ -113,6 +113,33 @@ internal fun XuanCatSettingsCard() {
                         },
                     )
                 }
+                row {
+                    PersonalizationToggle(
+                        icon = RuntimeIconName.Visibility,
+                        title = "贴边自动探头",
+                        subtitle = "桌宠收边时偶尔探头张望",
+                        checked = config.edgePeekEnabled,
+                        onCheckedChange = { enabled -> scope.launch { prefs?.setEdgePeekEnabled(enabled) } },
+                    )
+                }
+                row {
+                    PersonalizationToggle(
+                        icon = RuntimeIconName.VisibilityOff,
+                        title = "闲置时半隐变淡",
+                        subtitle = "停靠边缘后自动缩小并淡化",
+                        checked = config.idleDimEnabled,
+                        onCheckedChange = { enabled -> scope.launch { prefs?.setIdleDimEnabled(enabled) } },
+                    )
+                }
+                row {
+                    PersonalizationToggle(
+                        icon = RuntimeIconName.Vibrate,
+                        title = "后台完成震动提醒",
+                        subtitle = "任务完成、报错或待审批时提醒",
+                        checked = config.resultAlertEnabled,
+                        onCheckedChange = { enabled -> scope.launch { prefs?.setResultAlertEnabled(enabled) } },
+                    )
+                }
             }
         }
     }

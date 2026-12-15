@@ -169,4 +169,39 @@ class XuanCatModelsTest {
         assertEquals("有 3 项待批准", multi.statusText)
         assertTrue(multi.active)
     }
+
+    @Test
+    fun `overlay stays awake at five in the morning outside midnight hours`() {
+        val inAppAtFive = resolveXuanCatState(
+            workflowActive = false,
+            workflowPhaseName = null,
+            workflowStepLabel = null,
+            workflowOverlayVisible = true,
+            agentRunning = false,
+            agentThinking = false,
+            agentStatus = null,
+            vadSpeaking = false,
+            pettingBoost = false,
+            hideDuringCapture = true,
+            hourOfDay = 5,
+            isOverlay = false,
+        )
+        assertEquals(XuanCatMood.SLEEPING, inAppAtFive.mood)
+
+        val overlayAtFive = resolveXuanCatState(
+            workflowActive = false,
+            workflowPhaseName = null,
+            workflowStepLabel = null,
+            workflowOverlayVisible = true,
+            agentRunning = false,
+            agentThinking = false,
+            agentStatus = null,
+            vadSpeaking = false,
+            pettingBoost = false,
+            hideDuringCapture = true,
+            hourOfDay = 5,
+            isOverlay = true,
+        )
+        assertEquals(XuanCatMood.IDLE, overlayAtFive.mood)
+    }
 }
