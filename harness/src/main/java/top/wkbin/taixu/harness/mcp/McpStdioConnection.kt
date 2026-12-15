@@ -68,7 +68,8 @@ internal class McpStdioConnection(
             if (!initialized) {
                 markActive()
                 val params = json.encodeToJsonElement(McpInitializeParams.serializer(), McpInitializeParams())
-                val response = requestInternal("initialize", params, McpStdioTransport.REQUEST_TIMEOUT_MS, dropConnectionOnTimeout = true)
+                val connectMs = effectiveMcpConnectTimeoutMs(currentMcpAdvancedConfig(), McpStdioTransport.REQUEST_TIMEOUT_MS)
+                val response = requestInternal("initialize", params, connectMs, dropConnectionOnTimeout = true)
                 val result = response.result?.let {
                     json.decodeFromJsonElement(McpInitializeResult.serializer(), it)
                 } ?: error("MCP initialize did not return a result")
@@ -81,11 +82,13 @@ internal class McpStdioConnection(
         return block()
     }
 
-    suspend fun requestReadOnly(method: String, params: JsonElement): JsonRpcResponse =
-        requestInternal(method, params, McpStdioTransport.REQUEST_TIMEOUT_MS, dropConnectionOnTimeout = false)
+    suspend fun requestReadOnly(method: String, params: JsonElement): JsonRpcResponse = requestInternal(
+        method, params, effectiveMcpConnectTimeoutMs(currentMcpAdvancedConfig(), McpStdioTransport.REQUEST_TIMEOUT_MS), dropConnectionOnTimeout = false,
+    )
 
-    suspend fun requestCall(method: String, params: JsonElement): JsonRpcResponse =
-        requestInternal(method, params, McpStdioTransport.CALL_REQUEST_TIMEOUT_MS, dropConnectionOnTimeout = true)
+    suspend fun requestCall(method: String, params: JsonElement): JsonRpcResponse = requestInternal(
+        method, params, effectiveMcpCallTimeoutMs(currentMcpAdvancedConfig(), McpStdioTransport.CALL_REQUEST_TIMEOUT_MS), dropConnectionOnTimeout = true,
+    )
 
     private suspend fun requestInternal(
         method: String,
@@ -113,8 +116,9 @@ internal class McpStdioConnection(
             throw McpStdioChannelException("MCP 请求 " + method + " 写入失败：" + (t.message ?: t::class.simpleName))
         }
         // 超时必须以普通异常而非 TimeoutCancellationException 暴露；是否销毁连接取决于请求是否可能已产生副作用。
+        val effectiveMs = timeoutOverrideMs() ?: timeoutMs
         val response = try {
-            withTimeoutOrNull((timeoutOverrideMs() ?: timeoutMs).milliseconds) { waiter.await() }
+            withTimeoutOrNull(effectiveMs.milliseconds) { waiter.await() }
         } catch (cancellation: CancellationException) {
             pending.remove(id)
             withContext(NonCancellable) { cancelRequest(id, "cancelled by client") }
@@ -122,7 +126,7 @@ internal class McpStdioConnection(
         } finally {
             pending.remove(id)
         } ?: run {
-            val message = "MCP 请求 $method 响应超时（${timeoutMs / 1000}s）"
+            val message = "MCP 请求 $method 响应超时（${effectiveMs / 1000}s）"
             if (dropConnectionOnTimeout) {
                 // tools/call 可能已产生副作用，不能重放：丢弃整条连接，下次从干净会话重建。
                 failPending(McpStdioChannelException(message))
@@ -130,7 +134,7 @@ internal class McpStdioConnection(
                 throw McpStdioChannelException(message)
             }
             // 只读请求超时不会污染会话：通知 server 取消该请求，连接保留给其他在途请求复用。
-            withContext(NonCancellable) { cancelRequest(id, "timeout after ${timeoutMs}ms") }
+            withContext(NonCancellable) { cancelRequest(id, "timeout after ${effectiveMs}ms") }
             throw McpRequestTimeoutException(message)
         }
         // B5: server 的 JSON-RPC error 响应用专用异常承载，调用方将其作为结果返回而非传输故障

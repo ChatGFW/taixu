@@ -229,7 +229,7 @@ class McpHttpTransport(
         }
         // B7: bypassCooldown（设置页手动测试）失败不写冷却，避免一次手动测试失败后对话发现快速失败 5 分钟
         if (!bypassCooldown) {
-            downUntil[server.id] = System.nanoTime() / 1_000_000L + FAILURE_COOLDOWN_MS
+            downUntil[server.id] = System.nanoTime() / 1_000_000L + effectiveMcpTransportCooldownMs(currentMcpAdvancedConfig(), FAILURE_COOLDOWN_MS)
         }
         throw IllegalStateException("MCP HTTP 连接失败（${failures.joinToString("；")}）")
     }
@@ -287,22 +287,15 @@ class McpHttpTransport(
         val headers = headersOf(server)
         val channel = LegacySseChannel(sseUrl, sseClient, json, scope, headers)
         try {
-            val messageEndpoint = withTimeoutOrNull(HANDSHAKE_TIMEOUT_MS) { channel.awaitEndpoint() }
-                ?: error("Legacy SSE 握手超时：${HANDSHAKE_TIMEOUT_MS / 1000}s 内未收到 endpoint 事件")
+            val handshakeMs = effectiveMcpConnectTimeoutMs(currentMcpAdvancedConfig(), HANDSHAKE_TIMEOUT_MS)
+            val messageEndpoint = withTimeoutOrNull(handshakeMs) { channel.awaitEndpoint() }
+                ?: error("Legacy SSE 握手超时：${handshakeMs / 1000}s 内未收到 endpoint 事件")
             val params = json.encodeToJsonElement(McpInitializeParams.serializer(), McpInitializeParams())
             val init = postViaLegacy(channel, "initialize", params, headers)
             val result = init.result?.let { json.decodeFromJsonElement(McpInitializeResult.serializer(), it) }
                 ?: error("MCP initialize did not return a result")
             postViaLegacyNotification(channel, "notifications/initialized", headers)
-            return HttpSession(
-                mode = TransportMode.LEGACY_SSE,
-                endpoint = messageEndpoint,
-                sessionId = null,
-                protocolVersion = result.protocolVersion,
-                serverUrl = url,
-                legacy = channel,
-                headers = headers,
-            )
+            return HttpSession(TransportMode.LEGACY_SSE, messageEndpoint, null, result.protocolVersion, url, channel, headers)
         } catch (t: Throwable) {
             channel.close()
             throw t
@@ -343,7 +336,11 @@ class McpHttpTransport(
             .header("MCP-Protocol-Version", protocolVersion)
             .post(payload.toRequestBody(JSON))
             .build()
-        val client = if (longRunning) callClient else fastClient
+        val client = (if (longRunning) callClient else fastClient).withMcpAdvancedTimeouts(
+            currentMcpAdvancedConfig(), longRunning,
+            if (longRunning) CALL_CONNECT_TIMEOUT_MS else FAST_CONNECT_TIMEOUT_MS,
+            if (longRunning) CALL_TIMEOUT_MS else FAST_TIMEOUT_MS,
+        )
         return client.newCall(request).executeCancellable().use { response ->
             if (!response.isSuccessful) throw McpHttpStatusException(response.code)
             val rpc = readResponse(response, id, isToolCall = method == "tools/call")
@@ -374,8 +371,9 @@ class McpHttpTransport(
         val deferred = channel.register(id)
         return try {
             postLegacyPayload(channel, payload, retryable = method != "tools/call", headers = headers)
-            withTimeoutOrNull(CALL_TIMEOUT_MS.milliseconds) { channel.await(id, deferred) }
-                ?: error("MCP 响应超时（${CALL_TIMEOUT_MS / 1000}s）")
+            val callTimeoutMs = effectiveMcpCallTimeoutMs(currentMcpAdvancedConfig(), CALL_TIMEOUT_MS)
+            withTimeoutOrNull(callTimeoutMs.milliseconds) { channel.await(id, deferred) }
+                ?: error("MCP 响应超时（${callTimeoutMs / 1000}s）")
         } catch (t: Throwable) {
             channel.unregister(id)
             throw t

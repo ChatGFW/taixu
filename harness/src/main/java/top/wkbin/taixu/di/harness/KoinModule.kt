@@ -304,7 +304,7 @@ val harnessModule = module {
             repository = get(), stdio = get(), http = get(),
             commandBuilder = get(), linuxRuntime = get(), logger = get(),
             agentEventLogger = get(), remoteServers = get(), catalogAvailability = get(),
-            toolPolicy = get(),
+            toolPolicy = get(), clientPrefs = get(),
         )
     }
     single { McpToolCallPolicy(mcpManager = get(), repository = get(), preferences = get()) }
