@@ -289,6 +289,8 @@ internal fun McpServerDetailDialog(
                         )
                     }
                 }
+
+                McpServerAdvancedSection(serverId = server.id)
         }
     }
 }

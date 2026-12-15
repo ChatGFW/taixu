@@ -4,6 +4,7 @@ import top.wkbin.taixu.ui.miuix.RuntimeSpacing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,17 +15,26 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
+import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
+import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.miuix.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.compose.koinInject
 import top.wkbin.taixu.core.model.McpAuthMode
 import top.wkbin.taixu.core.model.McpServerConfig
 import top.wkbin.taixu.core.model.McpTransportType
+import top.wkbin.taixu.runtime.RuntimePathManager
 import top.wkbin.taixu.ui.components.RuntimeButton as Button
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
@@ -63,6 +73,11 @@ internal fun McpServerEditorDialog(
     var oauthScope by remember(initial) { mutableStateOf(initial?.oauthScope.orEmpty()) }
     var oauthResource by remember(initial) { mutableStateOf(initial?.oauthResource.orEmpty()) }
 
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val pathManager = previewOrNull { koinInject<RuntimePathManager>() }
+    var scanningSandbox by remember { mutableStateOf(false) }
+
     var jsonText by remember {
         mutableStateOf(
             """
@@ -77,7 +92,7 @@ internal fun McpServerEditorDialog(
             """.trimIndent()
         )
     }
-    val parsedServers = remember(jsonText) { parseMcpJson(jsonText) }
+    val parsedServers = remember(jsonText) { parseMcpImport(jsonText) }
 
     val headerConflict = oauthEnabled && parsedHeaders.getOrNull().orEmpty().keys.any { it.equals("Authorization", true) }
     val valid = name.isNotBlank() && (transport != McpTransportType.SSE || (parsedHeaders.isSuccess && !headerConflict)) &&
@@ -140,7 +155,7 @@ internal fun McpServerEditorDialog(
             RuntimeFilterChip(selectedTab == 0, { selectedTab = 0 },
                 label = { Text("表单模式") }, shape = RuntimeTheme.shapes.small)
             RuntimeFilterChip(selectedTab == 1, { selectedTab = 1 },
-                label = { Text("JSON 导入") }, shape = RuntimeTheme.shapes.small)
+                label = { Text("JSON / Codex 导入") }, shape = RuntimeTheme.shapes.small)
         }
         Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(RuntimeSpacing.cardGap)) {
@@ -227,10 +242,33 @@ internal fun McpServerEditorDialog(
                     }
             } else {
                     Text(
-                        "直接粘贴 Claude Desktop / Cursor 标准配置：",
+                        "直接粘贴 Claude Code / Cursor JSON 或 Codex config.toml（[mcp_servers.*]）：",
                         style = RuntimeTheme.typography.bodyMedium,
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (pathManager != null) {
+                        RuntimeOutlinedButton(
+                            enabled = !scanningSandbox,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                scope.launch {
+                                    scanningSandbox = true
+                                    val found = withContext(Dispatchers.IO) { SandboxMcpConfigScanner.scanRuntime(pathManager) }
+                                    scanningSandbox = false
+                                    if (found.isEmpty()) {
+                                        Toast.makeText(context, "未在沙箱发现 ~/.codex/config.toml 或 ~/.claude.json", Toast.LENGTH_LONG).show()
+                                    } else {
+                                        val first = found.first()
+                                        jsonText = first.rawContent
+                                        val labels = found.joinToString("、") { "${it.sourceLabel}(${it.servers.size})" }
+                                        Toast.makeText(context, "已载入：$labels", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            },
+                        ) {
+                            Text(if (scanningSandbox) "正在扫描沙箱配置…" else "从沙箱一键扫描 Codex / Claude 配置")
+                        }
+                    }
                     RuntimeFilledTextField(
                         value = jsonText,
                         onValueChange = { jsonText = it },
