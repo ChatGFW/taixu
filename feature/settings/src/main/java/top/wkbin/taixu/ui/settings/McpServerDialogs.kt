@@ -39,6 +39,7 @@ import top.wkbin.taixu.core.model.McpToolInfo
 import top.wkbin.taixu.core.model.McpToolPolicy
 import top.wkbin.taixu.core.model.McpTransportType
 import top.wkbin.taixu.ui.components.RuntimeSelectionSheet
+import top.wkbin.taixu.ui.components.TaiXuHaptics
 import top.wkbin.taixu.ui.components.RuntimeButton as Button
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator as CircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton as FilledTonalButton
@@ -237,6 +238,7 @@ internal fun McpServerDetailDialog(
                                         testing = false
                                         res.onSuccess { tools ->
                                             discoveredTools = tools
+                                            TaiXuHaptics.finished(context, onceKey = "mcp-probe:${server.id}")
                                             Toast.makeText(context, "成功探测到 ${tools.size} 个工具", Toast.LENGTH_SHORT).show()
                                         }.onFailure { err ->
                                             testError = err.message ?: "连接失败"

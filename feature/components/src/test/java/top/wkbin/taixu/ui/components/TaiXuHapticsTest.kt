@@ -34,4 +34,18 @@ class TaiXuHapticsTest {
         assertFalse(shouldEmitDetent(HapticMotorTier.AMPLITUDE, nowMs = 500L, lastDetentMs = 0L))
         assertFalse(shouldEmitDetent(HapticMotorTier.BASIC, nowMs = 500L, lastDetentMs = 0L))
     }
+
+    @Test
+    fun `deduplicates finished feedback within 5s window per onceKey`() {
+        val lastFired = mutableMapOf<String, Long>()
+        assertTrue(shouldEmitFinished(onceKey = null, nowMs = 100L, lastFiredByKey = lastFired))
+        assertTrue(shouldEmitFinished(onceKey = "  ", nowMs = 100L, lastFiredByKey = lastFired))
+
+        assertTrue(shouldEmitFinished("mcp-probe:srv", nowMs = 1_000L, lastFiredByKey = lastFired))
+        lastFired["mcp-probe:srv"] = 1_000L
+
+        assertFalse(shouldEmitFinished("mcp-probe:srv", nowMs = 3_500L, lastFiredByKey = lastFired))
+        assertTrue(shouldEmitFinished("other-key", nowMs = 3_500L, lastFiredByKey = lastFired))
+        assertTrue(shouldEmitFinished("mcp-probe:srv", nowMs = 6_000L, lastFiredByKey = lastFired))
+    }
 }

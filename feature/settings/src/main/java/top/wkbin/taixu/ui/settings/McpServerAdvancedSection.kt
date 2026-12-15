@@ -159,7 +159,7 @@ internal fun McpServerAdvancedSection(serverId: String) {
                         onClick = {
                             scope.launch {
                                 clientPrefs.setAdvancedConfig(serverId, draft)
-                                TaiXuHaptics.success(context)
+                                TaiXuHaptics.finished(context, onceKey = "mcp-advanced:$serverId")
                                 Toast.makeText(context, "高级配置已保存", Toast.LENGTH_SHORT).show()
                             }
                         },

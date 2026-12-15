@@ -9,6 +9,8 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.view.SoundEffectConstants
+import java.util.concurrent.ConcurrentHashMap
 
 /** Android 硬件震动马达能力档位（净室移植自 dsh-Go `FeelPlugin` 马达探测模型）。 */
 enum class HapticMotorTier(val label: String, val supportsFineBeats: Boolean) {
@@ -27,6 +29,18 @@ internal fun shouldEmitDetent(
     if (!tier.supportsFineBeats) return false
     if (lastDetentMs <= 0L) return true
     return nowMs - lastDetentMs >= minIntervalMs
+}
+
+internal fun shouldEmitFinished(
+    onceKey: String?,
+    nowMs: Long,
+    lastFiredByKey: Map<String, Long>,
+    dedupWindowMs: Long = 5_000L,
+): Boolean {
+    val normalized = onceKey?.trim().orEmpty()
+    if (normalized.isEmpty()) return true
+    val previous = lastFiredByKey[normalized] ?: return true
+    return nowMs - previous >= dedupWindowMs
 }
 
 internal fun classifyVibratorTier(
@@ -50,6 +64,7 @@ object TaiXuHaptics {
     private var cachedTier: HapticMotorTier? = null
     @Volatile
     private var lastDetentMs: Long = 0L
+    private val lastFinishedByKey = ConcurrentHashMap<String, Long>()
 
     fun detectTier(context: Context): HapticMotorTier {
         cachedTier?.let { return it }
@@ -132,6 +147,36 @@ object TaiXuHaptics {
             VibrationEffect.createWaveform(longArrayOf(0L, 18L, 50L, 28L), intArrayOf(0, 140, 0, 220), -1)
         }
         playTouchEffect(vibrator, effect)
+    }
+
+    /** 完成反馈：在 5s 去重窗口内合并重复触发，并叠加轻微系统完成音与双重触感。 */
+    fun finished(context: Context, onceKey: String? = null) {
+        val now = SystemClock.uptimeMillis()
+        val key = onceKey?.trim().orEmpty()
+        if (!shouldEmitFinished(key, now, lastFinishedByKey)) return
+        if (key.isNotEmpty()) {
+            if (lastFinishedByKey.size > 32) {
+                lastFinishedByKey.entries.removeIf { now - it.value >= 10_000L }
+            }
+            lastFinishedByKey[key] = now
+        }
+        success(context)
+        playCompletionChime(context)
+    }
+
+    private fun playCompletionChime(context: Context) {
+        runCatching {
+            val audio = context.getSystemService(AudioManager::class.java) ?: return
+            if (audio.ringerMode != AudioManager.RINGER_MODE_NORMAL) return
+            val soundEnabled = Settings.System.getInt(
+                context.contentResolver,
+                Settings.System.SOUND_EFFECTS_ENABLED,
+                1,
+            ) != 0
+            if (soundEnabled) {
+                audio.playSoundEffect(SoundEffectConstants.CLICK, 0.45f)
+            }
+        }
     }
 
     private fun emitPredefinedOrPulse(
