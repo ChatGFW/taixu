@@ -615,10 +615,11 @@
     <string name="chat_follow_reasoning">跟随</string>
     <string name="chat_nerd_context">上下文 %1$s</string>
     <string name="chat_nerd_cache">缓存 %1$d%%</string>
-    <string name="chat_nerd_output">输出 %1$s tok</string>
+    <string name="chat_nerd_output">输出 %1$s</string>
     <string name="chat_nerd_turn">本轮 %1$s</string>
     <string name="chat_nerd_cached">缓存命中</string>
     <string name="chat_nerd_uncached">新输入</string>
+    <string name="chat_nerd_tok">词元</string>
     <string name="chat_nerd_output_label">输出</string>
     <string name="chat_nerd_remaining">剩余</string>
     <string name="chat_search_provider">搜索供应商或模型</string>

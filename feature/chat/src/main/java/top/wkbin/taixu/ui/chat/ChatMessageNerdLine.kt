@@ -127,10 +127,11 @@ internal fun AssistantNerdLine(message: AssistantText) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NerdLegend(prompt: Int, completion: Int, cached: Int, limit: Int, nearLimit: Boolean) {
+    val unit = stringResource(R.string.chat_nerd_tok)
     val segments = listOf(
         NerdSegment(stringResource(R.string.chat_nerd_cached), cached, RuntimeTheme.colorScheme.primary),
         NerdSegment(stringResource(R.string.chat_nerd_uncached), (prompt - cached).coerceAtLeast(0), RuntimeTheme.colorScheme.tertiary),
-        NerdSegment(stringResource(R.string.chat_nerd_output), completion, RuntimeTheme.colorScheme.secondary),
+        NerdSegment(stringResource(R.string.chat_nerd_output_label), completion, RuntimeTheme.colorScheme.secondary),
         NerdSegment(stringResource(R.string.chat_nerd_remaining), (limit - prompt - completion).coerceAtLeast(0),
             if (nearLimit) RuntimeTheme.colorScheme.error else RuntimeTheme.colorScheme.surfaceVariant),
     )
@@ -138,8 +139,9 @@ private fun NerdLegend(prompt: Int, completion: Int, cached: Int, limit: Int, ne
         segments.forEach { segment ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(segment.color))
+                val formatted = formatTokenCount(segment.value)
                 Text(
-                    text = "${segment.label} ${formatTokenCount(segment.value)}",
+                    text = "${segment.label} $formatted $unit",
                     style = RuntimeTheme.typography.labelSmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )

@@ -552,10 +552,11 @@
     <string name="chat_follow_reasoning">Follow</string>
     <string name="chat_nerd_context">Context %1$s</string>
     <string name="chat_nerd_cache">Cached %1$d%%</string>
-    <string name="chat_nerd_output">Out %1$s tok</string>
+    <string name="chat_nerd_output">Out %1$s</string>
     <string name="chat_nerd_turn">Turn %1$s</string>
     <string name="chat_nerd_cached">Cached</string>
     <string name="chat_nerd_uncached">New input</string>
+    <string name="chat_nerd_tok">tokens</string>
     <string name="chat_nerd_output_label">Output</string>
     <string name="chat_nerd_remaining">Free</string>
     <string name="chat_search_provider">Search providers or models</string>
