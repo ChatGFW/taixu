@@ -26,6 +26,23 @@ internal fun AssistantMessageFooter(message: AssistantText, prominent: Boolean, 
                 contentDescription = stringResource(R.string.chat_branch_from_here)) {
                 RuntimeIcon(RuntimeIconName.GitBranch, Modifier.size(16.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
             }
+            if (LocalMessageSpeech.current != null && message.text.isNotBlank()) {
+                val speech = LocalMessageSpeech.current
+                val speaking = speech?.speakingMessageId == message.id
+                RuntimeIconButton(
+                    onClick = { speech?.toggle(message.id, speechText(message.text)) },
+                    modifier = Modifier.size(32.dp),
+                    contentDescription = stringResource(
+                        if (speaking) R.string.chat_message_speech_stop else R.string.chat_message_speech_play,
+                    ),
+                ) {
+                    if (speaking) {
+                        SpeakingWaveIcon(Modifier.size(18.dp), RuntimeTheme.colorScheme.primary)
+                    } else {
+                        RuntimeIcon(RuntimeIconName.VolumeOn, Modifier.size(18.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
             if (prominent) {
                 if (showRegenerate) RuntimeIconButton(onClick = onRegenerate, modifier = Modifier.size(32.dp),
                     contentDescription = stringResource(R.string.chat_regenerate)) {

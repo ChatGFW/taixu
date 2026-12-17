@@ -6,9 +6,7 @@ import androidx.compose.runtime.getValue
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -28,8 +26,6 @@ class ChatBackgroundViewModel(preferences: ChatBackgroundPreferences) : ViewMode
     val style = preferences.style.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChatBackgroundStyle())
 }
 
-private const val BACKDROP_SCRIM_ALPHA = 0.55f
-
 @Composable
 internal fun ChatPageSurface(
     modifier: Modifier = Modifier,
@@ -37,23 +33,14 @@ internal fun ChatPageSurface(
     content: @Composable () -> Unit,
 ) {
     val style by viewModel?.style?.collectAsStateWithLifecycle() ?: previewStateOf(ChatBackgroundStyle())
-    val normalized = style.normalized()
+    val backdrop = style.normalized()
     ChatIdentityHost {
         CompositionLocalProvider(
-            LocalChatBackgroundActive provides (normalized.imageName != null && normalized.visibility > 0f),
+            LocalChatBackgroundActive provides (backdrop.imageName != null && backdrop.visibility > 0f),
         ) {
             // One continuous image behind the top bar, conversation, composer and system insets.
             Box(modifier) {
-                RuntimeChatBackground(normalized, Modifier.matchParentSize())
-                // 正文直接落在背景上后，靠一层整页连续暗化保证对比度：
-                // 不加圆角、不分区，避免再把对话"框"起来。
-                if (normalized.imageName != null && normalized.visibility > 0f) {
-                    Box(
-                        Modifier.matchParentSize().background(
-                            RuntimeTheme.colorScheme.background.copy(alpha = BACKDROP_SCRIM_ALPHA),
-                        ),
-                    )
-                }
+                RuntimeChatBackground(backdrop, Modifier.matchParentSize())
                 content()
             }
         }
@@ -64,7 +51,7 @@ internal fun ChatPageSurface(
  * 助手正文直接落在页面背景上，不再套统一的圆角卡片。
  *
  * 之前有背景图时会给每条回复加一层 0.92 不透明度的卡片，视觉上像被"框住"，
- * 与对话流本身的连续感冲突。可读性改由背景自身的暗化/模糊设置承担。
+ * 与对话流本身的连续感冲突。可读性改由背景图自身的模糊与可见度设置承担。
  */
 @Composable
 internal fun ChatReadableMessage(content: @Composable ColumnScope.() -> Unit) {
@@ -75,7 +62,7 @@ internal fun ChatReadableMessage(content: @Composable ColumnScope.() -> Unit) {
  * 工具步骤卡片与问候语不再单独铺底色。
  *
  * 有背景图时这里原先会加一层 0.92 的圆角底，整个工具调用区看起来像一块大卡片；
- * 可读性统一交给页面的连续暗化层，过程行保持与正文同一条视觉基线。
+ * 可读性交给背景图自身的模糊与可见度设置，过程行保持与正文同一条视觉基线。
  */
 @Composable
 internal fun chatGreetingModifier(): Modifier = Modifier
