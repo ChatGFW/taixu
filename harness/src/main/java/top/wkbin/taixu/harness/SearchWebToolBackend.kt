@@ -54,7 +54,7 @@ class SearchWebToolBackend(
             appendLine("    ${hit.url}")
             if (hit.snippet.isNotBlank()) appendLine("    ${hit.snippet}")
         }
-        append("回答引用这些结果时使用 [n](url) 标注来源；摘要信息不足以回答时，可用 download 抓取对应链接的全文再读。")
+        append("回答引用这些结果时使用 [n](url) 标注来源；摘要信息不足以回答时，优先使用 fetch_url 分页阅读网页正文（需保存文件时用 download）。")
     }
 
     private companion object {

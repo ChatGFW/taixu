@@ -104,7 +104,7 @@ fun ModelEditorScreen(
     }
 
     var showImportJsonDialog by rememberSaveable { mutableStateOf(false) }
-
+    val withLanPermission = rememberLanUrlPermission()
     Scaffold(
         containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
@@ -112,15 +112,8 @@ fun ModelEditorScreen(
                 title = if (existing == null) "新增模型档案" else "编辑模型档案",
                 onBack = onBack,
                 actions = {
-                    RuntimeIconButton(
-                        onClick = { showImportJsonDialog = true },
-                        contentDescription = "从 JSON 填入",
-                    ) {
-                        RuntimeIcon(
-                            name = RuntimeIconName.Code,
-                            modifier = Modifier.size(20.dp),
-                            tint = RuntimeTheme.colorScheme.onSurface,
-                        )
+                    RuntimeIconButton(onClick = { showImportJsonDialog = true }, contentDescription = "从 JSON 填入") {
+                        RuntimeIcon(RuntimeIconName.Code, Modifier.size(20.dp), RuntimeTheme.colorScheme.onSurface)
                     }
                 },
             )
@@ -137,35 +130,37 @@ fun ModelEditorScreen(
             discoveryError = discoveryError,
             testing = testing,
             testResult = testResult,
-            discover = { provider, url, key -> viewModel?.discoverModels(provider, url, key) },
-            test = { url, model, key, respApi, providerId -> viewModel?.testConnection(url, model, key, respApi, providerId) },
+            discover = { provider, url, key -> withLanPermission(url) { viewModel?.discoverModels(provider, url, key) } },
+            test = { url, model, key, respApi, providerId -> withLanPermission(url) { viewModel?.testConnection(url, model, key, respApi, providerId) } },
             save = { name, provider, modelsList, url, key, rpmLimit, temperature, maxTokens, topP, reasoningMode, reasoningEffort, toolCallMode, contextTokens, compactionKeepRecent, compactionReserve, customHeaders, pureChatMode, visionEnabled, imageGenerationEnabled, responseApiEnabled, promptCachingEnabled, promptCacheTtl1h ->
-                val saved = viewModel?.saveModels(
-                    id = modelId,
-                    models = modelsList,
-                    name = name,
-                    provider = provider,
-                    baseUrl = url,
-                    apiKey = key,
-                    requestsPerMinutePerKey = rpmLimit,
-                    temperature = temperature,
-                    maxTokens = maxTokens,
-                    topP = topP,
-                    reasoningMode = reasoningMode,
-                    reasoningEffort = reasoningEffort,
-                    toolCallMode = toolCallMode,
-                    contextTokens = contextTokens,
-                    compactionKeepRecentTokens = compactionKeepRecent,
-                    compactionReserveTokens = compactionReserve,
-                    customHeaders = customHeaders,
-                    pureChatMode = pureChatMode,
-                    visionEnabled = visionEnabled,
-                    imageGenerationEnabled = imageGenerationEnabled,
-                    responseApiEnabled = responseApiEnabled,
-                    promptCachingEnabled = promptCachingEnabled,
-                    promptCacheTtl1h = promptCacheTtl1h,
-                )
-                if (saved == true) onSaved()
+                withLanPermission(url) {
+                    val saved = viewModel?.saveModels(
+                        id = modelId,
+                        models = modelsList,
+                        name = name,
+                        provider = provider,
+                        baseUrl = url,
+                        apiKey = key,
+                        requestsPerMinutePerKey = rpmLimit,
+                        temperature = temperature,
+                        maxTokens = maxTokens,
+                        topP = topP,
+                        reasoningMode = reasoningMode,
+                        reasoningEffort = reasoningEffort,
+                        toolCallMode = toolCallMode,
+                        contextTokens = contextTokens,
+                        compactionKeepRecentTokens = compactionKeepRecent,
+                        compactionReserveTokens = compactionReserve,
+                        customHeaders = customHeaders,
+                        pureChatMode = pureChatMode,
+                        visionEnabled = visionEnabled,
+                        imageGenerationEnabled = imageGenerationEnabled,
+                        responseApiEnabled = responseApiEnabled,
+                        promptCachingEnabled = promptCachingEnabled,
+                        promptCacheTtl1h = promptCacheTtl1h,
+                    )
+                    if (saved == true) onSaved()
+                }
             },
             onFillFromJson = { jsonStr ->
                 val result = viewModel?.parseProfilesFromJson(jsonStr)
@@ -460,7 +455,7 @@ internal fun ModelEditorContent(
                     ProviderGroup.AGGREGATOR -> "聚合"
                     ProviderGroup.LOCAL -> "本地"
                     ProviderGroup.CUSTOM -> "自定义"
-                } + " · " + if (provider.protocol == ProviderProtocol.ANTHROPIC) "Claude Messages API" else "OpenAI 兼容 API",
+                } + " · " + when (provider.protocol) { ProviderProtocol.ANTHROPIC -> "Claude Messages API"; ProviderProtocol.GEMINI -> "Gemini 原生 API"; else -> "OpenAI 兼容 API" },
                 onClick = { showProviderPicker = true },
             )
         }
@@ -494,11 +489,7 @@ internal fun ModelEditorContent(
                         labelText = "Base URL",
                         placeholder = {
                             Text(
-                                if (provider.protocol == ProviderProtocol.ANTHROPIC) {
-                                    "https://api.anthropic.com/v1 或中转站地址"
-                                } else {
-                                    "https://api.openai.com/v1"
-                                }
+                                when (provider.protocol) { ProviderProtocol.ANTHROPIC -> "https://api.anthropic.com/v1 或中转站地址"; ProviderProtocol.GEMINI -> "https://generativelanguage.googleapis.com/v1beta"; else -> "https://api.openai.com/v1" }
                             )
                         },
                         isError = url.isNotBlank() && !urlValid,
@@ -531,6 +522,7 @@ internal fun ModelEditorContent(
         }
 
         // ---- 3. API 凭证与密钥池 ----
+        if (provider.id == "openai_codex" || provider.id == "xai_grok_oauth") item { ProviderOAuthSection(provider.id) { selectedModels = selectedModels + it } }
         if (!provider.id.startsWith("plugin.") || combinedKey.isNotBlank()) item {
             RuntimeSectionTitle("API 密钥池 · ${keyList.count { it.isNotBlank() }} 个已配置")
             RuntimeCard(

@@ -18,7 +18,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,8 +48,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.launch
+import top.wkbin.taixu.core.model.ChunkedText
+import top.wkbin.taixu.ui.components.StreamingMarkdownText
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -349,7 +349,7 @@ internal fun AssistantBubble(
                 id = message.id,
                 reasoning = reasoning,
                 defaultExpanded = defaultExpanded,
-                live = live,
+                live = live && message.text.isEmpty(),
                 durationMs = message.reasoningMs,
                 autoTranslate = autoTranslate,
                 onNavigateToSettings = onNavigateToSettings,
@@ -401,13 +401,16 @@ internal fun AssistantBubble(
                         }
                     }
                 } else {
-                    SelectionContainer {
-                        Text(
-                            text = message.text.take(MAX_LIVE_TEXT_CHARS),
-                            modifier = Modifier.fillMaxWidth(),
-                            style = chatReadingTypography().body,
-                        )
-                    }
+                    StreamingMarkdownText(
+                        text = if (message.textContent.length <= MAX_LIVE_TEXT_CHARS) {
+                            message.textContent
+                        } else {
+                            ChunkedText.of(message.text.take(MAX_LIVE_TEXT_CHARS))
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        contentCacheKey = "assistant:${message.id}",
+                        smoothReveal = true,
+                    )
                 }
             } else {
                 MarkdownText(
@@ -440,7 +443,9 @@ internal fun ThinkingBlock(
     autoTranslate: Boolean = false,
     onNavigateToSettings: (() -> Unit)? = null,
 ) {
-    var expanded by rememberSaveable(id) { mutableStateOf(defaultExpanded) }
+    var manualExpanded by rememberSaveable(id) { mutableStateOf<Boolean?>(null) }
+    val expanded = resolveThinkingExpanded(manualExpanded, live, defaultExpanded)
+    val tailWindow = resolveThinkingTailWindow(manualExpanded, defaultExpanded)
     var showTranslation by rememberSaveable(id) { mutableStateOf(false) }
     var translatedText by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var isTranslating by remember { mutableStateOf(false) }
@@ -463,27 +468,6 @@ internal fun ThinkingBlock(
     }
     val translationModelStatus by (translationManager?.status ?: fallbackStatusFlow)
         .collectAsStateWithLifecycle()
-    // 流式思考限高视口：长思考固定在 160dp 视口内滚动并跟随尾部；用户拖动即暂停跟随，
-    // 可点「跟随」恢复。手势判定与群聊 GroupReasoningPanel 同一模式。
-    val liveScroll = rememberScrollState()
-    var liveFollowing by remember(id) { mutableStateOf(true) }
-    LaunchedEffect(liveScroll) {
-        liveScroll.interactionSource.interactions.collect { interaction ->
-            when (interaction) {
-                is DragInteraction.Start -> liveFollowing = false
-                is DragInteraction.Stop, is DragInteraction.Cancel ->
-                    liveFollowing = liveScroll.value >= liveScroll.maxValue - 2
-                else -> Unit
-            }
-        }
-    }
-    LaunchedEffect(liveScroll, expanded) {
-        // 监听测量结果而非 token 到达：文本排版可能晚一帧完成。
-        snapshotFlow { Triple(liveScroll.maxValue, liveFollowing, liveScroll.isScrollInProgress) }.collect { (maximum, follow, moving) ->
-            if (!moving && !follow && liveScroll.value >= maximum - 2) liveFollowing = true
-            if (expanded && follow && maximum != Int.MAX_VALUE && !moving) liveScroll.scrollTo(maximum)
-        }
-    }
     LaunchedEffect(expanded, autoTranslate) {
         if (expanded && autoTranslate && !live && !showTranslation && translatedText == null) {
             if (translationManager?.isReady() == true) {
@@ -510,7 +494,10 @@ internal fun ThinkingBlock(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth().heightIn(min = 28.dp).clip(RuntimeTheme.shapes.small)
-                .clickable { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); expanded = !expanded }
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    manualExpanded = (tailWindow && expanded) || !expanded
+                }
                 .padding(horizontal = 2.dp, vertical = 4.dp),
         ) {
             ChatProcessIcon(RuntimeIconName.Brain, running = live)
@@ -599,7 +586,7 @@ internal fun ThinkingBlock(
                         .fillMaxWidth()
                         .clickable {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            expanded = false
+                            manualExpanded = tailWindow
                         }
                         .padding(top = 12.dp, bottom = 4.dp),
                 ) {
@@ -644,36 +631,28 @@ internal fun ThinkingBlock(
                                 ),
                             )
                         }
-                    } else {
-                        if (live) {
-                            Box(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
-                                SelectionContainer {
-                                    Text(
-                                        text = reasoning,
-                                        modifier = Modifier.fillMaxWidth().verticalScroll(liveScroll),
-                                        style = chatReadingTypography().body.copy(
-                                            color = chatProcessColor(),
-                                        ),
-                                    )
-                                }
-                                if (!liveFollowing && liveScroll.maxValue > 0) {
-                                    TextButton(
-                                        onClick = { liveFollowing = true },
-                                        modifier = Modifier.align(Alignment.BottomEnd),
-                                    ) {
-                                        Text(
-                                            text = stringResource(R.string.chat_follow_reasoning),
-                                            style = RuntimeTheme.typography.labelSmall,
-                                        )
-                                    }
-                                }
+                    } else if (live || tailWindow) {
+                        val bodyStyle = chatReadingTypography().body
+                        ThinkingTailWindow(
+                            enabled = tailWindow,
+                            lineHeightSp = bodyStyle.lineHeight.value,
+                            modifier = Modifier.fillMaxWidth().let { base ->
+                                if (!tailWindow && live) base.heightIn(max = 320.dp).verticalScroll(rememberScrollState()) else base
+                            },
+                        ) {
+                            SelectionContainer {
+                                Text(
+                                    text = reasoning,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = bodyStyle.copy(color = chatProcessColor()),
+                                )
                             }
-                        } else {
-                            MarkdownText(
-                                reasoning,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
+                    } else {
+                        MarkdownText(
+                            reasoning,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
             }

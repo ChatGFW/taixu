@@ -29,6 +29,15 @@ class AppLogger(
         Log.d(TAG, text, error)
     }
 
+    /**
+     * 惰性调试日志重载（非 inline，便于 R8 `-assumenosideeffects` 整次裁剪）。
+     * [lazyMessage] 必须是纯观察代码，严禁在 lambda 内执行状态变更或其他业务副作用。
+     */
+    fun d(lazyMessage: () -> String) = d(lazyMessage(), null)
+
+    /** 带异常的惰性调试日志重载；Release 构建中同样会被 R8 整次裁剪。 */
+    fun d(throwable: Throwable?, lazyMessage: () -> String) = d(lazyMessage(), throwable)
+
     fun i(message: String, throwable: Throwable? = null) = log("I", message, throwable) { text, error ->
         Log.i(TAG, text, error)
     }

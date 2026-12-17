@@ -7,9 +7,9 @@ import kotlinx.serialization.json.Json
 @Serializable
 enum class ProviderGroup { OFFICIAL, CHINA, AGGREGATOR, LOCAL, CUSTOM }
 
-/** 接入协议：OPENAI = chat/completions 兼容；ANTHROPIC = Messages API 需协议适配。 */
+/** 接入协议：OPENAI = chat/completions 兼容；ANTHROPIC = Messages API；GEMINI = 原生 GenerateContent API。 */
 @Serializable
-enum class ProviderProtocol { OPENAI, ANTHROPIC }
+enum class ProviderProtocol { OPENAI, ANTHROPIC, GEMINI }
 
 @Serializable
 data class AgentProviderDefinition(
@@ -61,7 +61,11 @@ class AgentProviderCatalog(
         spec.harness?.providers.orEmpty().map { provider ->
             val identity = "plugin.${spec.id}.${provider.id}"
             AgentProviderDefinition(identity, identity, "https://plugin.invalid", group = ProviderGroup.LOCAL,
-                protocol = if (provider.api == "ANTHROPIC_MESSAGES") ProviderProtocol.ANTHROPIC else ProviderProtocol.OPENAI,
+                protocol = when (provider.api) {
+                    "ANTHROPIC_MESSAGES" -> ProviderProtocol.ANTHROPIC
+                    "GEMINI_GENERATE_CONTENT" -> ProviderProtocol.GEMINI
+                    else -> ProviderProtocol.OPENAI
+                },
                 recommendedModels = provider.models, apiKeyOptional = true)
         }
     }

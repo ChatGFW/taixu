@@ -33,7 +33,7 @@
     },
     {
       "id": "gemini",
-      "name": "Google Gemini",
+      "name": "Google Gemini (OpenAI 兼容)",
       "group": "OFFICIAL",
       "baseUrl": "https://generativelanguage.googleapis.com/v1beta/openai",
       "modelsUrl": "https://generativelanguage.googleapis.com/v1beta/openai/models",
@@ -42,6 +42,45 @@
         "gemini-3-flash",
         "gemini-2.5-pro",
         "gemini-2.5-flash"
+      ]
+    },
+    {
+      "id": "gemini_native",
+      "name": "Google Gemini 原生 (AI Studio)",
+      "group": "OFFICIAL",
+      "baseUrl": "https://generativelanguage.googleapis.com/v1beta",
+      "modelsUrl": "https://generativelanguage.googleapis.com/v1beta/models",
+      "protocol": "GEMINI",
+      "recommendedModels": [
+        "gemini-3-pro-preview",
+        "gemini-3-flash-preview",
+        "gemini-2.5-pro",
+        "gemini-2.5-flash"
+      ]
+    },
+    {
+      "id": "openai_codex",
+      "name": "OpenAI Codex (ChatGPT 订阅 OAuth)",
+      "group": "OFFICIAL",
+      "baseUrl": "https://chatgpt.com/backend-api/codex",
+      "modelsUrl": "https://chatgpt.com/backend-api/codex/models",
+      "apiKeyOptional": true,
+      "recommendedModels": [
+        "gpt-5.3-codex",
+        "gpt-5.2-codex",
+        "gpt-5.1-codex"
+      ]
+    },
+    {
+      "id": "xai_grok_oauth",
+      "name": "xAI Grok (订阅 OAuth)",
+      "group": "OFFICIAL",
+      "baseUrl": "https://cli-chat-proxy.grok.com/v1",
+      "modelsUrl": "https://cli-chat-proxy.grok.com/v1/models",
+      "apiKeyOptional": true,
+      "recommendedModels": [
+        "grok-4.20-0309-reasoning",
+        "grok-4.20-0309-non-reasoning"
       ]
     },
     {

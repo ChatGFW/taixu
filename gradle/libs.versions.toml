@@ -57,6 +57,7 @@ mlkitTranslate = "17.0.3"
 asm = "9.11.1"
 # Rhino：codemode 脚本引擎（MPL-2.0，与 GPL-3.0 兼容）；Android 上必须用解释模式
 rhino = "1.9.2"
+ratex = "0.1.16"
 
 [libraries]
 sora-editor = { module = "io.github.rosemoe:editor", version.ref = "soraEditor" }
@@ -142,6 +143,7 @@ media3-ui = { group = "androidx.media3", name = "media3-ui", version.ref = "medi
 termux-terminal-view = { group = "com.termux", name = "terminal-view", version.ref = "termux" }
 mlkit-translate = { group = "com.google.mlkit", name = "translate", version.ref = "mlkitTranslate" }
 rhino = { group = "org.mozilla", name = "rhino", version.ref = "rhino" }
+ratex-android = { group = "io.github.erweixin", name = "ratex-android", version.ref = "ratex" }
 
 # Dependencies of the included build-logic
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }

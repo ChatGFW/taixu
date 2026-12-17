@@ -13,6 +13,7 @@ enum class HostFailure(val wire: String, val exitCode: Int, val hint: String) {
     PERMISSION_DENIED("permission_denied", 126, "宿主拒绝或未授权：不要重试同一操作，需用户在设置中授权"),
     UNAVAILABLE("unavailable", 69, "宿主通道不可用：提示用户开启无线调试或 Shizuku/Root"),
     TIMEOUT("timeout", 124, "执行超时：缩小范围或拆成更短的命令"),
+    STATE_UNCONFIRMED("state_change_unconfirmed", 75, "写入已提交但回读未确认目标状态：请核对权限或系统限制"),
     INTERNAL("internal", 1, "宿主内部错误：换一条路径，或把错误报告给用户"),
     ;
 

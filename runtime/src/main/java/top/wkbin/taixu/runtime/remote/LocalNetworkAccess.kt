@@ -3,6 +3,7 @@ package top.wkbin.taixu.runtime.remote
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
+import java.net.URI
 
 /**
  * Android 17（API 37）把局域网访问收进「附近的设备」运行时权限。
@@ -19,6 +20,25 @@ object LocalNetworkAccess {
     fun enforcedAt(sdkInt: Int): Boolean = sdkInt >= MIN_SDK
 
     fun isLanLiteral(host: String): Boolean = bindsUnderlyingLan(host)
+
+    fun extractHost(hostOrUrl: String): String {
+        val trimmed = hostOrUrl.trim()
+        if (trimmed.isEmpty()) return ""
+        val parsed = runCatching {
+            val withScheme = if ("://" in trimmed) trimmed else "http://$trimmed"
+            URI(withScheme).host
+        }.getOrNull()
+        if (!parsed.isNullOrBlank()) return parsed.removePrefix("[").removeSuffix("]")
+        val authority = trimmed.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#')
+            .substringAfterLast('@')
+        return if (authority.startsWith("[")) {
+            authority.substringAfter("[").substringBefore("]")
+        } else {
+            authority.substringBefore(':')
+        }
+    }
+
+    fun isLanEndpoint(hostOrUrl: String): Boolean = isLanLiteral(extractHost(hostOrUrl))
 }
 
 fun Context.needsLocalNetworkPermission(): Boolean =

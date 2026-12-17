@@ -9,6 +9,7 @@ class LlmRateLimitException(
     val quotaExhausted: Boolean = false,
     /** A started SSE stream must return to the turn runner to clear partial output before replay. */
     val allowImmediateKeyRotation: Boolean = true,
+    val httpCode: Int? = null,
 ) : IOException(message)
 
 /** Temporary upstream failure: retry without reducing context. */

@@ -18,6 +18,7 @@ enum class HarnessTool {
     @SerialName("host") HOST,
     @SerialName("download") DOWNLOAD,
     @SerialName("search_web") SEARCH_WEB,
+    @SerialName("fetch_url") FETCH_URL,
     @SerialName("memory") MEMORY,
     @SerialName("plan") PLAN,
     @SerialName("scratchpad") SCRATCHPAD,

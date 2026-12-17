@@ -15,7 +15,8 @@ class ToolchainRepairerTest {
 
         assertTrue(joined.contains("apt-get $opts update -y || true"))
         assertEquals(1, Regex("update -y").findAll(joined).count())
-        assertTrue(joined.contains("-f install -y --no-install-recommends"))
+        assertTrue(joined.contains("dpkg --configure -a"))
+        assertTrue(joined.contains("--fix-broken --no-remove install -y --no-install-recommends"))
         assertTrue(joined.contains("install -y --no-install-recommends strace || {"))
         assertTrue(joined.contains("install -y --no-install-recommends patchelf || {"))
         assertTrue(joined.contains("apt-get $opts install -y --no-install-recommends strace; }"))

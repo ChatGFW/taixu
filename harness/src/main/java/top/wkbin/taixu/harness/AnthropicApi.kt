@@ -354,16 +354,15 @@ internal class AnthropicApi(
                     top.wkbin.taixu.harness.diagnostics.PromptCacheBoundary.anthropicSystemElement(
                         prompt = systemPrompt.toString(),
                         cachingEnabled = model.capabilities.promptCaching,
-                        cacheControl = cacheControl(model),
+                        cacheControl = anthropicCacheControl(model),
                     ),
                 )
             }
             // 合并相邻的 user 消息：视觉直通会在 tool_result 之后紧跟一条图片 user 消息，
             // 而 Claude 要求 role 交替；合并后 tool_result 与 image 同处一条 user 消息。
             val normalizedMessages = mergeConsecutiveUserMessages(anthropicMessages)
-            // Prompt Caching 断点 3：倒数第二条「真实用户」消息（不含 tool_result 回包），
-            // 该消息及之前的历史在上一轮已完全确定，可全量命中前缀缓存。
-            applyUserCacheBreakpoint(model, normalizedMessages)
+            // Prompt Caching 断点 3：倒数第二条「真实用户」消息 + 末尾 tool_result，自动避开瞬态 image block。
+            applyAnthropicUserCacheBreakpoints(model, normalizedMessages)
             put("messages", JsonArray(normalizedMessages))
             // 仅 NATIVE 模式注入标准 tools；纯净模式与 JSON_TEXT / DISABLED 均不注入
             if (model.capabilities.nativeTools && dynamicTools.isNotEmpty()) {
@@ -378,7 +377,7 @@ internal class AnthropicApi(
                                     put("input_schema", definition.function.parameters)
                                     // Prompt Caching 断点 2：Tools 数组最后一个工具定义
                                     if (model.capabilities.promptCaching && toolIndex == dynamicTools.lastIndex) {
-                                        put("cache_control", cacheControl(model))
+                                        put("cache_control", anthropicCacheControl(model))
                                     }
                                 },
                             )
@@ -437,56 +436,6 @@ internal class AnthropicApi(
             }
         }
         return merged
-    }
-
-    /** cache_control 断点：默认 5 分钟 ephemeral；开启 1h TTL 时附加 ttl 字段。 */
-    private fun cacheControl(model: ModelConfig): JsonObject = buildJsonObject {
-        put("type", "ephemeral")
-        if (model.promptCacheTtl1h) put("ttl", "1h")
-    }
-
-    /**
-     * Prompt Caching 断点 3：给倒数第二条「真实用户」消息注入 cache_control。
-     * 真实用户消息 = role=user 且 content 含 text block（排除纯 tool_result 回包）。
-     */
-    private fun applyUserCacheBreakpoint(model: ModelConfig, messages: MutableList<JsonObject>) {
-        if (!model.capabilities.promptCaching) return
-        val realUserIndices = messages.indices.filter { index ->
-            val message = messages[index]
-            if (message["role"]?.jsonPrimitive?.contentOrNull != "user") return@filter false
-            val blocks = message["content"]?.jsonArray ?: return@filter false
-            // 排除纯 tool_result 回包，以及视觉直通产生的「tool_result + text + image」合并消息：
-            // 它们虽带 text block，但不是真正的用户轮，落到断点上会让缓存边界错位。
-            blocks.none { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "tool_result" } &&
-                blocks.any { it.jsonObject["type"]?.jsonPrimitive?.contentOrNull == "text" }
-        }
-        val last = messages.lastOrNull()
-        if (last?.get("role")?.jsonPrimitive?.content == "user" &&
-            last["content"]?.jsonArray?.lastOrNull()?.jsonObject?.get("type")?.jsonPrimitive?.content == "tool_result"
-        ) messages[messages.lastIndex] = injectCacheControlToMessage(last, model)
-        if (realUserIndices.size < 2) return
-        messages[realUserIndices[realUserIndices.size - 2]] =
-            injectCacheControlToMessage(messages[realUserIndices[realUserIndices.size - 2]], model)
-    }
-
-    /** 给消息 content 数组的最后一个 block 追加 cache_control:{"type":"ephemeral"}。 */
-    private fun injectCacheControlToMessage(message: JsonObject, model: ModelConfig): JsonObject {
-        val content = message["content"]?.jsonArray ?: return message
-        if (content.isEmpty()) return message
-        val cachedContent = JsonArray(
-            content.mapIndexed { index, block ->
-                if (index != content.lastIndex) {
-                    block
-                } else {
-                    JsonObject(
-                        block.jsonObject.toMutableMap().apply {
-                            this["cache_control"] = cacheControl(model)
-                        },
-                    )
-                }
-            },
-        )
-        return JsonObject(message.toMutableMap().apply { this["content"] = cachedContent })
     }
 
     /** 非 429/5xx 的 HTTP 错误：413 与上下文超限文案走可自愈类型，供引擎紧急压缩后重试。 */

@@ -286,22 +286,18 @@ internal class ChatApi(
             }
             put("messages", buildJsonArray {
                 effectiveMessages.forEach { msg ->
+                    val contentText = if (msg.role == "system") msg.content?.let(top.wkbin.taixu.harness.diagnostics.PromptCacheBoundary::stripMarker) else msg.content
                     add(buildJsonObject {
                         put("role", JsonPrimitive(msg.role))
                         if (msg.imageUrls.isNotEmpty()) {
                             put("content", buildJsonArray {
-                                if (!msg.content.isNullOrBlank()) {
-                                    add(buildJsonObject {
-                                        put("type", JsonPrimitive("text"))
-                                        put("text", JsonPrimitive(msg.content))
-                                    })
+                                if (!contentText.isNullOrBlank()) {
+                                    add(buildJsonObject { put("type", JsonPrimitive("text")); put("text", JsonPrimitive(contentText)) })
                                 }
                                 msg.imageUrls.forEach { url ->
                                     add(buildJsonObject {
                                         put("type", JsonPrimitive("image_url"))
-                                        put("image_url", buildJsonObject {
-                                            put("url", JsonPrimitive(url))
-                                        })
+                                        put("image_url", buildJsonObject { put("url", JsonPrimitive(url)) })
                                     })
                                 }
                             })
@@ -309,7 +305,7 @@ internal class ChatApi(
                             // Strict OpenAI-compatible gateways deserialize content as a required
                             // String; never omit it. Assistant tool-call turns legitimately have no
                             // text, so send an empty string instead.
-                            put("content", JsonPrimitive(msg.content ?: ""))
+                            put("content", JsonPrimitive(contentText ?: ""))
                         }
                         msg.reasoning_content?.let { put("reasoning_content", JsonPrimitive(it)) }
                         msg.tool_call_id?.let { put("tool_call_id", JsonPrimitive(it)) }
@@ -615,19 +611,9 @@ class ProviderClient internal constructor(
                 .toList()
         }
 
-        /** Anthropic 协议自动识别：官方域名或厂商名含 anthropic/claude。 */
-        fun inferProtocol(baseUrl: String, provider: String): ApiProtocol {
-            val host = runCatching { URI(baseUrl.trim()).host?.lowercase() }.getOrNull().orEmpty()
-            val providerLower = provider.lowercase()
-            return if (host == "api.anthropic.com" ||
-                providerLower.contains("anthropic") ||
-                providerLower.contains("claude")
-            ) {
-                ApiProtocol.ANTHROPIC
-            } else {
-                ApiProtocol.OPENAI
-            }
-        }
+        /** 根据 Base URL 与厂商标识自动识别协议（Anthropic / Gemini 原生 / OpenAI 兼容）。 */
+        fun inferProtocol(baseUrl: String, provider: String): ApiProtocol =
+            ProtocolInference.inferApiProtocol(baseUrl, provider)
         /**
          * 检测响应体是否不像 JSON —— 用于在 [formatHttpErrorMessage] /
          * ChatApi / AnthropicApi 的解析前短路，避免把 HTML / 纯文本 /
@@ -709,7 +695,7 @@ class ProviderClient internal constructor(
                     ZonedDateTime.parse(retryAfter?.trim().orEmpty(), DateTimeFormatter.RFC_1123_DATE_TIME)
                         .toEpochSecond() - System.currentTimeMillis() / 1000L
                 }.getOrNull()?.takeIf { it > 0 }?.coerceAtMost(300L)
-            return LlmRateLimitException(message, retrySeconds, quotaExhausted, allowImmediateKeyRotation = true)
+            return LlmRateLimitException(message, retrySeconds, quotaExhausted, allowImmediateKeyRotation = true, httpCode = code)
         }
 
         /** 5xx 上游临时故障（如 Cloudflare 524 origin timeout）：包装为可退避重试的 IOException。 */
@@ -852,7 +838,7 @@ class ProviderClient internal constructor(
             ),
             HostCapabilityDirectory.directHostTool(),
             RemoteContentTools.DOWNLOAD,
-            RemoteContentTools.SEARCH_WEB,
+            RemoteContentTools.SEARCH_WEB, RemoteContentTools.FETCH_URL,
             ApiToolDefinition(
                 function = ApiFunctionDefinition(
                     name = "memory",

@@ -44,6 +44,7 @@ internal fun toolName(tool: HarnessTool, rawToolName: String? = null): String =
         HarnessTool.HOST -> "host"
         HarnessTool.DOWNLOAD -> "download"
         HarnessTool.SEARCH_WEB -> "search_web"
+        HarnessTool.FETCH_URL -> "fetch_url"
         HarnessTool.MEMORY -> "memory"
         HarnessTool.PLAN -> "plan"
         HarnessTool.SCRATCHPAD -> "scratchpad"

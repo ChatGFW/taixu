@@ -2,6 +2,8 @@ package top.wkbin.taixu.harness
 
 import kotlinx.serialization.json.JsonObject
 import top.wkbin.taixu.harness.directory.CapabilityToolGateway
+import top.wkbin.taixu.harness.webfetch.FetchUrlToolBackend
+import top.wkbin.taixu.harness.webfetch.FetchUrlToolRequest
 
 /**
  * 单次工具派发所需的上下文：由管道层 [ToolExecutor] 在 Schema 归一化后组装，
@@ -42,6 +44,7 @@ internal class ToolRouting(
     private val promptAssetToolBackend: PromptAssetToolBackend,
     private val capabilityToolGateway: CapabilityToolGateway,
     private val searchRedactor: suspend (String, String) -> (String) -> String = { _, _ -> { it } },
+    private val fetchUrlToolBackend: FetchUrlToolBackend? = null,
 ) {
     private val routes: Map<HarnessTool, ToolRouteFn> = buildRoutes()
 
@@ -90,6 +93,10 @@ internal class ToolRouting(
             },
             HarnessTool.SEARCH_WEB to { ctx ->
                 searchWebToolBackend.execute(SearchWebToolRequest(ctx.args, ctx.sessionId, ctx.workspace, ctx.progressReporter, ctx.metadata))
+            },
+            HarnessTool.FETCH_URL to { ctx ->
+                fetchUrlToolBackend?.execute(FetchUrlToolRequest(ctx.args, ctx.sessionId, ctx.progressReporter))
+                    ?: (false to "fetch_url 后端未初始化")
             },
             // 内建服务转发（记忆/计划/草稿、子智能体、构建脚本、渲染面）统一委托 HarnessServiceToolBackend。
             HarnessTool.MEMORY to service,

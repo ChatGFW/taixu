@@ -7,6 +7,7 @@ import top.wkbin.taixu.harness.ChatApi
 import top.wkbin.taixu.harness.ResponsesApi
 import top.wkbin.taixu.harness.AnthropicApi
 import top.wkbin.taixu.harness.core.LlmApi
+import top.wkbin.taixu.harness.gemini.GeminiApi
 import top.wkbin.taixu.harness.workflow.DelayNodeExecutor
 import top.wkbin.taixu.plugin.api.*
 
@@ -17,6 +18,7 @@ fun builtinHarnessPlugins(): List<HarnessPlugin> = listOf(HarnessPlugin(
         PluginExtension("chat", PluginExtensionPoint.PROVIDER),
         PluginExtension("responses", PluginExtensionPoint.PROVIDER),
         PluginExtension("anthropic", PluginExtensionPoint.PROVIDER),
+        PluginExtension("gemini", PluginExtensionPoint.PROVIDER),
         PluginExtension("delay", PluginExtensionPoint.WORKFLOW),
         PluginExtension("text-result", PluginExtensionPoint.WORKFLOW),
     )),
@@ -27,6 +29,7 @@ fun builtinHarnessPlugins(): List<HarnessPlugin> = listOf(HarnessPlugin(
         PluginProvider("chat", LlmApi.OPENAI_COMPLETIONS) { client, json -> ChatApi(client, json) },
         PluginProvider("responses", LlmApi.OPENAI_RESPONSES) { client, json -> ResponsesApi(client, json) },
         PluginProvider("anthropic", LlmApi.ANTHROPIC_MESSAGES) { client, json -> AnthropicApi(client, json) },
+        PluginProvider("gemini", LlmApi.GEMINI_GENERATE_CONTENT) { client, json -> GeminiApi(client, json) },
     ),
     workflows = listOf(PluginWorkflow("delay") { DelayNodeExecutor() }),
     nodes = listOf(PluginWorkflowNode("text-result", "将指定文字作为节点结果输出。",

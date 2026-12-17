@@ -31,13 +31,16 @@ class AgentModelDiscovery(
         }
         val targetUrl = ProviderEndpointPolicy.normalizeUrl(url)
         require(targetUrl.isNotBlank() && ProviderEndpointPolicy.isSafeBaseUrl(targetUrl)) { "模型发现地址不安全或为空" }
-        val isAnthropic = provider.protocol == ProviderProtocol.ANTHROPIC ||
+        val isGemini = provider.protocol == ProviderProtocol.GEMINI ||
+            (targetUrl.contains("generativelanguage.googleapis.com") && !targetUrl.contains("/openai"))
+        val isAnthropic = !isGemini && (provider.protocol == ProviderProtocol.ANTHROPIC ||
             targetUrl.contains("api.anthropic.com") ||
             provider.name.contains("anthropic", ignoreCase = true) ||
-            provider.name.contains("claude", ignoreCase = true)
+            provider.name.contains("claude", ignoreCase = true))
         val request = Request.Builder().url(targetUrl)
             .apply {
                 when {
+                    isGemini -> if (!apiKey.isNullOrBlank()) header("x-goog-api-key", apiKey)
                     isAnthropic -> {
                         // Anthropic 模型列表接口用 x-api-key 而非 Bearer
                         if (!apiKey.isNullOrBlank()) header("x-api-key", apiKey)
@@ -65,7 +68,8 @@ class AgentModelDiscovery(
                 root["data"]?.jsonArray?.mapNotNull { it.jsonObject["id"]?.jsonPrimitive?.content }
                     ?: root["models"]?.jsonArray?.mapNotNull { item ->
                         val obj = item.jsonObject
-                        obj["name"]?.jsonPrimitive?.content ?: obj["model"]?.jsonPrimitive?.content
+                        val raw = obj["name"]?.jsonPrimitive?.content ?: obj["model"]?.jsonPrimitive?.content
+                        if (isGemini) raw?.removePrefix("models/") else raw
                     }.orEmpty()
             }.getOrElse { cause ->
                 throw ModelDiscoveryResponseException("模型接口返回的 JSON 结构不符合预期", cause)

@@ -28,7 +28,10 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import top.wkbin.taixu.core.tools.ProviderProtocol
 import top.wkbin.taixu.core.tools.AgentConnectionThreeWayProbe
+import top.wkbin.taixu.core.tools.ConnectionProbeOutcome
 import top.wkbin.taixu.core.tools.ConnectionThreeWayResult
+import top.wkbin.taixu.harness.oauth.ProviderOAuthManager
+import top.wkbin.taixu.ui.components.previewOrNull
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
@@ -51,6 +54,7 @@ internal fun ModelConnectionThreeWayPanel(
     modifier: Modifier = Modifier,
 ) {
     val probe = koinInject<AgentConnectionThreeWayProbe>()
+    val oauthManager = previewOrNull { koinInject<ProviderOAuthManager>() }
     val scope = rememberCoroutineScope()
     var running by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<ConnectionThreeWayResult?>(null) }
@@ -61,7 +65,21 @@ internal fun ModelConnectionThreeWayPanel(
                 running = true
                 result = null
                 scope.launch {
-                    result = probe.test(baseUrl, model, apiKey.takeIf { it.isNotBlank() }, useResponsesApi, protocol, providerName)
+                    val oauthProvider = SettingsOAuthBridge.resolveProvider(providerName, baseUrl)
+                    result = if (oauthProvider != null) {
+                        runCatching { SettingsOAuthBridge.resolveProbeAuth(oauthManager, oauthProvider, baseUrl) }
+                            .fold(
+                                onSuccess = { auth ->
+                                    probe.test(baseUrl, model, auth.accessToken, auth.useResponsesApi, protocol, providerName, auth.extraHeaders, disableRedirects = true)
+                                },
+                                onFailure = { err ->
+                                    val msg = err.message ?: "请先登录 ${oauthProvider.displayName}"
+                                    ConnectionThreeWayResult(ConnectionProbeOutcome(false, msg), ConnectionProbeOutcome(false, msg), ConnectionProbeOutcome(false, msg))
+                                },
+                            )
+                    } else {
+                        probe.test(baseUrl, model, apiKey.takeIf { it.isNotBlank() }, useResponsesApi, protocol, providerName)
+                    }
                     running = false
                 }
             },

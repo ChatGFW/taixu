@@ -192,7 +192,7 @@ class VirtualDisplayCoordinator(
         }
     }
 
-    private suspend fun resolveForegroundAppPackage(sessionId: String): String? {
+    suspend fun resolveForegroundAppPackage(sessionId: String): String? {
         val treePkg = runCatching { observeDisplayTree(sessionId, onlyInteractive = false)?.packageName }.getOrNull()
         if (isExternalAppPackage(treePkg)) return treePkg!!.trim()
         val remembered = lastLaunchedPackages[sessionId]

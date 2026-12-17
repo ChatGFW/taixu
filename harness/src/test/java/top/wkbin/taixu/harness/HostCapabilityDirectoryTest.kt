@@ -44,7 +44,7 @@ class HostCapabilityDirectoryTest {
         "virtual_screen_click", "virtual_screen_double_click", "virtual_screen_long_press",
         "virtual_screen_swipe", "virtual_screen_scroll", "virtual_screen_key", "virtual_screen_back",
         "virtual_screen_input_text", "virtual_screen_set_text", "virtual_screen_wait",
-        "virtual_screen_close", "virtual_screen_show", "virtual_screen_hide", "virtual_screen_task",
+        "virtual_screen_close", "virtual_screen_show", "virtual_screen_hide", "virtual_screen_present_to_user", "virtual_screen_task",
     )
 
     private fun capabilityArgs(tool: String, vararg arguments: Pair<String, String>) = buildJsonObject {

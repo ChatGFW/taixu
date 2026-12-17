@@ -55,3 +55,16 @@
 -dontwarn org.osgi.framework.**
 -dontwarn org.slf4j.**
 -dontwarn javax.annotation.**
+
+# ── Release 日志裁剪（借鉴 Eta / Android R8 附加规则）────────────────────
+# 仅删除太墟自有代码中的 Android VERBOSE/DEBUG 调用；保留 INFO/WARN/ERROR。
+-maximumremovedandroidloglevel 3 class top.wkbin.taixu.** { *; }
+
+# 惰性 debug supplier 为纯观察 API（严禁在 lambda 中写业务副作用），Release 整次裁剪。
+-assumenosideeffects class top.wkbin.taixu.core.common.logging.AppLogger {
+    public void d(kotlin.jvm.functions.Function0);
+    public void d(java.lang.Throwable, kotlin.jvm.functions.Function0);
+}
+
+# === RaTeX 原生矢量公式（AAR 无内置 consumer rules，防御性保活） ===
+-keep class io.ratex.** { *; }

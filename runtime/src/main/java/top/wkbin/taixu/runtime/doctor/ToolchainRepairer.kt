@@ -109,8 +109,9 @@ class ToolchainRepairer(
                 log("准备步骤告警: ${result.stderr.ifBlank { result.stdout }.takeLast(200)}")
             }
         }
-        log("==> apt-get update")
+        log("==> apt-get update 与自愈检查")
         linuxRuntime.execute(ShellCommand(commandLine = aptUpdateLine(aptOpts), timeoutMs = STEP_TIMEOUT_MS))
+        linuxRuntime.execute(ShellCommand(commandLine = aptSelfHealLine(aptOpts), timeoutMs = STEP_TIMEOUT_MS))
         targets.forEach { (probeId, packages) ->
             packages.forEach { pkg ->
                 log("==> 安装 $pkg")
@@ -157,9 +158,15 @@ class ToolchainRepairer(
         fun aptUpdateLine(aptOpts: String): String =
             "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts update -y || true"
 
+        fun aptSelfHealLine(aptOpts: String): String =
+            "if [ -n \"${'$'}(dpkg --audit 2>/dev/null)\" ] || ! apt-get check >/dev/null 2>&1; then " +
+                "DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold 2>/dev/null || true; " +
+                "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts --fix-broken --no-remove install -y || true; fi"
+
         fun aptInstallLine(aptOpts: String, pkg: String): String =
             "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $pkg || { " +
-                "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts -f install -y --no-install-recommends && " +
+                "DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold && " +
+                "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts --fix-broken --no-remove install -y --no-install-recommends && " +
                 "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $pkg; }"
     }
 }

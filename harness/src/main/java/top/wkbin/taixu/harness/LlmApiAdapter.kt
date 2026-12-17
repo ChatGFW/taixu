@@ -41,7 +41,7 @@ internal class LlmApiRegistry(adapters: List<LlmApiAdapter>, providerOverrides: 
 
     companion object {
         fun builtIn(client: OkHttpClient, json: Json): LlmApiRegistry = LlmApiRegistry(
-            listOf(ChatApi(client, json), ResponsesApi(client, json), AnthropicApi(client, json)),
+            listOf(ChatApi(client, json), ResponsesApi(client, json), AnthropicApi(client, json), top.wkbin.taixu.harness.gemini.GeminiApi(client, json)),
         )
     }
 }

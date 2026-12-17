@@ -14,7 +14,11 @@ class ExternalProviderConnectionProbe(private val plugins: HarnessPluginRegistry
         val adapter = plugins.providerOverrides(client, json).entries.singleOrNull { it.key.second == providerId }?.value
             ?: error("外部 Provider 不存在或尚未安装")
         val config = ModelConfig(providerId, providerId, model, "https://plugin.invalid", null,
-            protocol = if (adapter.api == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+            protocol = when (adapter.api) {
+                LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC
+                LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI
+                else -> ApiProtocol.OPENAI
+            },
             responseApiEnabled = adapter.api == LlmApi.OPENAI_RESPONSES)
         val result = adapter.chat(config, listOf(ApiMessage("user", "Reply with OK")))
         check(!result.isBlankResponse) { "外部 Provider 未返回有效结果" }

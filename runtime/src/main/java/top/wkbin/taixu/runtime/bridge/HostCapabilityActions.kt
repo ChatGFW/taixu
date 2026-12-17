@@ -125,15 +125,41 @@ internal class HostCapabilityActions(
         if (value.length > MAX_SETTING_VALUE_CHARS || '\u0000' in value) {
             return rejected(HostFailure.USAGE, "设置值不超过 $MAX_SETTING_VALUE_CHARS 字符且不含 NUL")
         }
+        val target = "settings.$ns.$safeKey"
+        val hasShell = privilegeManager.getPrivilegeInfo().let {
+            it.mode != top.wkbin.taixu.core.model.ExecutionMode.PROOT && it.modeActive && (it.shizukuAvailable || it.rootAvailable)
+        }
+        val before = when {
+            hasShell -> readSettingShell(ns, safeKey)
+            ns == "system" -> privilegeManager.readSystemSetting(safeKey)
+            else -> null
+        }
         // system 命名空间优先走 ContentResolver（需 WRITE_SETTINGS，免 shell 转义）；
         // secure/global 第三方应用拿不到写权限，只能走特权 shell。
-        if (ns == "system" && privilegeManager.writeSystemSetting(safeKey, value)) {
-            return Outcome.Ok("settings put system $safeKey 已生效")
+        val wroteViaApi = ns == "system" && privilegeManager.writeSystemSetting(safeKey, value)
+        if (!wroteViaApi) {
+            requireShell()?.let { return it }
+            val result = privilegeManager.executeShellCommand("settings put $ns $safeKey ${shellQuote(value)}")
+            if (!result.success) return shellFailure(result)
         }
-        requireShell()?.let { return it }
-        val result = privilegeManager.executeShellCommand("settings put $ns $safeKey ${shellQuote(value)}")
-        if (!result.success) return shellFailure(result)
-        return Outcome.Ok("settings put $ns $safeKey 已提交")
+        val report = if (!hasShell) {
+            StateVerification.pollReadback(target, before, value) { privilegeManager.readSystemSetting(safeKey) }
+        } else {
+            StateVerification.pollReadback(target, before, value) { readSettingShell(ns, safeKey) }
+        }
+        return if (report.verified) Outcome.Ok(report.formatForAgent())
+        else rejected(HostFailure.STATE_UNCONFIRMED, report.formatForAgent())
+    }
+
+    private suspend fun readSettingShell(ns: String, safeKey: String): String? =
+        privilegeManager.executeShellCommand("settings get $ns $safeKey").takeIf { it.success }?.stdout
+
+    private suspend fun readAppStateShell(pkg: String): String? {
+        val installed = privilegeManager.executeShellCommand("pm list packages ${shellQuote(pkg)}")
+        if (!installed.success || installed.stdout.lineSequence().none { it.trim() == "package:$pkg" }) return null
+        val disabled = privilegeManager.executeShellCommand("pm list packages -d ${shellQuote(pkg)}")
+        if (!disabled.success) return null
+        return if (disabled.stdout.lineSequence().any { it.trim() == "package:$pkg" }) "disabled" else "enabled"
     }
 
     // ============================ 应用 ============================
@@ -159,10 +185,14 @@ internal class HostCapabilityActions(
     suspend fun appFreeze(packageName: String, freeze: Boolean): Outcome {
         val pkg = sanitizePackage(packageName) ?: return rejected(HostFailure.USAGE, USAGE_PACKAGE)
         requireShell()?.let { return it }
+        val before = readAppStateShell(pkg)
+        val expected = if (freeze) "disabled" else "enabled"
         val command = if (freeze) "pm disable-user --user 0 $pkg" else "pm enable $pkg"
         val result = privilegeManager.executeShellCommand(command)
         if (!result.success) return shellFailure(result)
-        return Outcome.Ok(if (freeze) "$pkg 已冻结" else "$pkg 已恢复")
+        val report = StateVerification.pollReadback("package.$pkg.state", before, expected) { readAppStateShell(pkg) }
+        return if (report.verified) Outcome.Ok(report.formatForAgent())
+        else rejected(HostFailure.STATE_UNCONFIRMED, report.formatForAgent())
     }
 
     // ============================ 屏幕 ============================

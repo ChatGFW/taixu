@@ -75,6 +75,7 @@ internal fun McpServerEditorDialog(
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val withLanPermission = rememberLanUrlPermission()
     val pathManager = previewOrNull { koinInject<RuntimePathManager>() }
     var scanningSandbox by remember { mutableStateOf(false) }
 
@@ -129,7 +130,11 @@ internal fun McpServerEditorDialog(
                             isEnabled = initial?.isEnabled ?: true,
                             isBuiltin = initial?.isBuiltin ?: false,
                         )
-                        onSave(edited)
+                        if (transport == McpTransportType.SSE) {
+                            withLanPermission(edited.serverUrl) { onSave(edited) }
+                        } else {
+                            onSave(edited)
+                        }
                     },
                     enabled = valid,
                 ) {

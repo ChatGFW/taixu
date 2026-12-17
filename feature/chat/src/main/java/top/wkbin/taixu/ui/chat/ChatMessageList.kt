@@ -222,7 +222,7 @@ internal fun ChatMessageList(
                                     // 思考已作为链内步骤渲染时，气泡不再重复展示。
                                     message = if (item.showReasoning) message else message.copy(reasoning = null),
                                     defaultExpanded = thinkingExpanded,
-                                    live = thinkingLive && message.id == liveThinkingMessageId,
+                                    live = isAssistantMessageStreaming(running, thinkingLive, message.id, message.totalMs != null, liveThinkingMessageId, lastAssistantMessageId, item.rawIndex, lastInputIndex),
                                     showRegenerate = !running && message.id == lastAssistantMessageId, prominentActions = message.id in toolbarIds,
                                     onRegenerate = onRegenerate,
                                     onCreateBranch = { onCreateBranch(message.id) },

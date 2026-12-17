@@ -30,7 +30,7 @@ class ContextProjectionProtocolTest(private val protocol: LlmApi, private val mo
             ) } + UserMessage("next", 5, "continue")
             val messages = ApiMessageProjector.project(ContextWindowPolicy.projectForUsage(source, true), mode, false)
             val model = ModelConfig("test", "custom", "test", server.url("/v1").toString(), null,
-                protocol = if (protocol == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+                protocol = when (protocol) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
                 responseApiEnabled = protocol == LlmApi.OPENAI_RESPONSES, toolCallMode = mode)
             server.enqueue(MockResponse().setBody(reply()))
             val result = ProviderTransport(OkHttpClient(), Json { ignoreUnknownKeys = true })
@@ -42,7 +42,7 @@ class ContextProjectionProtocolTest(private val protocol: LlmApi, private val mo
             assertTrue(body.contains("history_read"))
             assertTrue(body.contains("a.kt"))
             val parsed = Json.parseToJsonElement(body).jsonObject
-            assertNotNull(if (protocol == LlmApi.OPENAI_RESPONSES) parsed["input"] else parsed["messages"])
+            assertNotNull(when (protocol) { LlmApi.OPENAI_RESPONSES -> parsed["input"]; LlmApi.GEMINI_GENERATE_CONTENT -> parsed["contents"]; else -> parsed["messages"] })
             assertEquals(1, server.requestCount)
         }
     }
@@ -51,7 +51,7 @@ class ContextProjectionProtocolTest(private val protocol: LlmApi, private val mo
         MockWebServer().use { server ->
             server.start()
             val model = ModelConfig("test", "custom", "test", server.url("/v1").toString(), null,
-                protocol = if (protocol == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+                protocol = when (protocol) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
                 responseApiEnabled = protocol == LlmApi.OPENAI_RESPONSES, toolCallMode = mode)
             // JSON control escaping expands one character into six wire bytes.
             val messages = listOf(ApiMessage("user", "payload:" + "\u0001".repeat(750_000)))
@@ -70,6 +70,7 @@ class ContextProjectionProtocolTest(private val protocol: LlmApi, private val mo
         LlmApi.OPENAI_COMPLETIONS -> "data: {\"choices\":[{\"delta\":{\"content\":\"done\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
         LlmApi.OPENAI_RESPONSES -> "data: {\"type\":\"response.output_text.delta\",\"delta\":\"done\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
         LlmApi.ANTHROPIC_MESSAGES -> "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"done\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"
+        LlmApi.GEMINI_GENERATE_CONTENT -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"done\"}]},\"finishReason\":\"STOP\"}]}\n\n"
     }
 
     companion object {

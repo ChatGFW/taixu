@@ -9,4 +9,5 @@ data class MdList(val ordered: Boolean, val items: List<String>) : MdBlock
 data class MdQuote(val lines: List<String>) : MdBlock
 data class MdTable(val headers: List<String>, val rows: List<List<String>>) : MdBlock
 data class MdRemoteMedia(val url: String, val description: String) : MdBlock
+data class MdMathBlock(val latex: String, val rawSource: String) : MdBlock
 object MdHr : MdBlock

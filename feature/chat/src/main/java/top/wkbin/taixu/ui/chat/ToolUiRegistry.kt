@@ -86,6 +86,7 @@ internal fun defaultToolStepTitle(call: ToolCall): String = when (call.tool) {
         HarnessTool.HOST -> R.string.chat_action_host
         HarnessTool.DOWNLOAD -> R.string.chat_action_download
         HarnessTool.SEARCH_WEB -> R.string.chat_action_search_web
+        HarnessTool.FETCH_URL -> R.string.chat_action_fetch_url
         HarnessTool.MEMORY -> R.string.chat_action_memory
         HarnessTool.PLAN -> R.string.chat_action_plan
         HarnessTool.SCRATCHPAD -> R.string.chat_action_scratchpad

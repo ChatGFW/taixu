@@ -26,6 +26,17 @@ class McpToolMountResolver(
     /** Bot 级能力白名单：null = 不限制；设置后仅白名单内服务可被该会话挂载。 */
     private val capabilityScope: BotCapabilityScope? = null,
 ) {
+    private val sessionLock = Any()
+    private val sessionMounted = object : LinkedHashMap<String, List<McpToolInfo>>(MAX_TRACKED_SESSIONS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<McpToolInfo>>?): Boolean =
+            size > MAX_TRACKED_SESSIONS
+    }
+
+    fun clearSession(sessionId: String) {
+        if (sessionId.isBlank()) return
+        synchronized(sessionLock) { sessionMounted.remove(sessionId) }
+    }
+
     suspend fun resolve(sessionId: String, messages: List<HarnessMessage>, model: ModelConfig): ModelConfig {
         val userMessages = messages.filterIsInstance<UserMessage>()
         val latest = userMessages.lastOrNull() ?: return model
@@ -51,7 +62,16 @@ class McpToolMountResolver(
             server.id to mcpManager.cachedToolsOf(server.id)
         }
         val allowedTools = candidates.associate { it.id to capabilityScope?.allowedMcpTools(sessionId, it.id) }
-        val mounted = selectMountedTools(candidates, policies.snapshot(), toolsByServer, allowedTools)
+        val selected = selectMountedTools(candidates, policies.snapshot(), toolsByServer, allowedTools)
+        val mounted = if (sessionId.isBlank()) {
+            selected
+        } else {
+            synchronized(sessionLock) {
+                val merged = mergeSessionMountedTools(sessionMounted[sessionId].orEmpty(), selected)
+                if (merged.isNotEmpty()) sessionMounted[sessionId] = merged else sessionMounted.remove(sessionId)
+                merged
+            }
+        }
         val mountedModel = model.copy(
             dynamicMcpTools = mounted,
             fallbackCandidates = model.fallbackCandidates.map { it.copy(dynamicMcpTools = mounted) },
@@ -59,6 +79,29 @@ class McpToolMountResolver(
         capabilityWriter.writeIfMentioned(sessionId, latest.id, latestMentions, mountedModel)
         return mountedModel
     }
+}
+
+/**
+ * 会话内工具目录前缀保序合并：
+ * - 按最新白名单/启用状态过滤旧挂载集合，确保 Bot 权限撤销或服务禁用后不再暴露已撤销工具；
+ * - 对仍然有效的工具保持原有前缀顺序并更新为最新 Schema（维持前缀缓存稳定），新增工具追加至末尾。
+ */
+internal fun mergeSessionMountedTools(
+    previous: List<McpToolInfo>,
+    candidate: List<McpToolInfo>,
+): List<McpToolInfo> {
+    if (candidate.isEmpty()) return emptyList()
+    if (previous.isEmpty()) return candidate
+    val candidateByKey = candidate.associateBy { it.serverId to it.name }
+    val merged = previous.mapNotNull { candidateByKey[it.serverId to it.name] }.toMutableList()
+    val seen = merged.mapTo(HashSet()) { it.serverId to it.name }
+    for (tool in candidate) {
+        if (merged.size >= MAX_TOTAL_TOOLS) break
+        if (seen.add(tool.serverId to tool.name)) {
+            merged += tool
+        }
+    }
+    return merged
 }
 
 /** 纯选择逻辑：服务器与工具都按名称稳定排序，先按工具策略过滤，再套用挂载上限。 */
@@ -83,6 +126,7 @@ internal fun selectMountedTools(
     return mounted
 }
 
+private const val MAX_TRACKED_SESSIONS = 64
 private const val MAX_MOUNTED_SERVERS = 3
 private const val MAX_TOOLS_PER_SERVER = 24
 private const val MAX_TOTAL_TOOLS = 48

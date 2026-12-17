@@ -1,7 +1,7 @@
 package top.wkbin.taixu.harness.core
 
 /** Wire format is selected per model, independently of the provider's name. */
-enum class LlmApi { OPENAI_COMPLETIONS, OPENAI_RESPONSES, ANTHROPIC_MESSAGES }
+enum class LlmApi { OPENAI_COMPLETIONS, OPENAI_RESPONSES, ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT }
 
 /** Effective capabilities supplied by a catalog or explicit model configuration. */
 data class ModelCapabilities(

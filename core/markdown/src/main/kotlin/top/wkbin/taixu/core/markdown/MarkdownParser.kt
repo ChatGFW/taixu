@@ -1,6 +1,7 @@
 package top.wkbin.taixu.core.markdown
 
 private val headingRegex = Regex("^\\s*(#{1,6})\\s+(.+?)\\s*#*\\s*$")
+private val singleLineMathRegex = Regex("^\\s*\\$\\$(.+?)\\$\\$\\s*$")
 private val orderedListRegex = Regex("^\\s*\\d+\\.\\s+(.*)$")
 private val unorderedListRegex = Regex("^\\s*[-*+]\\s+(.*)$")
 private val hrRegex = Regex("^\\s*(?:-{3,}|\\*{3,}|_{3,})\\s*$")
@@ -64,12 +65,15 @@ fun parseMarkdownBlocks(md: String, cache: Boolean = true): List<MdBlock> {
 }
 
 private fun parseRawBlocks(md: String): List<MdBlock> {
-    val lines = md.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    val normalized = TexMathDelimiters.normalize(md.replace("\r\n", "\n").replace("\r", "\n"))
+    val lines = normalized.split("\n")
     val blocks = mutableListOf<MdBlock>()
     var i = 0
     while (i < lines.size) {
         val line = lines[i]
         val trimmed = line.trimStart()
+        val singleMath = parseSingleLineMath(line)
+        val multiMathEnd = if (singleMath == null) findMultiLineMathEnd(lines, i) else null
         when {
             trimmed.startsWith("```") -> {
                 val lang = trimmed.removePrefix("```").trim()
@@ -80,6 +84,16 @@ private fun parseRawBlocks(md: String): List<MdBlock> {
                 }
                 i++ // skip closing fence
                 blocks.add(MdCodeBlock(lang, code.joinToString("\n").trim('\n')))
+            }
+            singleMath != null -> {
+                blocks.add(singleMath)
+                i++
+            }
+            multiMathEnd != null -> {
+                val body = lines.subList(i + 1, multiMathEnd).joinToString("\n").trim()
+                val rawSource = lines.subList(i, multiMathEnd + 1).joinToString("\n").trim()
+                blocks.add(MdMathBlock(latex = body, rawSource = rawSource))
+                i = multiMathEnd + 1
             }
             markdownImageRegex.matches(line) -> {
                 val match = markdownImageRegex.matchEntire(line)!!
@@ -140,6 +154,8 @@ private fun parseRawBlocks(md: String): List<MdBlock> {
                     val l = lines[i]
                     val t = l.trimStart()
                     if (l.isBlank() ||
+                        parseSingleLineMath(l) != null ||
+                        findMultiLineMathEnd(lines, i) != null ||
                         headingRegex.matches(l.trim()) ||
                         hrRegex.matches(l) ||
                         isTableStart(lines, i) ||
@@ -228,6 +244,34 @@ private fun extractInlineMedia(text: String): List<MdBlock> {
 
 // ---------- 行内渲染 ----------
 
+
+private fun parseSingleLineMath(line: String): MdMathBlock? {
+    val match = singleLineMathRegex.matchEntire(line) ?: return null
+    val inner = match.groupValues[1]
+    if (inner.isBlank()) return null
+    var idx = 0
+    while (idx + 1 < inner.length) {
+        if (inner[idx] == '\\') {
+            idx += 2
+            continue
+        }
+        if (inner[idx] == '$' && inner[idx + 1] == '$') return null
+        idx += 1
+    }
+    return MdMathBlock(latex = inner.trim(), rawSource = line.trim())
+}
+
+private fun findMultiLineMathEnd(lines: List<String>, start: Int): Int? {
+    if (lines[start].trim() != "$$") return null
+    var hasNonBlank = false
+    for (j in (start + 1) until lines.size) {
+        val trimmed = lines[j].trim()
+        if (trimmed.startsWith("```")) return null
+        if (trimmed == "$$") return j.takeIf { hasNonBlank }
+        if (trimmed.isNotEmpty()) hasNonBlank = true
+    }
+    return null
+}
 
 private fun splitRow(line: String): List<String> =
     line.trim().trim('|').split("|").map { it.trim() }

@@ -42,7 +42,7 @@ internal fun providerStreamError(body: String, allowImmediateKeyRotation: Boolea
         kinds.any { it in setOf("rate_limit_exceeded", "rate_limit_error", "rate_limit", "429",
             "insufficient_quota", "quota_exceeded", "quota_exhausted", "resource_exhausted") } ->
             ProviderClient.rateLimitException(429, body, null)
-        kinds.any { it in setOf("overloaded_error", "server_error", "api_error", "internal_server_error") } ->
+        kinds.any { it in setOf("overloaded_error", "server_error", "api_error", "internal_server_error", "unavailable", "503") } ->
             ProviderClient.transientHttpException(503, body, null)
         else -> ProviderClient.contextOverflowException(400, body)
     }
@@ -52,7 +52,7 @@ internal fun providerStreamError(body: String, allowImmediateKeyRotation: Boolea
     val message = "上游流内错误：" + rawMsg.substring(0, safePrefixEnd(rawMsg, 300))
     return when (classified) {
         is LlmRateLimitException -> LlmRateLimitException(message, classified.retryAfterSeconds,
-            classified.quotaExhausted, allowImmediateKeyRotation = allowImmediateKeyRotation)
+            classified.quotaExhausted, allowImmediateKeyRotation = allowImmediateKeyRotation, httpCode = classified.httpCode)
         is TransientHttpException -> TransientHttpException(message, classified.httpCode, classified.retryAfterSeconds)
         is LlmContextOverflowException -> LlmContextOverflowException(message)
         is LlmInvalidOutputTokensException -> LlmInvalidOutputTokensException(message)
