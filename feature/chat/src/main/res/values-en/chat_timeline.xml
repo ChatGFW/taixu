@@ -29,6 +29,7 @@
     <string name="chat_action_twin_read">Read twin screen</string>
     <string name="chat_action_download">Download file</string>
     <string name="chat_action_search_web">Web search</string>
+    <string name="chat_action_fetch_url">Fetch web page</string>
     <string name="chat_outline_title">Outline</string>
     <string name="chat_outline_search_hint">Search messages…</string>
     <string name="chat_outline_empty">No matching messages</string>

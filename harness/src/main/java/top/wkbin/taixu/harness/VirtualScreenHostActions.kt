@@ -13,8 +13,13 @@ import kotlinx.serialization.json.jsonPrimitive
 import top.wkbin.taixu.runtime.gui.GuiKey
 import top.wkbin.taixu.runtime.gui.GuiPrimitive
 import top.wkbin.taixu.runtime.gui.ScrollDirection
+import top.wkbin.taixu.runtime.privilege.PrivilegeManager
+import top.wkbin.taixu.runtime.virtualdisplay.DisplayRoutingPolicy
+import top.wkbin.taixu.runtime.virtualdisplay.DisplayTargetMode
 import top.wkbin.taixu.runtime.virtualdisplay.TwinPhonePresence
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayCoordinator
+import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayGuard
+import top.wkbin.taixu.runtime.virtualdisplay.VirtualDisplayHandoff
 import top.wkbin.taixu.runtime.virtualdisplay.VirtualScreenToolkit
 import kotlinx.coroutines.delay
 
@@ -37,6 +42,7 @@ internal class VirtualScreenHostActions(
     private val canInject: () -> Boolean = { true },
     private val fallbackMainModel: (suspend () -> ModelConfig)? = null,
     private val phoneSkillCoordinator: PhoneSkillCoordinator? = null,
+    private val privilegeManager: PrivilegeManager? = null,
 ) {
     suspend fun execute(action: String, args: JsonObject): Pair<Boolean, String> = when (action) {
         "virtual_screen_ensure" -> {
@@ -58,6 +64,14 @@ internal class VirtualScreenHostActions(
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
             val packageName = requireHostIdentifier(args, "package", packageNamePattern)
+            val displayMode = DisplayTargetMode.parse(args["display"]?.jsonPrimitive?.contentOrNull)
+            if (displayMode == DisplayTargetMode.MAIN) {
+                return false to "display=main 请改用 host(action=\"app_launch\", package=\"$packageName\", display=\"main\") 在主屏启动"
+            }
+            if (args["display"]?.jsonPrimitive?.contentOrNull?.equals("auto", ignoreCase = true) == true) {
+                val route = DisplayRoutingPolicy.decide(displayMode, virtualScreenEnabled = true, targetPackage = packageName, foregroundPackage = null)
+                if (!route.useVirtualDisplay) return false to "display=auto 判定目标应留在主屏：${route.reason}。请改用 host(action=\"app_launch\", package=\"$packageName\", display=\"auto\")"
+            }
             if (!canInject()) return false to "操作已中止：虚拟屏任务暂停或已被人工介入"
             if (coordinator.getDisplayId(session) == null &&
                 coordinator.ensureVirtualDisplay(session) == null
@@ -68,9 +82,7 @@ internal class VirtualScreenHostActions(
             val res = coordinator.launchApp(session, packageName)
             if (res) {
                 coordinator.reveal(session, "启动 $packageName")
-                true to "已在虚拟屏启动应用：$packageName（session=$session " +
-                    "displayId=${coordinator.getDisplayId(session)}）。" +
-                    "请在聊天「分身」页查看画面；步骤进度在系统通知里。"
+                true to "已在虚拟屏启动应用：$packageName（session=$session displayId=${coordinator.getDisplayId(session)}）。请在聊天「分身」页查看画面；步骤进度在系统通知里。"
             } else {
                 coordinator.reveal(session, "启动失败 $packageName")
                 false to "虚拟屏启动应用失败：$packageName（检查包名是否为已安装应用）"
@@ -79,8 +91,8 @@ internal class VirtualScreenHostActions(
         "virtual_screen_screenshot" -> {
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
-            if (coordinator.getDisplayId(session) == null) {
-                return false to "虚拟屏未创建（session=$session）：先调用 virtual_screen_ensure"
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, session).onFailure {
+                return false to (it.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE)
             }
             val hiddenShot = coordinator.reveal(session, "正在截图")
             val shot = coordinator.requestScreenshot(session)
@@ -111,8 +123,8 @@ internal class VirtualScreenHostActions(
             val toolkit = toolkit ?: return false to "未初始化虚拟屏工具"
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
-            if (coordinator.getDisplayId(session) == null) {
-                return false to "虚拟屏未创建（session=$session）：先调用 virtual_screen_ensure"
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, session).onFailure {
+                return false to (it.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE)
             }
             val text = requireString(args, "text")
             val result = if (action == "virtual_screen_set_text") toolkit.setText(session, text, canInject)
@@ -124,8 +136,8 @@ internal class VirtualScreenHostActions(
             val toolkit = toolkit ?: return false to "未初始化虚拟屏工具"
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
-            if (coordinator.getDisplayId(session) == null) {
-                return false to "虚拟屏未创建（session=$session）：先调用 virtual_screen_ensure"
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, session).onFailure {
+                return false to (it.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE)
             }
             val secretId = requireString(args, "secret_id").trim()
             val secret = services?.secretVault?.resolveSecret(secretId)
@@ -137,8 +149,8 @@ internal class VirtualScreenHostActions(
         "virtual_screen_observe" -> {
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
-            if (coordinator.getDisplayId(session) == null) {
-                return false to "虚拟屏未创建（session=$session）：先调用 virtual_screen_ensure"
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, session).onFailure {
+                return false to (it.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE)
             }
             val obs = coordinator.observeDisplayTree(session, onlyInteractive = true)
                 ?: return false to "未能读取虚拟屏无障碍节点树（可能尚未启用无障碍服务或当前为纯自绘画面），请回退使用 virtual_screen_screenshot"
@@ -258,12 +270,23 @@ internal class VirtualScreenHostActions(
         "virtual_screen_back" -> {
             val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
             val session = optionalSession(args)
-            if (coordinator.getDisplayId(session) == null) {
-                return false to "虚拟屏未创建（session=$session）：先调用 virtual_screen_ensure"
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, session).onFailure {
+                return false to (it.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE)
             }
             TwinPhonePresence.pinMini()
             val ok = coordinator.injectKey(session, android.view.KeyEvent.KEYCODE_BACK)
             ok to if (ok) "已向虚拟屏注入返回键" else "注入返回键失败"
+        }
+        "virtual_screen_present_to_user" -> {
+            val coordinator = coordinator ?: return false to "未初始化虚拟屏协调器"
+            val session = optionalSession(args)
+            val pkg = args["package"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+                ?.also { require(packageNamePattern.matches(it)) { "package 格式不合法" } }
+            val release = args["release_display"]?.jsonPrimitive?.contentOrNull?.lowercase() != "false"
+            VirtualDisplayHandoff.presentToUser(coordinator, privilegeManager, session, pkg, release).fold(
+                onSuccess = { true to it },
+                onFailure = { false to (it.message ?: "交接至主屏失败") },
+            )
         }
         "virtual_screen_wait" -> {
             val millis = optionalLong(args, "duration_ms", 1000L, 0L, 600_000L)
@@ -333,6 +356,7 @@ internal class VirtualScreenHostActions(
             "virtual_screen_show",
             "virtual_screen_hide",
             "virtual_screen_back",
+            "virtual_screen_present_to_user",
             "virtual_screen_task",
         )
     }

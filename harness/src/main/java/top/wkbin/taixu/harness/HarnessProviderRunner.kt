@@ -27,6 +27,7 @@ import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 import top.wkbin.taixu.harness.session.ApiContextAssembler
 import top.wkbin.taixu.harness.session.ProviderActivityContext
 import top.wkbin.taixu.harness.session.SessionTreeStore
+import top.wkbin.taixu.harness.webfetch.WebDocumentSnapshotStore
 
 /** 模型能力选择、流式请求重试及助手回复持久化；不持有会话调度状态。 */
 class HarnessProviderRunner(
@@ -41,9 +42,9 @@ class HarnessProviderRunner(
     private val contextAssembler: ApiContextAssembler,
     private val compactionManager: CompactionManager,
     private val context: Context,
-    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(), private val twinPhonePreferences: TwinPhonePreferences? = null,
+    private val failoverTracker: ModelFailoverTracker = ModelFailoverTracker(), private val twinPhonePreferences: TwinPhonePreferences? = null, private val webDocumentStore: WebDocumentSnapshotStore? = null,
 ) {
-    suspend fun clearDiagnostics(sessionId: String) = requestDiagnostics.removeSessionDurably(sessionId)
+    suspend fun clearDiagnostics(sessionId: String) { requestDiagnostics.removeSessionDurably(sessionId); toolMountResolver.clearSession(sessionId); webDocumentStore?.clearSession(sessionId) }
 
     /** 解析本轮有效模型：挂载用户 @ 过的 MCP 服务，并同步虚拟屏开关。 */
     suspend fun resolveEffectiveModel(sessId: String, model: ModelConfig): ModelConfig {
@@ -187,23 +188,9 @@ class HarnessProviderRunner(
             } catch (handling: StreamChunkHandlingException) {
                 // 本地流式处理异常：原样终止，严禁当作网络故障重发（否则重复文字/半截 JSON 会污染上下文）。
                 stateMirrors.setThinkingLive(sessId, false)
-                agentEventLogger.log(
-                    sessId,
-                    "StreamChunkHandling",
-                    "流式增量处理失败（本地异常，禁止网络重发）：${handling.message}",
-                    handling,
-                )
+                agentEventLogger.log(sessId, "StreamChunkHandling", "流式增量处理失败（本地异常，禁止网络重发）：${handling.message}", handling)
                 if (streamText.length > 0) {
-                    persistAssistant(
-                        sessId,
-                        assistantId,
-                        assistantAt,
-                        streamText.toString(),
-                        streamReasoning.toString().ifBlank { null },
-                        totalMs = System.currentTimeMillis() - startedAt,
-                        operationId = operationId,
-                        round = round,
-                    )
+                    persistAssistant(sessId, assistantId, assistantAt, streamText.toString(), streamReasoning.toString().ifBlank { null }, totalMs = System.currentTimeMillis() - startedAt, operationId = operationId, round = round)
                 } else {
                     messageProjector.remove(sessId, assistantId)
                 }

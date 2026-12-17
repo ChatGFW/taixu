@@ -6,9 +6,11 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.core.model.ChunkedText
-import androidx.compose.runtime.key
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -44,12 +46,25 @@ fun StreamingMarkdownText(
     text: ChunkedText,
     modifier: Modifier = Modifier,
     contentCacheKey: String? = null,
+    smoothReveal: Boolean = false,
 ) {
     val parser = remember(contentCacheKey) {
         IncrementalMarkdown { tail -> parseMarkdownBlocks(repairStreamingMarkdownTail(tail), cache = false) }
     }
     val blocks = remember(parser, text) { parser.update(text) }
-    CompositionLocalProvider(LocalMarkdownCacheEnabled provides false) {
+    val coordinator = if (smoothReveal) {
+        remember(contentCacheKey) { SmoothTextRevealCoordinator() }
+    } else {
+        null
+    }
+    if (coordinator != null) {
+        LaunchedEffect(coordinator) { coordinator.runFrameClock() }
+        SideEffect { coordinator.retainBlockRange(blocks.size) }
+    }
+    CompositionLocalProvider(
+        LocalMarkdownCacheEnabled provides false,
+        LocalSmoothTextReveal provides coordinator,
+    ) {
         MarkdownBlocks(blocks, modifier, contentCacheKey)
     }
 }
@@ -61,7 +76,11 @@ private fun MarkdownBlocks(blocks: List<MdBlock>, modifier: Modifier, cacheKey: 
         SelectionContainer {
             Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 blocks.forEachIndexed { index, block ->
-                    key(index) { MarkdownBlock(block, cacheKey?.let { "$it:media:$index" }) }
+                    key(index) {
+                        CompositionLocalProvider(LocalRevealBlockIndex provides index) {
+                            MarkdownBlock(block, cacheKey?.let { "$it:media:$index" })
+                        }
+                    }
                 }
             }
         }
@@ -89,6 +108,7 @@ private fun MarkdownBlock(block: MdBlock, mediaCacheKey: String?) {
         is MdQuote -> QuoteBlock(block)
         is MdTable -> LocalMarkdownComponents.current.table(block)
         is MdRemoteMedia -> LocalMarkdownComponents.current.media(block, mediaCacheKey)
+        is MdMathBlock -> LocalMarkdownComponents.current.mathBlock(block)
         is MdHr -> HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant)
     }
 }
@@ -107,6 +127,7 @@ fun markdownBlocksPreview(
             is MdQuote -> "Q:${block.lines.joinToString("|")}"
             is MdTable -> "T:${block.headers.joinToString("|")}"
             is MdRemoteMedia -> "M:${block.url}"
+            is MdMathBlock -> "MATH:${block.latex}"
             is MdHr -> "HR"
         }
     }

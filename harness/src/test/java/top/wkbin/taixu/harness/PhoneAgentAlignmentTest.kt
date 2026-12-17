@@ -174,6 +174,7 @@ class PhoneAgentAlignmentTest {
                         fakeAdapter,
                         unusedAdapter(LlmApi.OPENAI_RESPONSES),
                         unusedAdapter(LlmApi.ANTHROPIC_MESSAGES),
+                        unusedAdapter(LlmApi.GEMINI_GENERATE_CONTENT),
                     ),
                 )
             },

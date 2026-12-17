@@ -29,6 +29,7 @@
     <string name="chat_action_twin_read">查看分身屏幕</string>
     <string name="chat_action_download">下载文件</string>
     <string name="chat_action_search_web">联网搜索</string>
+    <string name="chat_action_fetch_url">读取网页</string>
     <string name="chat_outline_title">大纲</string>
     <string name="chat_outline_search_hint">搜索正文…</string>
     <string name="chat_outline_empty">没有匹配的正文</string>

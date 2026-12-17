@@ -138,7 +138,7 @@ class ApprovalPolicyEngine(
             HarnessTool.READ, HarnessTool.MEMORY, HarnessTool.PLAN, HarnessTool.SCRATCHPAD,
             HarnessTool.HISTORY_SEARCH, HarnessTool.HISTORY_READ, HarnessTool.SUBAGENT, HarnessTool.LOAD_RULE,
             HarnessTool.LOAD_SKILL, HarnessTool.COMPRESS, HarnessTool.RENDER_SURFACE, HarnessTool.SEARCH_WEB,
-            HarnessTool.ASK_USER -> ApprovalDecision(false)
+            HarnessTool.FETCH_URL, HarnessTool.ASK_USER -> ApprovalDecision(false)
         }
         return if (mode == ApprovalMode.REQUEST && !decision.required) ApprovalDecision(true, "normal", "当前权限模式要求先获得批准。", summary) else decision
     }
@@ -155,6 +155,11 @@ class ApprovalPolicyEngine(
         HarnessTool.READ, HarnessTool.MEMORY, HarnessTool.PLAN, HarnessTool.SCRATCHPAD,
         HarnessTool.HISTORY_SEARCH, HarnessTool.HISTORY_READ, HarnessTool.LOAD_RULE,
         HarnessTool.LOAD_SKILL, HarnessTool.COMPRESS, HarnessTool.ASK_USER, HarnessTool.SEARCH_WEB -> null
+        HarnessTool.FETCH_URL -> {
+            val hasUrl = args["url"]?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content?.isNotBlank() == true
+            val hasDocId = args["document_id"]?.let { it as? kotlinx.serialization.json.JsonPrimitive }?.content?.isNotBlank() == true
+            if (!hasUrl && hasDocId) null else "fetch_url 会访问外部网络，只读规划模式下不可用。"
+        }
         HarnessTool.BASE -> if (ShellApprovalEvaluator.isReadOnlyCommand(args["command"]?.jsonPrimitive?.content.orEmpty())) {
             null
         } else {
@@ -238,6 +243,7 @@ class ApprovalPolicyEngine(
         HarnessTool.PROCESS -> "process ${processAction(args)} ${args["id"]?.jsonPrimitive?.content.orEmpty()}".trim()
         HarnessTool.DOWNLOAD -> "download ${args["destination"]?.jsonPrimitive?.content.orEmpty()}"
         HarnessTool.SEARCH_WEB -> "search_web ${args["query"]?.jsonPrimitive?.content.orEmpty()}"
+        HarnessTool.FETCH_URL -> "fetch_url ${(args["url"] ?: args["document_id"])?.jsonPrimitive?.content.orEmpty()}"
         HarnessTool.HOST -> "host ${args["action"]?.jsonPrimitive?.content.orEmpty()} ${args["command"]?.jsonPrimitive?.content.orEmpty().lineSequence().firstOrNull().orEmpty()}".trim()
         HarnessTool.MCP -> {
             if (rawToolName == "use_capability") {

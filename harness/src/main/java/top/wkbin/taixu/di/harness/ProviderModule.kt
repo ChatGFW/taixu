@@ -6,6 +6,10 @@ import top.wkbin.taixu.harness.LlmApiRegistry
 import top.wkbin.taixu.harness.ProviderClient
 import top.wkbin.taixu.harness.ProviderModelResolver
 import top.wkbin.taixu.harness.ProviderTransport
+import top.wkbin.taixu.harness.oauth.EncryptedProviderOAuthStore
+import top.wkbin.taixu.harness.oauth.ProviderOAuthClient
+import top.wkbin.taixu.harness.oauth.ProviderOAuthManager
+import top.wkbin.taixu.harness.oauth.ProviderOAuthStorage
 import top.wkbin.taixu.harness.plugins.ExternalHarnessPlugins
 import top.wkbin.taixu.harness.plugins.ExternalProviderConnectionProbe
 import top.wkbin.taixu.harness.plugins.HarnessPlugin
@@ -29,6 +33,9 @@ internal val providerModule = module {
             failoverTracker = get(),
         )
     }
+    single<ProviderOAuthStorage> { EncryptedProviderOAuthStore(context = get(), secretManager = get()) }
+    single { ProviderOAuthClient(httpClient = get(), json = get()) }
+    single { ProviderOAuthManager(storage = get(), client = get()) }
     single { val plugins = get<HarnessPluginRegistry>(); val json = get<kotlinx.serialization.json.Json>()
         ProviderTransport(client = get(), json = json, budgetGuard = get(), callTracker = getOrNull(), adapters = { client ->
             LlmApiRegistry(
@@ -36,6 +43,6 @@ internal val providerModule = module {
                     client,
                     json
                 ), liveOverrides = { plugins.providerOverrides(client, json) })
-        }) }
+        }, oauthManager = get()) }
     single { ProviderClient(modelResolver = get(), transport = get()) }
 }

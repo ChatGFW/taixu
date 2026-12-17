@@ -129,6 +129,7 @@ object ReasoningAdapter {
         when (model.api) {
             LlmApi.OPENAI_RESPONSES -> return ReasoningCapabilities(supportsDisable = false, supportsEffort = true)
             LlmApi.ANTHROPIC_MESSAGES -> return ReasoningCapabilities(supportsDisable = true, supportsEffort = true)
+            LlmApi.GEMINI_GENERATE_CONTENT -> return ReasoningCapabilities(supportsDisable = true, supportsEffort = true)
             LlmApi.OPENAI_COMPLETIONS -> Unit
         }
         val host = hostOf(model.baseUrl)
@@ -232,7 +233,7 @@ object ReasoningAdapter {
         ReasoningEffort.MAX -> 8192
     }
 
-    private fun geminiBudget(model: ModelConfig): Int = when {
+    internal fun geminiBudget(model: ModelConfig): Int = when {
         model.reasoningMode == ReasoningMode.DISABLED -> 0
         model.reasoningEffort == ReasoningEffort.LOW -> 1024
         model.reasoningEffort == ReasoningEffort.MEDIUM -> 2048

@@ -41,9 +41,10 @@ internal object PluginBundleScripts {
             val aptOpts = aptOptions()
             steps.add("DEBIAN_FRONTEND=noninteractive apt-get $aptOpts update -y || true")
             steps.add(
-                "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $packageArg || " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts -f install -y --no-install-recommends && " +
-                    "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $packageArg",
+                "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $packageArg || { " +
+                    "DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold && " +
+                    "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts --fix-broken --no-remove install -y --no-install-recommends && " +
+                    "DEBIAN_FRONTEND=noninteractive apt-get $aptOpts install -y --no-install-recommends $packageArg; }",
             )
         }
         if (reinstall) {
@@ -104,11 +105,13 @@ internal object PluginBundleScripts {
         "printf 'force-unsafe-io\\nforce-overwrite\\n' > /etc/dpkg/dpkg.cfg.d/taixu-proot 2>/dev/null || true",
         "rm -rf /var/lib/dpkg/updates/* /var/lib/dpkg/lock* /var/lib/apt/lists/lock /var/cache/apt/archives/lock /usr/bin/*.dpkg-new /usr/sbin/*.dpkg-new /usr/lib/*.dpkg-new 2>/dev/null || true",
         "DEBIAN_FRONTEND=noninteractive dpkg --remove --force-remove-reinstreq --force-depends unzip java-wrappers 2>/dev/null || true",
-        "DEBIAN_FRONTEND=noninteractive dpkg --configure -a 2>/dev/null || true",
+        "DEBIAN_FRONTEND=noninteractive dpkg --configure -a --force-confdef --force-confold 2>/dev/null || true",
+        "if [ -n \"${'$'}(dpkg --audit 2>/dev/null)\" ] || ! apt-get check >/dev/null 2>&1; then DEBIAN_FRONTEND=noninteractive apt-get ${aptOptions()} --fix-broken --no-remove install -y 2>/dev/null || true; fi",
     )
 
     fun aptOptions(): String =
-        "-o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 " +
+        "-o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 " +
+            "-o Acquire::http::Pipeline-Depth=0 -o Acquire::https::Pipeline-Depth=0 " +
             "-o Acquire::ForceIPv4=true -o Acquire::Languages=en"
 
     private fun fdAliasStep(): String =

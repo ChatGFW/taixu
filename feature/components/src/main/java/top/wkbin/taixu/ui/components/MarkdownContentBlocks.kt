@@ -210,11 +210,12 @@ internal fun TableBlock(table: MdTable) {
                         modifier = Modifier
                             .width(colWidths[c])
                             .padding(end = 12.dp),
+                        subIndex = c,
                     )
                 }
             }
             HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant)
-            table.rows.forEach { row ->
+            table.rows.forEachIndexed { rowIndex, row ->
                 Row {
                     (0 until colCount).forEach { c ->
                         InlineText(
@@ -223,6 +224,7 @@ internal fun TableBlock(table: MdTable) {
                             modifier = Modifier
                                 .width(colWidths[c])
                                 .padding(end = 12.dp),
+                            subIndex = (rowIndex + 1) * colCount + c,
                         )
                     }
                 }
@@ -271,7 +273,7 @@ internal fun ListBlock(block: MdList) {
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(end = 8.dp),
                 )
-                InlineText(item, body, modifier = Modifier.padding(end = 0.dp))
+                InlineText(item, body, modifier = Modifier.padding(end = 0.dp), subIndex = index)
             }
         }
     }
@@ -287,8 +289,8 @@ internal fun QuoteBlock(block: MdQuote) {
             .squircleBackground(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), 6.dp)
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        block.lines.forEach { line ->
-            InlineText(line, body, color = RuntimeTheme.colorScheme.onSurfaceVariant)
+        block.lines.forEachIndexed { lineIndex, line ->
+            InlineText(line, body, color = RuntimeTheme.colorScheme.onSurfaceVariant, subIndex = lineIndex)
         }
     }
 }

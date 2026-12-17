@@ -20,5 +20,6 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.bundles.coil)
+    implementation(libs.ratex.android)
     testImplementation(libs.junit)
 }

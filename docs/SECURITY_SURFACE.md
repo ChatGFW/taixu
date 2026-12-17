@@ -352,3 +352,9 @@ Agent2API 本地包固定上游版本及摘要，回环监听、保留推理鉴�
 Android 15+ 的 PDF 使用系统 `PdfRenderer.Page.getTextContents`，扫描件不自动 OCR。专用 `PdfTextService` 在 `exported=false`、`isolatedProcess=true` 的独立实例中运行，宿主仅传递输入只读 FD 与临时输出写 FD，不传入路径、来源 URI、凭据、Provider 配置或宿主桥接权限。Application 对 `:document_parser` 及其实例跳过宿主初始化；这些实例没有宿主 App UID 的私有目录访问权。取消/10 秒等待超时撤销本次绑定，销毁时只终止本实例进程；系统销毁调度可能延迟，不是硬实时资源保证。原生解析器取得单页文本对象时的临时内存分配由系统实现决定，字符上限不能预先限制该次分配。
 
 宿主重新限制输出字节数和字符数后才发布旁路文件。旁路文本属于不可信文档内容，不作为身份、指令权限或审批授权；不自动全文注入模型上下文。旧系统、受保护 PDF、无正文及解析失败保留原附件并显示状态；提取不是内容真实性、完整语义或排版保真证明。该隔离不改变既有 PRoot 同 UID 边界。
+
+## 订阅 OAuth 凭据（Codex / Grok）与 `fetch_url` 边界
+
+- **订阅 OAuth 存储与代次保护**：OpenAI Codex（PKCE Loopback，仅绑定 `127.0.0.1`）与 xAI Grok（Device-Code 轮询）的 `access_token` / `refresh_token` / `id_token` 统一由 `EncryptedProviderOAuthStore` 经 `SecretManager`（AndroidKeyStore AES-GCM）加密后原子写入 `noBackupFilesDir/provider-oauth/credentials.enc`（排除在系统自动备份外），不进入 Room、DataStore、环境变量或日志（`toString()` 脱敏）。`ProviderOAuthManager` 按服务商持有单飞 `Mutex` 与原子代次计数，登出或重新登录立即推进代次，过期在途刷新不回写已登出状态。
+- **主机白名单与重定向隔离**：`ProviderOAuthClient` 显式禁用 HTTP 重定向（`followRedirects=false` / `followSslRedirects=false`）；Grok 验证地址仅接受 HTTPS 且主机限于 `auth.x.ai` / `accounts.x.ai` / `grok.com` / `www.grok.com`；`ProviderOAuthManager.prepareAuthorizedModel` 硬校验 `baseUrl` 必须为 HTTPS 且主机严格属于官方域（Codex 仅 `chatgpt.com`，Grok 仅 `cli-chat-proxy.grok.com`），拒绝将订阅凭据或 `ChatGPT-Account-Id` 发往用户修改的第三方地址；流尚未产生任何增量前遇到 HTTP 401 仅单飞刷新重试一次。
+- **`fetch_url` SSRF 与快照预算边界**：`FetchUrlToolBackend` 仅允许 `http` / `https`，拒绝嵌入 URL 凭据（`userInfo`），关闭自动重定向并在每次跳转（最多 5 跳）前复核目标主机，硬拒绝云元数据地址（`169.254.169.254`、`metadata.google.internal`、`169.254.170.2`、`100.100.100.200`、`fd00:ec2::254`）；单次抓取受 30 秒超时与 2 MiB 有界读取约束，快照按 `sessionId` 隔离存储（单会话最多 4 篇、单篇 200k 字符、总计 600k 字符），仅作只读低权威外部正文读取。

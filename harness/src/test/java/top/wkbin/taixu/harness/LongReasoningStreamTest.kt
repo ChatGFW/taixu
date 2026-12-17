@@ -20,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.Parameterized
 import top.wkbin.taixu.harness.core.LlmApi
+import top.wkbin.taixu.harness.gemini.GeminiApi
 
 @RunWith(Parameterized::class)
 class LongReasoningStreamTest(private val protocol: LlmApi) {
@@ -28,18 +29,21 @@ class LongReasoningStreamTest(private val protocol: LlmApi) {
         LlmApi.OPENAI_COMPLETIONS -> ChatApi(client, json)
         LlmApi.OPENAI_RESPONSES -> ResponsesApi(client, json)
         LlmApi.ANTHROPIC_MESSAGES -> AnthropicApi(client, json)
+        LlmApi.GEMINI_GENERATE_CONTENT -> GeminiApi(client, json)
     }
 
     private fun reasoning(index: Int): String = when (protocol) {
         LlmApi.OPENAI_COMPLETIONS -> """{"choices":[{"delta":{"reasoning_content":"analysis step $index. "}}]}"""
         LlmApi.OPENAI_RESPONSES -> """{"type":"response.reasoning_summary_text.delta","delta":"analysis step $index. "}"""
         LlmApi.ANTHROPIC_MESSAGES -> """{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"analysis step $index. "}}"""
+        LlmApi.GEMINI_GENERATE_CONTENT -> """{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"analysis step $index. "}]}}]}"""
     }
 
     private fun ending(): String = when (protocol) {
         LlmApi.OPENAI_COMPLETIONS -> "data: {\"choices\":[{\"delta\":{\"content\":\"answer\"}}]}\n\ndata: [DONE]\n\n"
         LlmApi.OPENAI_RESPONSES -> "data: {\"type\":\"response.output_text.delta\",\"delta\":\"answer\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
         LlmApi.ANTHROPIC_MESSAGES -> "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"answer\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"
+        LlmApi.GEMINI_GENERATE_CONTENT -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"answer\"}]},\"finishReason\":\"STOP\"}]}\n\n"
     }
 
     @Test fun `active reasoning may exceed the read timeout in total without being cut off`() = runBlocking {
@@ -65,7 +69,7 @@ class LongReasoningStreamTest(private val protocol: LlmApi) {
                 .throttleBody(64, 40, TimeUnit.MILLISECONDS))
             val transport = ProviderTransport(OkHttpClient(), json)
             val model = ModelConfig("test", "custom", "test", server.url("/v1").toString(), "fake",
-                protocol = if (protocol == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+                protocol = when (protocol) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
                 responseApiEnabled = protocol == LlmApi.OPENAI_RESPONSES, pureChatMode = true)
             val thinking = CompletableDeferred<Unit>()
             val job = launch(Dispatchers.IO) {

@@ -79,6 +79,7 @@ class ToolExecutor(
     private val governanceGuard: GroupGovernanceGuard? = null,
     private val environments: SessionExecutionEnvironments? = null,
     private val botSecrets: top.wkbin.taixu.harness.bot.BotSecretEnvironmentResolver? = null,
+    private val fetchUrlToolBackend: top.wkbin.taixu.harness.webfetch.FetchUrlToolBackend? = null,
 ) {
     private val mutationSnapshots = WorkspaceMutationSnapshots(checkpointStore, eventBus)
     private val workspaceTools = workspaceToolBackend ?: WorkspaceToolBackend(
@@ -98,6 +99,7 @@ class ToolExecutor(
         promptAssetToolBackend = promptAssetToolBackend,
         capabilityToolGateway = capabilityToolGateway,
         searchWebToolBackend = searchWebToolBackend,
+        fetchUrlToolBackend = fetchUrlToolBackend,
         searchRedactor = { session, workspace -> executionOutputRedactor(
             secretRedactor, environments, linuxEnvironmentManager, settingsDataStore, session, workspace, botSecrets) },
     )

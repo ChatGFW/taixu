@@ -81,7 +81,7 @@ object HostCapabilityDirectory {
                 "会打开聊天「分身」页看画面，进度走系统通知；不依赖「显示在其他应用上层」。",
             listOf("session"),
         ),
-        DeferredAction("virtual_screen_launch", "在虚拟屏启动目标应用（先 virtual_screen_ensure 建屏）。", listOf("package", "session"), listOf("package")),
+        DeferredAction("virtual_screen_launch", "在虚拟屏启动目标应用（先 virtual_screen_ensure 建屏）。", listOf("package", "display", "session"), listOf("package")),
         DeferredAction(
             "virtual_screen_screenshot",
             "抓取虚拟屏画面。不填 path 时图片直接附在工具结果上，不必再 read；只在主模型需要亲自看画面时使用。",
@@ -112,6 +112,7 @@ object HostCapabilityDirectory {
         DeferredAction("virtual_screen_close", "释放虚拟屏；一轮虚拟屏操作完成后调用。", listOf("session")),
         DeferredAction("virtual_screen_show", "打开聊天「分身」页以查看虚拟屏画面。", listOf("session")),
         DeferredAction("virtual_screen_hide", "收起分身任务进度通知。不要调用本动作，除非用户明确要求。", listOf("session")),
+        DeferredAction("virtual_screen_present_to_user", "将虚拟屏当前应用原位交接给主屏前台并按需释放虚拟屏（用于支付/验证码/用户亲自接管）。", listOf("package", "session", "release_display")),
     )
 
     /** 目录级隐藏：inspect 不列出，调用入口拒绝。当前为空，作为 hidden 暴露级别的执行位。 */
@@ -274,6 +275,7 @@ object HostCapabilityDirectory {
                 """"workflow_name":{"type":"string","description":"virtual_screen_task：成功且无人工介入时保存的工作流名"},""" +
                 """"max_steps":{"type":"integer","minimum":1,"maximum":30,"description":"virtual_screen_task 最多步数，默认 20"},""" +
                 """"session":{"type":"string","description":"虚拟屏会话 ID，默认 default"},""" +
+                """"display":{"type":"string","enum":["auto","main","virtual"],"description":"目标路由：auto(已在主屏或系统页面则留主屏，否则后台虚拟屏)/main/virtual"},""" +
                 """"main_screen":{"type":"boolean","description":"仅当用户明确要求操作真机当前界面时，对 app_launch/screen_* 传 true；默认禁止主屏抢前台"}"""
         }
         return """{"type":"object","properties":{$baseProps$vsProps},"required":["action"]}"""
@@ -322,6 +324,12 @@ object HostCapabilityDirectory {
         "max_steps" to jsonObj("""{"type":"integer","minimum":1,"maximum":30,"description":"最多操作步数，默认 20"}"""),
         "session" to jsonObj(
             """{"type":"string","description":"虚拟屏会话 ID，默认 default；不同会话对应相互独立的虚拟屏，可并行操控多个应用"}""",
+        ),
+        "display" to jsonObj(
+            """{"type":"string","enum":["auto","main","virtual"],"description":"目标屏幕路由策略：auto/main/virtual"}""",
+        ),
+        "release_display" to jsonObj(
+            """{"type":"boolean","description":"present_to_user 交接后是否同时销毁并释放虚拟屏，默认 true"}""",
         ),
         "main_screen" to jsonObj(
             """{"type":"boolean","description":"仅当用户明确要求操作真机当前界面时，对 app_launch/screen_* 传 true"}""",

@@ -36,7 +36,7 @@ class ProviderTransportTest(private val api: LlmApi) {
     private fun model() = ModelConfig(
         name = "shared gateway", provider = "custom", model = "test-model",
         baseUrl = server.url("/v1").toString().removeSuffix("/"), apiKey = "key-one",
-        protocol = if (api == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+        protocol = when (api) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
         responseApiEnabled = api == LlmApi.OPENAI_RESPONSES,
         customHeaders = "X-Gateway: custom-value",
     )
@@ -45,16 +45,23 @@ class ProviderTransportTest(private val api: LlmApi) {
         LlmApi.OPENAI_COMPLETIONS -> """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""
         LlmApi.OPENAI_RESPONSES -> """{"id":"resp_1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}"""
         LlmApi.ANTHROPIC_MESSAGES -> """{"content":[{"type":"text","text":"ok"}]}"""
+        LlmApi.GEMINI_GENERATE_CONTENT -> """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}]}"""
     }
 
-    private fun path(): String = when (api) {
+    private fun path(stream: Boolean = false): String = when (api) {
         LlmApi.OPENAI_COMPLETIONS -> "/v1/chat/completions"
         LlmApi.OPENAI_RESPONSES -> "/v1/responses"
         LlmApi.ANTHROPIC_MESSAGES -> "/v1/messages"
+        LlmApi.GEMINI_GENERATE_CONTENT -> if (stream) "/v1/models/test-model:streamGenerateContent?alt=sse" else "/v1/models/test-model:generateContent"
     }
 
-    private fun keyHeader(): String = if (api == LlmApi.ANTHROPIC_MESSAGES) "x-api-key" else "Authorization"
-    private fun auth(key: String): String = if (api == LlmApi.ANTHROPIC_MESSAGES) key else "Bearer $key"
+    private fun keyHeader(): String = when (api) {
+        LlmApi.ANTHROPIC_MESSAGES -> "x-api-key"
+        LlmApi.GEMINI_GENERATE_CONTENT -> "x-goog-api-key"
+        else -> "Authorization"
+    }
+    private fun auth(key: String): String =
+        if (api == LlmApi.ANTHROPIC_MESSAGES || api == LlmApi.GEMINI_GENERATE_CONTENT) key else "Bearer $key"
 
     private fun streamReply(): String {
         val events = when (api) {
@@ -77,6 +84,11 @@ class ProviderTransportTest(private val api: LlmApi) {
                 """{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"call_1","name":"write","input":{}}}""",
                 """{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"x\"}"}}""",
                 """{"type":"message_stop"}""",
+            )
+            LlmApi.GEMINI_GENERATE_CONTENT -> listOf(
+                """{"candidates":[{"content":{"role":"model","parts":[{"thought":true,"text":"analysis for this request"}]}}]}""",
+                """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}]}""",
+                """{"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"call_1","name":"write","args":{"path":"x"}}}]},"finishReason":"STOP"}]}""",
             )
         }
         return events.joinToString("\n\n", postfix = "\n\n") { "data: $it" }
@@ -120,11 +132,17 @@ class ProviderTransportTest(private val api: LlmApi) {
         assertNotNull(result.reasoningMs)
         assertEquals(1, diagnostics)
         // Observer exceptions are isolated; assert outside the callback to catch regressions.
-        assertEquals(path().substringAfterLast('/'), requestEndpoint)
-        assertTrue(requestBody.contains("test-model"))
+        assertEquals(path(stream = true).substringBefore('?').substringAfterLast('/'), requestEndpoint)
+        assertTrue(
+            if (api == LlmApi.GEMINI_GENERATE_CONTENT) {
+                requestEndpoint.contains("test-model")
+            } else {
+                requestBody.contains("test-model")
+            },
+        )
         assertTrue(requestBytes > 0)
         assertTrue(requestSecrets.contains("key-one"))
-        assertEquals(path(), server.takeRequest().path)
+        assertEquals(path(stream = true), server.takeRequest().path)
     }
 
     @Test fun `diagnostics exceptions do not abort streaming`() = runBlocking {
@@ -157,6 +175,7 @@ class ProviderTransportTest(private val api: LlmApi) {
             LlmApi.OPENAI_COMPLETIONS -> """{"choices":[]}"""
             LlmApi.OPENAI_RESPONSES -> """{"output":[]}"""
             LlmApi.ANTHROPIC_MESSAGES -> """{"content":[]}"""
+            LlmApi.GEMINI_GENERATE_CONTENT -> """{"candidates":[]}"""
         }
         server.enqueue(MockResponse().setBody(empty))
         assertTrue(runCatching { transport.chat(model(), messages) }.exceptionOrNull() is LlmEmptyResponseException)

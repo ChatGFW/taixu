@@ -136,6 +136,7 @@ class SettingsViewModel(
     private val skillInstallationManager: SkillInstallationManager? = null,
     private val clawHubClient: ClawHubClient? = null,
     private val privilegedSelfUpdater: PrivilegedSelfUpdater? = null,
+    private val providerOAuthManager: top.wkbin.taixu.harness.oauth.ProviderOAuthManager? = null,
 ) : ViewModel() {
     val installedDistros = linuxRuntime.installedDistros
     val activeDistroId = linuxRuntime.activeDistroId
@@ -1428,6 +1429,20 @@ class SettingsViewModel(
         _modelDiscoveryError.value = null
         _discoveredModels.value = emptyList()
         viewModelScope.launch {
+            val oauthProvider = SettingsOAuthBridge.resolveProvider(provider.id, cleanUrl)
+            if (oauthProvider != null) {
+                runCatching { SettingsOAuthBridge.discoverModels(providerOAuthManager, oauthProvider) }
+                    .onSuccess { models ->
+                        _discoveredModels.value = models
+                        if (models.isEmpty()) _modelDiscoveryError.value = "订阅账号未返回可用的 Agent 模型"
+                    }
+                    .onFailure {
+                        logger.w("OAuth model discovery failed: ${it.message}", it)
+                        _modelDiscoveryError.value = it.message ?: "获取订阅模型失败，请检查登录状态后重试"
+                    }
+                _discoveringModels.value = false
+                return@launch
+            }
             val discoveryKey = profileWriter.parseApiKeys(apiKey).firstOrNull() ?: providerRepository.readApiKey()
             // 对于要求 API Key 的服务商，空 key 不发请求，直接给出友好提示
             if (!provider.apiKeyOptional && discoveryKey.isNullOrBlank()) {
@@ -1436,66 +1451,30 @@ class SettingsViewModel(
                 return@launch
             }
             runCatching { modelDiscovery.discover(provider, cleanUrl, discoveryKey) }
-                .onSuccess { models ->
-                    _discoveredModels.value = models
-                    if (models.isEmpty()) _modelDiscoveryError.value = "端点未返回可用的 Agent 模型"
-                }
-                .onFailure {
-                    logger.w("Model discovery failed: ${it.message}", it)
-                    _modelDiscoveryError.value = "获取模型列表失败，请检查 Base URL、API Key 与网络后重试"
-                }
+                .onSuccess { models -> _discoveredModels.value = models; if (models.isEmpty()) _modelDiscoveryError.value = "端点未返回可用的 Agent 模型" }
+                .onFailure { logger.w("Model discovery failed: ${it.message}", it); _modelDiscoveryError.value = "获取模型列表失败，请检查 Base URL、API Key 与网络后重试" }
             _discoveringModels.value = false
         }
     }
-
-    fun clearDiscoveredModels() {
-        _discoveredModels.value = emptyList()
-        _modelDiscoveryError.value = null
-    }
-
-    fun testConnection(
-        baseUrl: String,
-        model: String,
-        apiKey: String,
-        useResponsesApi: Boolean = false,
-        providerId: String? = null,
-    ) {
+    fun clearDiscoveredModels() { _discoveredModels.value = emptyList(); _modelDiscoveryError.value = null }
+    fun testConnection(baseUrl: String, model: String, apiKey: String, useResponsesApi: Boolean = false, providerId: String? = null) {
         val provider = providerId?.let { providerCatalogRepository.find(it) }
         viewModelScope.launch {
-            _testingConnection.value = true
-            _connectionResult.value = null
+            _testingConnection.value = true; _connectionResult.value = null
             runCatching {
-                connectionTester.test(
-                    baseUrl = baseUrl,
-                    model = model,
-                    apiKey = profileWriter.parseApiKeys(apiKey).firstOrNull(),
-                    useResponsesApi = useResponsesApi,
-                    protocol = provider?.protocol ?: ProviderProtocol.OPENAI,
-                    providerName = provider?.name,
-                )
-            }
-                .onSuccess { _connectionResult.value = "连接成功" }
-                .onFailure {
-                    logger.w("Connection test failed: ${it.message}", it)
-                    _connectionResult.value = "连接失败，请检查接口地址、密钥与网络后重试"
+                val oauthProvider = SettingsOAuthBridge.resolveProvider(provider?.id ?: providerId, baseUrl)
+                if (oauthProvider != null) {
+                    val auth = SettingsOAuthBridge.resolveProbeAuth(providerOAuthManager, oauthProvider, baseUrl)
+                    connectionTester.test(baseUrl, model, auth.accessToken, auth.useResponsesApi, provider?.protocol ?: ProviderProtocol.OPENAI, provider?.name, auth.extraHeaders, disableRedirects = true)
+                } else {
+                    connectionTester.test(baseUrl, model, profileWriter.parseApiKeys(apiKey).firstOrNull(), useResponsesApi, provider?.protocol ?: ProviderProtocol.OPENAI, provider?.name)
                 }
+            }.onSuccess { _connectionResult.value = "连接成功" }.onFailure { logger.w("Connection test failed: ${it.message}", it); _connectionResult.value = "连接失败，请检查接口地址、密钥与网络后重试" }
             _testingConnection.value = false
         }
     }
-
-    fun saveApiKey() {
-        viewModelScope.launch {
-            providerRepository.setApiKey(_apiKeyDraft.value)
-            _apiKeyDraft.value = ""
-        }
-    }
-
-    fun clearApiKey() {
-        viewModelScope.launch {
-            providerRepository.setApiKey("")
-            _apiKeyDraft.value = ""
-        }
-    }
+    fun saveApiKey() { viewModelScope.launch { providerRepository.setApiKey(_apiKeyDraft.value); _apiKeyDraft.value = "" } }
+    fun clearApiKey() { viewModelScope.launch { providerRepository.setApiKey(""); _apiKeyDraft.value = "" } }
 
     fun saveModel(
         id: String?,

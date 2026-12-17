@@ -48,6 +48,8 @@ import top.wkbin.taixu.harness.text.HashlineEditStatsCodec
 import top.wkbin.taixu.harness.text.HashlinePolicy
 import top.wkbin.taixu.harness.websearch.BingSearchProvider
 import top.wkbin.taixu.harness.websearch.WebSearchProviders
+import top.wkbin.taixu.harness.webfetch.FetchUrlToolBackend
+import top.wkbin.taixu.harness.webfetch.WebDocumentSnapshotStore
 import top.wkbin.taixu.runtime.environment.ExecutionEnvironmentFactory
 import top.wkbin.taixu.runtime.environment.LocalDistributionSelection
 internal val toolBackendModule = module {
@@ -168,6 +170,8 @@ internal val toolBackendModule = module {
     single {
         SearchWebToolBackend(providers = get())
     }
+    single { WebDocumentSnapshotStore() }
+    single { FetchUrlToolBackend(httpClient = get(), store = get()) }
     single {
         ContextMemoryToolBackend(
             messageStore = get(),
@@ -274,6 +278,7 @@ internal val toolBackendModule = module {
             workspaceToolBackend = get(), governanceGuard = get(),
             environments = get(),
             botSecrets = get(),
+            fetchUrlToolBackend = get(),
         )
     }
 

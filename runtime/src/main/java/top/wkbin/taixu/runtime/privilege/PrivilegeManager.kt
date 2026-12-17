@@ -486,11 +486,10 @@ class PrivilegeManager(
     fun cancelShellCommand(operationId: String): Boolean =
         rootRunner.cancel(operationId) or shizukuHostServiceClient.cancel(operationId)
 
-    /**
-     * 直接通过 Android ContentResolver 写入 system 命名空间设置，绕过 shell 命令。
-     * 仅适用于 system namespace（需要 WRITE_SETTINGS 权限）；secure/global 仍需 shell。
-     * 返回 true 表示写入成功，false 表示无权限或写入异常（调用方应回退到 shell 命令）。
-     */
+    /** 通过 Android ContentResolver 读写 system 命名空间设置（写需 WRITE_SETTINGS 权限，读无需 shell）。 */
+    fun readSystemSetting(key: String): String? =
+        runCatching { Settings.System.getString(context.contentResolver, key) }.getOrNull()
+
     fun writeSystemSetting(key: String, value: String): Boolean = try {
         if (!Settings.System.canWrite(context)) {
             logger.w("writeSystemSetting: app lacks WRITE_SETTINGS permission, key=$key")

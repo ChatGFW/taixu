@@ -60,6 +60,8 @@ data class ModelConfig(
     val promptCachingEnabled: Boolean = false,
     /** 是否使用 1 小时缓存 TTL（cache_control.ttl=1h + 扩展 beta 头）；默认 5 分钟。 */
     val promptCacheTtl1h: Boolean = false,
+    /** OpenAI Responses API 稳定会话前缀缓存键（<= 64 字符）；由运输层按会话 ID 派生。 */
+    val promptCacheKey: String? = null,
     /**
      * 等待首个模型事件或心跳的毫秒数。默认 90 秒；0 表示关闭这项本机上限。
      * 由全局设置在解析模型时写入，不是供应商接口参数。
@@ -83,6 +85,7 @@ data class ModelConfig(
         get() = when {
             responseApiEnabled -> LlmApi.OPENAI_RESPONSES
             protocol == ApiProtocol.ANTHROPIC -> LlmApi.ANTHROPIC_MESSAGES
+            protocol == ApiProtocol.GEMINI -> LlmApi.GEMINI_GENERATE_CONTENT
             else -> LlmApi.OPENAI_COMPLETIONS
         }
 
@@ -109,8 +112,8 @@ data class ModelConfig(
         get() = ModelDescriptor(model, provider, api, capabilities)
 }
 
-/** LLM 接入协议：绝大多数厂商提供 OpenAI 兼容端点；Anthropic Claude 需要专用适配。 */
-enum class ApiProtocol { OPENAI, ANTHROPIC }
+/** LLM 接入协议：OpenAI 兼容、Anthropic Messages API 或 Google Gemini 原生 GenerateContent API。 */
+enum class ApiProtocol { OPENAI, ANTHROPIC, GEMINI }
 
 /** 工具调用模式：NATIVE = 标准函数调用；JSON_TEXT = 文本 JSON 标记；DISABLED = 禁用。 */
 enum class ToolCallMode { NATIVE, JSON_TEXT, DISABLED }

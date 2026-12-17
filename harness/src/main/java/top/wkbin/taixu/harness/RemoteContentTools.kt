@@ -23,9 +23,19 @@ internal object RemoteContentTools {
     val SEARCH_WEB: ApiToolDefinition = ApiToolDefinition(
         function = ApiFunctionDefinition(
             name = "search_web",
-            description = "联网搜索：把查询词发送到外部搜索引擎，返回带序号的结果列表（标题/链接/摘要）。用于获取训练知识之外的时效信息、官方文档与事实核对；只读工具，不修改工作区。查询词使用与主题一致的语言；引用结果时用 [n](url) 标注来源；摘要不足以回答时用 download 抓取链接全文后再读。",
+            description = "联网搜索：把查询词发送到外部搜索引擎，返回带序号的结果列表（标题/链接/摘要）。用于获取训练知识之外的时效信息、官方文档与事实核对；只读工具，不修改工作区。查询词使用与主题一致的语言；引用结果时用 [n](url) 标注来源；摘要不足以回答时优先用 fetch_url 分页阅读网页正文（保存文件再用 download）。",
             parameters = Json.parseToJsonElement(
                 """{"type":"object","properties":{"query":{"type":"string","description":"搜索关键词；越具体越好，可附时间限定"},"count":{"type":"integer","minimum":1,"maximum":20,"description":"返回条数，默认 8"}},"required":["query"]}""",
+            ).jsonObject,
+        ),
+    )
+
+    val FETCH_URL: ApiToolDefinition = ApiToolDefinition(
+        function = ApiFunctionDefinition(
+            name = "fetch_url",
+            description = "抓取网页并做运行期有界快照分页阅读（只读）。初次传 url 获取首页与 document_id；正文较长时用返回的 document_id 和 next_offset_chars 续读，不重复请求网络。快照过期返回 WEB_DOCUMENT_EXPIRED 时再传 url 重抓。",
+            parameters = Json.parseToJsonElement(
+                """{"type":"object","properties":{"url":{"type":"string","description":"目标 http/https 网页地址（首次抓取必填）"},"document_id":{"type":"string","description":"已抓取快照的 document_id（翻页续读时传此项，无需再传 url）"},"offset_chars":{"type":"integer","minimum":0,"description":"字符偏移，默认 0；续读传上次的 next_offset_chars"},"max_chars":{"type":"integer","minimum":1000,"maximum":20000,"description":"单页最大返回字符数，默认 12000"},"format":{"type":"string","enum":["markdown","text","raw"],"description":"提取格式，默认 markdown"}}}""",
             ).jsonObject,
         ),
     )

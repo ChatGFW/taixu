@@ -40,7 +40,7 @@ class OpenCodeSessionHeadersTest(private val api: LlmApi) {
     private fun model(headers: String = "") = ModelConfig(
         name = "OpenCode", provider = "custom", model = "fixture", apiKey = "fake-key",
         baseUrl = "https://opencode.ai/zen/go/v1",
-        protocol = if (api == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+        protocol = when (api) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
         responseApiEnabled = api == LlmApi.OPENAI_RESPONSES,
         customHeaders = headers,
     )
@@ -49,6 +49,7 @@ class OpenCodeSessionHeadersTest(private val api: LlmApi) {
         LlmApi.OPENAI_COMPLETIONS -> """{"choices":[{"message":{"role":"assistant","content":"ok"}}]}"""
         LlmApi.OPENAI_RESPONSES -> """{"id":"resp_1","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"ok"}]}]}"""
         LlmApi.ANTHROPIC_MESSAGES -> """{"content":[{"type":"text","text":"ok"}]}"""
+        LlmApi.GEMINI_GENERATE_CONTENT -> """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]}}]}"""
     }))
 
     private fun enqueueStream() {
@@ -63,6 +64,9 @@ class OpenCodeSessionHeadersTest(private val api: LlmApi) {
             LlmApi.ANTHROPIC_MESSAGES -> listOf(
                 """{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"ok"}}""",
                 """{"type":"message_stop"}""",
+            )
+            LlmApi.GEMINI_GENERATE_CONTENT -> listOf(
+                """{"candidates":[{"content":{"role":"model","parts":[{"text":"ok"}]},"finishReason":"STOP"}]}""",
             )
         }
         server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream")

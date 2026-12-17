@@ -56,6 +56,11 @@ dependencyResolutionManagement {
             forRepository { mavenCentral() }
             filter { includeGroup("com.materialkolor") }
         }
+        // RaTeX Android 原生矢量公式库固定走官方 Maven Central，避免镜像同步滞后。
+        exclusiveContent {
+            forRepository { mavenCentral() }
+            filter { includeGroup("io.github.erweixin") }
+        }
         if (useOfficialRepos) {
             google()
             mavenCentral()

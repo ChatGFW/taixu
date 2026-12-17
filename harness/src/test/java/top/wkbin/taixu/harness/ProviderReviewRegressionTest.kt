@@ -16,7 +16,7 @@ class ProviderReviewRegressionTest(private val protocol: LlmApi) {
     private val json = Json { ignoreUnknownKeys = true }
     private fun model(server: MockWebServer) = ModelConfig(
         "test", "custom", "test", server.url("/v1").toString(), "fake",
-        protocol = if (protocol == LlmApi.ANTHROPIC_MESSAGES) ApiProtocol.ANTHROPIC else ApiProtocol.OPENAI,
+        protocol = when (protocol) { LlmApi.ANTHROPIC_MESSAGES -> ApiProtocol.ANTHROPIC; LlmApi.GEMINI_GENERATE_CONTENT -> ApiProtocol.GEMINI; else -> ApiProtocol.OPENAI },
         responseApiEnabled = protocol == LlmApi.OPENAI_RESPONSES,
         pureChatMode = true, contextTokens = 128_000,
     )
@@ -24,11 +24,13 @@ class ProviderReviewRegressionTest(private val protocol: LlmApi) {
         LlmApi.OPENAI_COMPLETIONS -> "data: {\"choices\":[{\"delta\":{\"content\":\"$text\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n"
         LlmApi.OPENAI_RESPONSES -> "data: {\"type\":\"response.output_text.delta\",\"delta\":\"$text\"}\n\ndata: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\"}}\n\n"
         LlmApi.ANTHROPIC_MESSAGES -> "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"$text\"}}\n\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"}}\n\ndata: {\"type\":\"message_stop\"}\n\n"
+        LlmApi.GEMINI_GENERATE_CONTENT -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"$text\"}]},\"finishReason\":\"STOP\"}]}\n\n"
     }
     private fun errorReply(kind: String, message: String): String = when (protocol) {
         LlmApi.OPENAI_COMPLETIONS -> "data: {\"error\":{\"code\":\"$kind\",\"message\":\"$message\"}}\n\n"
         LlmApi.OPENAI_RESPONSES -> "data: {\"type\":\"error\",\"code\":\"$kind\",\"message\":\"$message\"}\n\n"
         LlmApi.ANTHROPIC_MESSAGES -> "data: {\"type\":\"error\",\"error\":{\"type\":\"$kind\",\"message\":\"$message\"}}\n\n"
+        LlmApi.GEMINI_GENERATE_CONTENT -> "data: {\"error\":{\"code\":\"$kind\",\"message\":\"$message\"}}\n\n"
     }
 
     @Test fun `completed short answers on large contexts are accepted without retry`() = runBlocking {
@@ -80,6 +82,7 @@ class ProviderReviewRegressionTest(private val protocol: LlmApi) {
                 LlmApi.OPENAI_COMPLETIONS -> "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n"
                 LlmApi.OPENAI_RESPONSES -> "data: {\"type\":\"response.output_text.delta\",\"delta\":\"partial\"}\n\n"
                 LlmApi.ANTHROPIC_MESSAGES -> "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"partial\"}}\n\n"
+                LlmApi.GEMINI_GENERATE_CONTENT -> "data: {\"candidates\":[{\"content\":{\"role\":\"model\",\"parts\":[{\"text\":\"partial\"}]}}]}\n\n"
             }
             server.enqueue(MockResponse().setBody(partial + errorReply("rate_limit_error", "Please retry")))
             server.enqueue(MockResponse().setBody(successfulReply("fresh answer")))

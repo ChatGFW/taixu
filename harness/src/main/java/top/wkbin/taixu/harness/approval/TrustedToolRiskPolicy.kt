@@ -26,7 +26,7 @@ internal object TrustedToolRiskPolicy {
         register(Rule("high", "操作将为真实 Android 应用授予权限。"), "app_grant_permission")
         register(Rule("high", "操作会把真实 Android 屏幕内容写入指定文件。"), "screen_capture")
         register(Rule("high", HOST_REASON), "virtual_screen_ensure", "virtual_screen_launch", "virtual_screen_set_text",
-            "virtual_screen_wait", "virtual_screen_close", "virtual_screen_show", "virtual_screen_hide")
+            "virtual_screen_wait", "virtual_screen_close", "virtual_screen_show", "virtual_screen_hide", "virtual_screen_present_to_user")
     }
     val readOnlyHostActions = hostRules.filterValues { it.readOnly }.keys
     val assistedHostActions = hostRules.filterValues { it.assistedAuto }.keys

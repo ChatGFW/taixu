@@ -396,7 +396,7 @@ internal fun toolIcon(tool: HarnessTool): RuntimeIconName = when (tool) {
     HarnessTool.PROCESS -> RuntimeIconName.Play
     HarnessTool.HOST -> RuntimeIconName.Phone
     HarnessTool.DOWNLOAD -> RuntimeIconName.Download
-    HarnessTool.SEARCH_WEB -> RuntimeIconName.Globe
+    HarnessTool.SEARCH_WEB, HarnessTool.FETCH_URL -> RuntimeIconName.Globe
     HarnessTool.MEMORY -> RuntimeIconName.Bookmark
     HarnessTool.PLAN -> RuntimeIconName.Checklist
     HarnessTool.SCRATCHPAD -> RuntimeIconName.StickyNote

@@ -35,12 +35,8 @@ class VirtualScreenToolkit(
             val backend = GuiBackendId.SHOWER_VIRTUAL_DISPLAY
             val controller = coordinator.controller(sessionId)
             if (!canInject()) return@withContext GuiExecResult(false, "任务已暂停或画面已失效", backend)
-            if (coordinator.getDisplayId(sessionId) == null) {
-                return@withContext GuiExecResult(
-                    false,
-                    "虚拟屏未创建（session=$sessionId）：请先调用 virtual_screen_ensure",
-                    backend,
-                )
+            VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, sessionId).onFailure { err ->
+                return@withContext GuiExecResult(false, err.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE, backend)
             }
             when (action) {
                 is GuiPrimitive.Tap -> {
@@ -168,7 +164,9 @@ class VirtualScreenToolkit(
     ): GuiExecResult {
         val controller = coordinator.controller(sessionId)
         if (!canInject()) return GuiExecResult(false, "任务已暂停或画面已失效", backend)
-        if (coordinator.getDisplayId(sessionId) == null) return GuiExecResult(false, "虚拟屏未创建", backend)
+        VirtualDisplayGuard.requireLiveVirtualDisplay(coordinator, sessionId).onFailure { err ->
+            return GuiExecResult(false, err.message ?: VirtualDisplayGuard.ERROR_DISPLAY_UNAVAILABLE, backend)
+        }
         if (text.isEmpty() && !replace) {
             return GuiExecResult(false, "粘贴文本为空", backend)
         }

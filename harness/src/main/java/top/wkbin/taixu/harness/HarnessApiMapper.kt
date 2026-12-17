@@ -46,6 +46,7 @@ internal object HarnessApiMapper {
             lower == "host" -> HarnessTool.HOST
             lower == "download" -> HarnessTool.DOWNLOAD
             lower == "search_web" -> HarnessTool.SEARCH_WEB
+            lower == "fetch_url" -> HarnessTool.FETCH_URL
             lower == "memory" -> HarnessTool.MEMORY
             lower == "plan" -> HarnessTool.PLAN
             lower == "scratchpad" -> HarnessTool.SCRATCHPAD
@@ -73,6 +74,7 @@ internal object HarnessApiMapper {
         HarnessTool.HOST -> "host"
         HarnessTool.DOWNLOAD -> "download"
         HarnessTool.SEARCH_WEB -> "search_web"
+        HarnessTool.FETCH_URL -> "fetch_url"
         HarnessTool.MEMORY -> "memory"
         HarnessTool.PLAN -> "plan"
         HarnessTool.SCRATCHPAD -> "scratchpad"

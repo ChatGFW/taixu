@@ -44,6 +44,8 @@ object ToolStatusDescriber {
         }
         HarnessTool.DOWNLOAD -> arg(args, "destination")?.let { "下载文件：${it.takeLast(MAX_STATUS_ARG_LENGTH)}" } ?: "下载文件"
         HarnessTool.SEARCH_WEB -> "正在联网搜索：${arg(args, "query")?.take(MAX_STATUS_ARG_LENGTH).orEmpty()}"
+        HarnessTool.FETCH_URL -> arg(args, "url")?.let { "正在读取网页：${it.take(MAX_STATUS_ARG_LENGTH)}" }
+            ?: arg(args, "document_id")?.let { "正在翻页阅读网页快照：$it" } ?: "正在读取网页"
         HarnessTool.READ -> arg(args, "path")?.let { "读取文件：${it.takeLast(MAX_STATUS_ARG_LENGTH)}" } ?: "读取文件"
         HarnessTool.WRITE -> arg(args, "path")?.let { "写入文件：${it.takeLast(MAX_STATUS_ARG_LENGTH)}" } ?: "写入文件"
         HarnessTool.EDIT -> {

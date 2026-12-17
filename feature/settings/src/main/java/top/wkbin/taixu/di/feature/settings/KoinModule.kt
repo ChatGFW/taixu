@@ -119,6 +119,7 @@ val featureSettingsModule = module {
             skillInstallationManager = getOrNull(),
             clawHubClient = getOrNull(),
             privilegedSelfUpdater = getOrNull(),
+            providerOAuthManager = getOrNull(),
         )
     }
 
