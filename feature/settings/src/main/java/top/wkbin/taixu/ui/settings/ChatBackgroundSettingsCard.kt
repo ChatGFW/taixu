@@ -10,6 +10,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -108,7 +109,7 @@ private fun ChatBackgroundPreview(style: ChatBackgroundStyle) {
 private fun ColumnScope.PreviewBubble(text: String, user: Boolean) {
     Surface(modifier = Modifier.align(if (user) Alignment.End else Alignment.Start).fillMaxWidth(if (user) 0.8f else 0.9f),
         shape = RuntimeTheme.shapes.medium,
-        color = (if (user) RuntimeTheme.colorScheme.secondaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh).copy(alpha = 0.94f),
+        color = if (user) RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f) else Color.Transparent,
         contentColor = if (user) RuntimeTheme.colorScheme.onSecondaryContainer else RuntimeTheme.colorScheme.onSurface) {
         Text(text, Modifier.padding(12.dp), style = RuntimeTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
