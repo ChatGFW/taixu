@@ -19,7 +19,77 @@ import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.HarnessMessage
 import java.util.Locale
 
-internal data class ChatSpeechToggle(val enabled: Boolean, val onToggle: () -> Unit)
+internal data class ChatSpeechToggle(
+    val enabled: Boolean,
+    val onToggle: () -> Unit,
+    val messageSpeech: MessageSpeechController? = null,
+)
+
+internal val LocalMessageSpeech = staticCompositionLocalOf<MessageSpeechController?> { null }
+
+/** 单条助手消息的语音播报控制器，复用 ChatSpeech 的同一个 TTS 引擎。 */
+internal class MessageSpeechController(
+    private val engine: SystemChatSpeech,
+    private val ensureStarted: () -> Unit,
+) {
+    private data class Pending(val messageId: String, val text: String, val token: Int)
+
+    var speakingMessageId by mutableStateOf<String?>(null)
+        private set
+    private var pending: Pending? = null
+    private var activeToken = 0
+
+    fun toggle(messageId: String, text: String) {
+        if (speakingMessageId == messageId) {
+            stop()
+            return
+        }
+        val body = text.trim()
+        if (body.isEmpty()) return
+        engine.stop()
+        activeToken++
+        val token = activeToken
+        pending = null
+        speakingMessageId = messageId
+        ensureStarted()
+        val started = engine.isReady && engine.speakManual(body, token)
+        if (!started && activeToken == token && speakingMessageId == messageId) {
+            pending = Pending(messageId, body, token)
+        }
+    }
+
+    fun onEngineReady() {
+        val request = pending ?: return
+        pending = null
+        if (activeToken != request.token || speakingMessageId != request.messageId) return
+        if (!engine.speakManual(request.text, request.token)) clear()
+    }
+
+    fun onUtteranceEvent(utteranceId: String?, active: Boolean, done: Boolean) {
+        if (active) return
+        if (utteranceId == null) {
+            if (!done) clear()
+            return
+        }
+        if (speakingMessageId == null) return
+        if (!utteranceId.startsWith("manual-$activeToken-")) return
+        // 分片朗读仅在最后一个分片完成时结束；中断/错误则立即清理。
+        if (!done || utteranceId.endsWith("-last")) clear()
+    }
+
+    fun clear() {
+        activeToken++
+        pending = null
+        speakingMessageId = null
+    }
+
+    fun stop() {
+        pending = null
+        speakingMessageId = null
+        activeToken++
+        engine.stop()
+    }
+}
 
 /** Speech belongs to the visible chat; leaving it releases the engine and queued audio. */
 @Composable
@@ -34,12 +104,13 @@ internal fun rememberChatSpeech(
     val enabled by preferences.autoReadReplies.collectAsStateWithLifecycle(false)
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    val owner = LocalLifecycleOwner.current
-    var active by remember(owner) { mutableStateOf(owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) }
     var ready by remember { mutableStateOf(false) }
     var speaking by remember { mutableStateOf(false) }
     val gate = remember { ChatSpeechGate() }
+    val messageRef = remember { arrayOfNulls<MessageSpeechController>(1) }
     val fail = rememberUpdatedState {
+        ready = false
+        messageRef[0]?.clear()
         Toast.makeText(context, R.string.chat_speech_unavailable, Toast.LENGTH_LONG).show()
         scope.launch { preferences.setAutoReadReplies(false) }
     }
@@ -47,59 +118,80 @@ internal fun rememberChatSpeech(
         SystemChatSpeech(
             context = context,
             onSpeakingChanged = { speaking = it },
+            onUtteranceEvent = { id, active, done -> messageRef[0]?.onUtteranceEvent(id, active, done) },
             onFailure = { fail.value() },
         )
     }
+    val startEngine = {
+        if (!engine.isReady) engine.start { ready = true }
+    }
+    val messageSpeech = remember(engine) { MessageSpeechController(engine, startEngine) }.also { messageRef[0] = it }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var active by remember {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> active = true
+                Lifecycle.Event.ON_PAUSE -> active = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     ChatVoiceBargeInEffect(
-        ttsSpeaking = enabled && active && speaking,
-        onBargeIn = engine::stop,
+        ttsSpeaking = active && (enabled || messageSpeech.speakingMessageId != null) && speaking,
+        onBargeIn = { messageSpeech.stop() },
     )
-    DisposableEffect(owner, engine) {
-        val observer = LifecycleEventObserver { _, _ ->
-            active = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
-            if (!active) engine.stop()
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose {
-            owner.lifecycle.removeObserver(observer)
-            engine.close()
-        }
+    DisposableEffect(engine) { onDispose { engine.close() } }
+    LaunchedEffect(ready) { if (ready) messageSpeech.onEngineReady() }
+    LaunchedEffect(enabled, ready) { if (enabled && !engine.isReady) startEngine() }
+    LaunchedEffect(enabled) {
+        if (!enabled && messageSpeech.speakingMessageId == null) engine.stop()
     }
-    DisposableEffect(enabled, engine) {
-        ready = false
-        if (enabled) engine.start { ready = true } else engine.close()
-        onDispose { engine.close() }
+    LaunchedEffect(sessionId) {
+        engine.stop()
+        messageSpeech.clear()
+        gate.update(sessionId, emptyList(), false, false)
     }
-    LaunchedEffect(sessionId, enabled, active, initializing, running, messages, ready) {
-        if (gate.sessionId != sessionId || !enabled || !active || initializing) engine.stop()
-        gate.update(sessionId, messages, running, enabled && active && !initializing)
-        // Keep newly completed replies until asynchronous engine initialization finishes.
-        if (ready) gate.drain().forEach(engine::speak)
+    LaunchedEffect(sessionId, enabled, initializing, running, messages, ready) {
+        gate.update(sessionId, messages, running, enabled && !initializing)
+        if (ready && enabled) gate.drain().forEach(engine::speak)
     }
-    return ChatSpeechToggle(enabled) {
-        if (enabled) engine.stop()
-        scope.launch { preferences.setAutoReadReplies(!enabled) }
-    }
+    return ChatSpeechToggle(
+        enabled = enabled,
+        onToggle = {
+            if (enabled) engine.stop()
+            scope.launch { preferences.setAutoReadReplies(!enabled) }
+        },
+        messageSpeech = messageSpeech,
+    )
 }
 
-private class SystemChatSpeech(
+internal class SystemChatSpeech(
     private val context: android.content.Context,
     private val onSpeakingChanged: (Boolean) -> Unit,
+    private val onUtteranceEvent: (String?, Boolean, Boolean) -> Unit = { _, _, _ -> },
     private val onFailure: () -> Unit,
 ) {
     private val handler = Handler(Looper.getMainLooper())
     private var tts: TextToSpeech? = null
     private var generation = 0
     private var failed = false
+    private var ready = false
+
+    val isReady: Boolean get() = ready && tts != null
 
     fun start(onReady: () -> Unit) {
         close()
-        val token = generation
+        val current = ++generation
         failed = false
         try {
             tts = TextToSpeech(context) { status ->
                 handler.post {
-                    if (token != generation) return@post
+                    if (current != generation) return@post
                     val engine = tts ?: return@post
                     if (status != TextToSpeech.SUCCESS) {
                         fail()
@@ -110,19 +202,44 @@ private class SystemChatSpeech(
                         } else {
                             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                                 override fun onStart(utteranceId: String?) {
-                                    handler.post { if (token == generation) onSpeakingChanged(true) }
+                                    handler.post {
+                                        if (current == generation) {
+                                            onSpeakingChanged(true)
+                                            onUtteranceEvent(utteranceId, true, false)
+                                        }
+                                    }
                                 }
+
                                 override fun onDone(utteranceId: String?) {
-                                    handler.post { if (token == generation) onSpeakingChanged(false) }
+                                    handler.post {
+                                        if (current == generation) {
+                                            onSpeakingChanged(false)
+                                            onUtteranceEvent(utteranceId, false, true)
+                                        }
+                                    }
                                 }
+
                                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                                    handler.post { if (token == generation) onSpeakingChanged(false) }
+                                    handler.post {
+                                        if (current == generation) {
+                                            onSpeakingChanged(false)
+                                            onUtteranceEvent(utteranceId, false, false)
+                                        }
+                                    }
                                 }
+
                                 @Deprecated("Required by platform")
                                 override fun onError(utteranceId: String?) {
-                                    handler.post { if (token == generation) fail() }
+                                    handler.post {
+                                        if (current == generation) {
+                                            onSpeakingChanged(false)
+                                            onUtteranceEvent(utteranceId, false, false)
+                                            fail()
+                                        }
+                                    }
                                 }
                             })
+                            ready = true
                             onReady()
                         }
                     }
@@ -135,12 +252,30 @@ private class SystemChatSpeech(
 
     fun speak(text: String) {
         val engine = tts ?: return
+        if (!ready) return
+        val utteranceBase = System.nanoTime()
         text.chunked(TextToSpeech.getMaxSpeechInputLength()).forEachIndexed { index, chunk ->
-            if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, null, "chat-$generation-${System.nanoTime()}-$index") == TextToSpeech.ERROR) {
+            if (engine.speak(chunk, TextToSpeech.QUEUE_ADD, null, "chat-$utteranceBase-$index") == TextToSpeech.ERROR) {
                 fail()
                 return
             }
         }
+    }
+
+    fun speakManual(text: String, token: Int): Boolean {
+        val engine = tts ?: return false
+        if (!ready) return false
+        val chunks = text.chunked(TextToSpeech.getMaxSpeechInputLength())
+        if (chunks.isEmpty()) return false
+        chunks.forEachIndexed { index, chunk ->
+            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
+            val suffix = if (index == chunks.lastIndex) "-last" else ""
+            if (engine.speak(chunk, mode, null, "manual-$token-$index$suffix") == TextToSpeech.ERROR) {
+                fail()
+                return false
+            }
+        }
+        return true
     }
 
     fun stop() {
@@ -150,6 +285,7 @@ private class SystemChatSpeech(
 
     fun close() {
         generation++
+        ready = false
         onSpeakingChanged(false)
         tts?.stop()
         tts?.shutdown()
