@@ -40,7 +40,7 @@ internal fun formatChatDuration(ms: Long): String {
     }
 }
 
-/** Token 计数紧凑格式：1234 → 1.2k，用于气泡底部的用量明细。 */
+/** Token 计数紧凑格式：1234 → 1.23k（≥10000 保留 1 位小数），用于气泡底部的用量明细。 */
 internal fun formatTokenCount(tokens: Int): String = when {
     tokens >= 10_000 -> String.format(Locale.US, "%.1fk", tokens / 1000f)
     tokens >= 1_000 -> String.format(Locale.US, "%.2fk", tokens / 1000f)
