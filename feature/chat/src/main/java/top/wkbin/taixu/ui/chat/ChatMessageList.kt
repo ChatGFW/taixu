@@ -121,6 +121,7 @@ internal fun ChatMessageList(
 
     val reveal = rememberRoundRevealState()
     val renderItems = rememberChatRenderItems(messages, toolResults, expandedOverrides, chatRoundCollapse, reveal.limits)
+    val renderedAssistantIds = remember(renderItems) { renderedAssistantTextIds(renderItems) }
     val timelineFocus = LocalChatTimelineFocus.current
     val timelineItems = LocalChatTimelineItems.current
     val timelineSnapshot = ChatTimelineSnapshot(renderItems, timelineFocus?.value)
@@ -154,9 +155,7 @@ internal fun ChatMessageList(
         ),
     ) {
         if (initializing) {
-            item {
-                ChatMessageSkeleton(modifier = Modifier.padding(vertical = 16.dp))
-            }
+            item { ChatMessageSkeleton(modifier = Modifier.padding(vertical = 16.dp)) }
         } else {
             if (messages.isEmpty()) {
                 item {
@@ -176,14 +175,14 @@ internal fun ChatMessageList(
                     )
                 }
             }
-            itemsIndexed(renderItems, key = { _, item -> renderItemKey(item, messageVariants) }) { index, item ->
+            itemsIndexed(renderItems, key = { _, item -> renderItemKey(item, messageVariants, renderedAssistantIds) }) { index, item ->
                 if (index > 0) Spacer(Modifier.height(chatTimelineItemSpacing(renderItems[index - 1], item).dp))
                 if (item.stableKey in turnLabelKeys) AssistantTurnLabel()
                 when (item) {
                     is ToolStepsItem -> ToolStepsCard(item, toolResults, messages, workspace, onOpenFile, running, status,
                         thinkingExpanded, onRetryTool, running && item.steps.first().stepRawIndex > lastInputIndex,
                         liveThinkingMessageId.takeIf { thinkingLive }, thinkingAutoTranslate, onNavigateToSettings,
-                        item.steps.firstNotNullOfOrNull { it.stepId?.let(messageVariants::get) }, onSwitchMessageVariant)
+                        toolStepsVariantSwitcher(item, messageVariants, renderedAssistantIds), onSwitchMessageVariant)
                     is ChatRenderItem.CollapseButtonItem -> {
                         RoundCollapseButton(
                             item = item,
@@ -198,7 +197,7 @@ internal fun ChatMessageList(
                     is ChatRenderItem.ReasoningItem -> ReasoningRow(item, thinkingExpanded,
                         thinkingLive && item.messageId == liveThinkingMessageId, thinkingAutoTranslate,
                         onNavigateToSettings, messageVariants[item.messageId], onSwitchMessageVariant,
-                        renderItems.none { it is ChatRenderItem.MessageItem && (it.message as? AssistantText)?.id == item.messageId })
+                        item.messageId !in renderedAssistantIds)
                     is ChatRenderItem.MessageItem -> {
                         when (val message = item.message) {
                             is CapabilityEvent -> CapabilityEventCard(message)

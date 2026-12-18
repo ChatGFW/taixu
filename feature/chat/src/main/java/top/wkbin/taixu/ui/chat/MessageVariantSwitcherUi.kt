@@ -70,7 +70,7 @@ private fun VariantArrow(
     val tint = RuntimeTheme.colorScheme.onSurfaceVariant
     RuntimeIconButton(
         onClick = onClick,
-        modifier = Modifier.size(48.dp),
+        modifier = Modifier.size(32.dp),
         enabled = enabled,
         contentDescription = contentDescription,
     ) {

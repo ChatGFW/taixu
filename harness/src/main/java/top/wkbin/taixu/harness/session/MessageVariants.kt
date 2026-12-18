@@ -8,6 +8,7 @@ import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.HarnessMessage
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.subagent.SUBAGENT_TASK_MARKER
 
 /** 消息级多候选切换信息（同一回答槽的兄弟根；不是分支，不进分支树）。 */
 data class MessageVariantSwitcher(
@@ -138,45 +139,94 @@ internal object MessageVariantProjection {
     }
 
     /**
-     * 排除非 main lane 的独占尾段；保留 main 路径、合法候选根和分叉父节点，
-     * 避免用当前单条 mainPath 反推而误伤编辑前的用户候选/旧回答根。
+     * 排除非 main lane 的独占子树；优先使用 [foreignRootIds] 精确锚定子智能体等异 lane 根，
+     * 未提供锚点时仅排除独占尾段并保留 main 路径、合法候选根与分叉父节点。
      */
     fun foreignLaneEntryIds(
         headers: List<HarnessEntryHeader>,
         lanes: List<HarnessLaneEntity>,
+        foreignRootIds: Set<String> = emptySet(),
     ): Set<String> {
-        val nonMainLeaves = lanes.filter { it.name != SessionTreeStore.MAIN_LANE }.mapNotNull { it.leafId }
-        if (nonMainLeaves.isEmpty() || headers.isEmpty()) return emptySet()
+        val nonMainLanes = lanes.filter { it.name != SessionTreeStore.MAIN_LANE && it.leafId != null }
+        if (nonMainLanes.isEmpty() || headers.isEmpty()) return emptySet()
         val byId = headers.associateBy { it.id }
         val children = HashMap<String?, MutableList<HarnessEntryHeader>>()
         headers.forEach { children.getOrPut(it.parentId) { ArrayList() } += it }
         val mainLeaf = lanes.firstOrNull { it.name == SessionTreeStore.MAIN_LANE }?.leafId
-        val protected = ancestorPath(mainLeaf, byId).toMutableSet()
-        val mainPath = protected.toSet()
-        val userHeaders = headers.filter { it.entryType == "message" && it.customType == "user" }
+        val mainPath = ancestorPath(mainLeaf, byId).toHashSet()
+        val excluded = HashSet<String>()
+        val unanchoredLanes = ArrayList<Pair<HarnessLaneEntity, List<String>>>()
+
+        nonMainLanes.forEach { lane ->
+            val path = ancestorPath(lane.leafId, byId)
+            val anchorId = path.firstOrNull { it in foreignRootIds }
+            if (anchorId != null) {
+                if (anchorId !in mainPath) collectSubtree(anchorId, children, mainPath, excluded)
+            } else {
+                unanchoredLanes += lane to path
+            }
+        }
+        if (unanchoredLanes.isEmpty()) return excluded
+
+        val usage = HashMap<String, Int>()
+        unanchoredLanes.forEach { (_, path) -> path.forEach { usage[it] = (usage[it] ?: 0) + 1 } }
+        val unanchoredSubagentRoots = HashSet<String>()
+        unanchoredLanes.forEach { (lane, path) ->
+            if (!lane.name.startsWith("subagent:")) return@forEach
+            val pathSet = path.toHashSet()
+            for (id in path) {
+                if (id in mainPath || id in excluded || usage[id]!! > 1) break
+                if (children[id].orEmpty().any { it.id !in pathSet && it.id !in excluded }) break
+                val h = byId[id]
+                if (h != null && h.entryType == "message" && h.customType == "user") {
+                    unanchoredSubagentRoots += id
+                    break
+                }
+            }
+        }
+
+        val protected = mainPath.toMutableSet()
+        val userHeaders = headers.filter {
+            it.id !in excluded && it.id !in unanchoredSubagentRoots && it.entryType == "message" && it.customType == "user"
+        }
         userHeaders.groupBy { it.parentId }.values.forEach { group ->
             if (group.size >= 2 && group.any { it.id in mainPath || it.parentId in protected }) {
                 group.forEach { protected += it.id }
             }
         }
         userHeaders.filter { it.id in protected }.forEach { anchor ->
-            val roots = messageRootsUnder(anchor, children, emptySet())
+            val roots = messageRootsUnder(anchor, children, excluded + unanchoredSubagentRoots)
                 .filter { it.customType in ANSWER_ROOT_TYPES }.distinctBy { it.id }
             roots.forEach { protected += it.id }
         }
-        val lanePaths = nonMainLeaves.map { ancestorPath(it, byId) }
-        val usage = HashMap<String, Int>()
-        lanePaths.forEach { path -> path.forEach { usage[it] = (usage[it] ?: 0) + 1 } }
-        val excluded = HashSet<String>()
-        lanePaths.forEach { path ->
+        unanchoredLanes.forEach { (lane, path) ->
             val pathSet = path.toHashSet()
+            val isSubagent = lane.name.startsWith("subagent:")
             for (id in path) {
-                if (id in protected || usage[id]!! > 1) break
-                if (children[id].orEmpty().any { it.id !in pathSet }) break
+                if (id in protected || id in excluded || usage[id]!! > 1) break
+                if (children[id].orEmpty().any { it.id !in pathSet && it.id !in excluded }) break
                 excluded += id
+                if (isSubagent && id in unanchoredSubagentRoots) break
             }
         }
         return excluded
+    }
+
+    private fun collectSubtree(
+        rootId: String,
+        children: Map<String?, List<HarnessEntryHeader>>,
+        mainPath: Set<String>,
+        excluded: MutableSet<String>,
+    ) {
+        val stack = ArrayDeque<String>()
+        stack.addLast(rootId)
+        while (stack.isNotEmpty()) {
+            val id = stack.removeLast()
+            if (id in mainPath || !excluded.add(id)) continue
+            children[id].orEmpty().forEach { child ->
+                if (child.id !in mainPath && child.id !in excluded) stack.addLast(child.id)
+            }
+        }
     }
 
     private fun ancestorPath(start: String?, byId: Map<String, HarnessEntryHeader>): List<String> {
@@ -230,6 +280,7 @@ internal object MessageVariantProjection {
 /** 消息变体读取与切换（重新生成回答 / 编辑用户消息）。 */
 class MessageVariantService(
     private val repository: HarnessRuntimeRepository,
+    private val treeStore: SessionTreeStore? = null,
 ) {
     suspend fun switchers(sessionId: String, messages: List<HarnessMessage>): Map<String, MessageVariantSwitcher> {
         if (sessionId.isBlank() || messages.isEmpty()) return emptyMap()
@@ -249,5 +300,37 @@ class MessageVariantService(
     private suspend fun foreignLaneEntryIds(
         sessionId: String,
         headers: List<HarnessEntryHeader>,
-    ): Set<String> = MessageVariantProjection.foreignLaneEntryIds(headers, repository.observeLanes(sessionId).first())
+    ): Set<String> {
+        val lanes = repository.observeLanes(sessionId).first()
+        val foreignRoots = resolveSubagentRootIds(sessionId, headers, lanes)
+        return MessageVariantProjection.foreignLaneEntryIds(headers, lanes, foreignRoots)
+    }
+
+    private suspend fun resolveSubagentRootIds(
+        sessionId: String,
+        headers: List<HarnessEntryHeader>,
+        lanes: List<HarnessLaneEntity>,
+    ): Set<String> {
+        val store = treeStore ?: return emptySet()
+        val subagentLanes = lanes.filter { it.name.startsWith("subagent:") && it.leafId != null }
+        if (subagentLanes.isEmpty() || headers.isEmpty()) return emptySet()
+        val byId = headers.associateBy { it.id }
+        val roots = HashSet<String>()
+        subagentLanes.forEach { lane ->
+            var cursor = lane.leafId
+            val visited = HashSet<String>()
+            while (cursor != null && visited.add(cursor)) {
+                val h = byId[cursor] ?: break
+                if (h.entryType == "message" && h.customType == "user") {
+                    val user = repository.findEntry(sessionId, h.id)?.let(store::decode) as? UserMessage
+                    if (user != null && user.text.trimStart().startsWith(SUBAGENT_TASK_MARKER)) {
+                        roots += h.id
+                        break
+                    }
+                }
+                cursor = h.parentId
+            }
+        }
+        return roots
+    }
 }

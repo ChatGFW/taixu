@@ -4,6 +4,20 @@ import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 
+internal fun renderedAssistantTextIds(renderItems: List<ChatRenderItem>): Set<String> =
+    renderItems.mapNotNullTo(HashSet()) { item ->
+        ((item as? ChatRenderItem.MessageItem)?.message as? AssistantText)?.id
+    }
+
+internal fun toolStepsVariantSwitcher(
+    item: ToolStepsItem,
+    variants: Map<String, MessageVariantSwitcher>,
+    renderedAssistantIds: Set<String>,
+): MessageVariantSwitcher? = item.steps.firstNotNullOfOrNull { step ->
+    val id = step.stepId ?: return@firstNotNullOfOrNull null
+    if (step is ChatRenderItem.ReasoningItem && id in renderedAssistantIds) null else variants[id]
+}
+
 /**
  * LazyColumn 项 key：普通消息用原始 stableKey；
  * 参与多候选切换的用户消息/助手回复/思考过程改用逻辑槽位 key，
@@ -12,6 +26,7 @@ import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 internal fun renderItemKey(
     item: ChatRenderItem,
     variants: Map<String, MessageVariantSwitcher>,
+    renderedAssistantIds: Set<String> = emptySet(),
 ): String = when (item) {
     is ChatRenderItem.MessageItem -> {
         val switcher = variants[item.message.id]
@@ -27,7 +42,7 @@ internal fun renderItemKey(
         if (switcher != null) "variant_reasoning_${canonicalAnchor(switcher.slotId, variants)}" else item.stableKey
     }
     is ToolStepsItem -> {
-        val switcher = item.steps.firstNotNullOfOrNull { step -> step.stepId?.let(variants::get) }
+        val switcher = toolStepsVariantSwitcher(item, variants, renderedAssistantIds)
         if (switcher != null) "variant_steps_${canonicalAnchor(switcher.slotId, variants)}" else item.stableKey
     }
     else -> item.stableKey

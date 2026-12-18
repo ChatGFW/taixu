@@ -169,8 +169,7 @@ internal fun rememberChatSpeech(
         },
         messageSpeech = messageSpeech,
         onStop = {
-            if (messageSpeech.speakingMessageId != null) messageSpeech.stop()
-            engine.stop()
+            if (messageSpeech.speakingMessageId != null) messageSpeech.stop() else engine.stop()
         },
     )
 }

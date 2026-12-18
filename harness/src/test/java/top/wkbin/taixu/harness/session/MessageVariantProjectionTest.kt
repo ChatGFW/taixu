@@ -245,4 +245,51 @@ class MessageVariantProjectionTest {
         assertEquals("a1", switcher.prevRootId)
         assertEquals("a1", MessageVariantProjection.latestLeaf("a1", headers))
     }
+
+    @Test
+    fun `subagent under earlier turn does not leak into next user turn variants`() {
+        val headers = listOf(
+            header(1, "u1", null, "message", "user"),
+            header(2, "a1", "u1", "message", "assistant"),
+            header(3, "sub_u1", "a1", "message", "user"),
+            header(4, "sub_a1", "sub_u1", "message", "assistant"),
+            header(5, "u2", "a1", "message", "user"),
+            header(6, "a2", "u2", "message", "assistant"),
+        )
+        val lanes = listOf(lane(SessionTreeStore.MAIN_LANE, "a2"), lane("subagent:1", "sub_a1"))
+        val excluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes)
+        assertEquals(setOf("sub_u1", "sub_a1"), excluded)
+        val messages = listOf(
+            UserMessage("u1", 1, "first"),
+            AssistantText("a1", 2, "reply1"),
+            UserMessage("u2", 5, "second"),
+            AssistantText("a2", 6, "reply2"),
+        )
+        val switchers = MessageVariantProjection.switchers(headers, messages, excluded)
+        assertEquals(0, switchers.size)
+        assertEquals("a2", MessageVariantProjection.latestLeaf("a1", headers, excluded))
+    }
+
+    @Test
+    fun `subagent under later turn of edited user branch preserves entire branch when anchored`() {
+        val headers = listOf(
+            header(1, "u0", null, "message", "user"),
+            header(2, "a0", "u0", "message", "assistant"),
+            header(3, "u1", "a0", "message", "user"),
+            header(4, "a1", "u1", "message", "assistant"),
+            header(5, "u2", "a1", "message", "user"),
+            header(6, "a2", "u2", "message", "assistant"),
+            header(7, "sub_u1", "a2", "message", "user"),
+            header(8, "sub_a1", "sub_u1", "message", "assistant"),
+            header(9, "u1_new", "a0", "message", "user"),
+        )
+        val lanes = listOf(lane(SessionTreeStore.MAIN_LANE, "u1_new"), lane("subagent:1", "sub_a1"))
+        val excluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes, foreignRootIds = setOf("sub_u1"))
+        assertEquals(setOf("sub_u1", "sub_a1"), excluded)
+        assertEquals("a2", MessageVariantProjection.latestLeaf("u1", headers, excluded))
+
+        val unanchoredExcluded = MessageVariantProjection.foreignLaneEntryIds(headers, lanes)
+        assertEquals(setOf("sub_u1", "sub_a1"), unanchoredExcluded)
+        assertEquals("a2", MessageVariantProjection.latestLeaf("u1", headers, unanchoredExcluded))
+    }
 }

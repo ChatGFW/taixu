@@ -427,7 +427,7 @@ internal fun AssistantBubble(
             }
         }
 
-        if (!live && (message.text.isNotBlank() || variantSwitcher != null || !message.reasoning.isNullOrBlank())) {
+        if (!live && (message.text.isNotBlank() || variantSwitcher != null)) {
             AssistantMessageFooter(message, prominentActions, showRegenerate, onRegenerate, onCreateBranch, copyAll, variantSwitcher, onSwitchVariant)
         }
     }
