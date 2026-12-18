@@ -58,6 +58,7 @@ import top.wkbin.taixu.core.database.AgentPlanEntity
 import top.wkbin.taixu.harness.compaction.CompactionSnapshot
 import top.wkbin.taixu.harness.AskUserQuestions
 import top.wkbin.taixu.harness.session.ConversationBranch
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 
 /** 工具卡片折叠状态 Saver：Map 不能存入 Bundle，故把 entries 转为安全的 ArrayList<Pair<String, Boolean>>。
  */
@@ -110,6 +111,8 @@ internal fun ChatMessageList(
     hiddenSkillSuggestions: Set<String> = emptySet(),
     onApplySkillSuggestion: (SkillSuggestion, Boolean) -> Unit = { _, _ -> },
     onDismissSkillSuggestion: (String) -> Unit = {},
+    messageVariants: Map<String, MessageVariantSwitcher> = emptyMap(),
+    onSwitchMessageVariant: (String) -> Unit = {},
     /** 底部输入区叠在列表之上时，末条消息需额外留白。 */
     bottomContentPadding: Dp = 8.dp,
 ) {
@@ -118,6 +121,7 @@ internal fun ChatMessageList(
 
     val reveal = rememberRoundRevealState()
     val renderItems = rememberChatRenderItems(messages, toolResults, expandedOverrides, chatRoundCollapse, reveal.limits)
+    val renderedAssistantIds = remember(renderItems) { renderedAssistantTextIds(renderItems) }
     val timelineFocus = LocalChatTimelineFocus.current
     val timelineItems = LocalChatTimelineItems.current
     val timelineSnapshot = ChatTimelineSnapshot(renderItems, timelineFocus?.value)
@@ -151,9 +155,7 @@ internal fun ChatMessageList(
         ),
     ) {
         if (initializing) {
-            item {
-                ChatMessageSkeleton(modifier = Modifier.padding(vertical = 16.dp))
-            }
+            item { ChatMessageSkeleton(modifier = Modifier.padding(vertical = 16.dp)) }
         } else {
             if (messages.isEmpty()) {
                 item {
@@ -173,13 +175,14 @@ internal fun ChatMessageList(
                     )
                 }
             }
-            itemsIndexed(renderItems, key = { _, item -> item.stableKey }) { index, item ->
+            itemsIndexed(renderItems, key = { _, item -> renderItemKey(item, messageVariants, renderedAssistantIds) }) { index, item ->
                 if (index > 0) Spacer(Modifier.height(chatTimelineItemSpacing(renderItems[index - 1], item).dp))
                 if (item.stableKey in turnLabelKeys) AssistantTurnLabel()
                 when (item) {
                     is ToolStepsItem -> ToolStepsCard(item, toolResults, messages, workspace, onOpenFile, running, status,
                         thinkingExpanded, onRetryTool, running && item.steps.first().stepRawIndex > lastInputIndex,
-                        liveThinkingMessageId.takeIf { thinkingLive }, thinkingAutoTranslate, onNavigateToSettings)
+                        liveThinkingMessageId.takeIf { thinkingLive }, thinkingAutoTranslate, onNavigateToSettings,
+                        toolStepsVariantSwitcher(item, messageVariants, renderedAssistantIds), onSwitchMessageVariant)
                     is ChatRenderItem.CollapseButtonItem -> {
                         RoundCollapseButton(
                             item = item,
@@ -193,7 +196,8 @@ internal fun ChatMessageList(
                     }
                     is ChatRenderItem.ReasoningItem -> ReasoningRow(item, thinkingExpanded,
                         thinkingLive && item.messageId == liveThinkingMessageId, thinkingAutoTranslate,
-                        onNavigateToSettings)
+                        onNavigateToSettings, messageVariants[item.messageId], onSwitchMessageVariant,
+                        item.messageId !in renderedAssistantIds)
                     is ChatRenderItem.MessageItem -> {
                         when (val message = item.message) {
                             is CapabilityEvent -> CapabilityEventCard(message)
@@ -215,6 +219,8 @@ internal fun ChatMessageList(
                                     onDelete = { onDeleteMessage(message.id) },
                                     onCreateBranch = { onCreateBranch(message.id) },
                                     onRewind = { scope -> onRewindMessage(message.id, scope) },
+                                    variantSwitcher = messageVariants[message.id],
+                                    onSwitchVariant = onSwitchMessageVariant,
                                 )
                             }
                             is AssistantText -> MessageMetaRevealBox(message.id, message.createdAt, alignEnd = false, message.modelId, message.totalMs) {
@@ -228,6 +234,8 @@ internal fun ChatMessageList(
                                     onCreateBranch = { onCreateBranch(message.id) },
                                     autoTranslate = thinkingAutoTranslate,
                                     onNavigateToSettings = onNavigateToSettings,
+                                    variantSwitcher = messageVariants[message.id],
+                                    onSwitchVariant = onSwitchMessageVariant,
                                 )
                             }
                             is ToolCall -> {
@@ -241,18 +249,21 @@ internal fun ChatMessageList(
                                         onViewDetails = onViewSubagentLanes,
                                     )
                                 } else {
-                                    ToolCard(
-                                        call = message,
-                                        result = toolResults[message.id],
-                                        workspace = workspace,
-                                        onOpenFile = onOpenFile,
-                                        running = running, executing = running && item.rawIndex > lastInputIndex,
-                                        liveStatus = status,
-                                        showReasoning = message.reasoning != null &&
-                                            !reasoningAlreadyShown(messages, rawIndex, message.reasoning),
-                                        defaultExpanded = thinkingExpanded,
-                                        onRetry = { onRetryTool(message.id) },
-                                    )
+                                    Column {
+                                        ToolCard(
+                                            call = message,
+                                            result = toolResults[message.id],
+                                            workspace = workspace,
+                                            onOpenFile = onOpenFile,
+                                            running = running, executing = running && item.rawIndex > lastInputIndex,
+                                            liveStatus = status,
+                                            showReasoning = message.reasoning != null &&
+                                                !reasoningAlreadyShown(messages, rawIndex, message.reasoning),
+                                            defaultExpanded = thinkingExpanded,
+                                            onRetry = { onRetryTool(message.id) },
+                                        )
+                                        messageVariants[message.id]?.let { sw -> Row(Modifier.fillMaxWidth().padding(top = 2.dp)) { MessageVariantSwitcherRow(sw, onSwitchMessageVariant) } }
+                                    }
                                 }
                             }
                             is ToolResult -> Unit

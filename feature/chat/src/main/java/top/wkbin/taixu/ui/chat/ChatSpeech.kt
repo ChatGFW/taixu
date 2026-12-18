@@ -23,6 +23,7 @@ internal data class ChatSpeechToggle(
     val enabled: Boolean,
     val onToggle: () -> Unit,
     val messageSpeech: MessageSpeechController? = null,
+    val onStop: () -> Unit = {},
 )
 
 internal val LocalMessageSpeech = staticCompositionLocalOf<MessageSpeechController?> { null }
@@ -167,6 +168,9 @@ internal fun rememberChatSpeech(
             scope.launch { preferences.setAutoReadReplies(!enabled) }
         },
         messageSpeech = messageSpeech,
+        onStop = {
+            if (messageSpeech.speakingMessageId != null) messageSpeech.stop() else engine.stop()
+        },
     )
 }
 

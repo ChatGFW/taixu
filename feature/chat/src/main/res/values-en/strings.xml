@@ -570,4 +570,8 @@
     <string name="chat_message_search_empty">No matching messages</string>
     <string name="chat_draft_restore_limited">Some drafts exceed system recovery capacity. Current input is intact but may not survive chat page recreation.</string>
     <string name="chat_session_restore_failed">Could not restore the conversation. Select it again.</string>
+    <string name="chat_variant_switch_running">A run is active. Stop or finish it before switching candidates.</string>
+    <string name="chat_variant_switch_failed">Could not switch candidate. Try again later.</string>
+    <string name="chat_variant_prev">Previous candidate</string>
+    <string name="chat_variant_next">Next candidate</string>
 </resources>

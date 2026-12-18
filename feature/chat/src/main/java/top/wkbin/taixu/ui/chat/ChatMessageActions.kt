@@ -1,18 +1,29 @@
 package top.wkbin.taixu.ui.chat
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import top.wkbin.taixu.core.model.SessionRunState
 import top.wkbin.taixu.harness.AssistantText
 import top.wkbin.taixu.harness.ToolCall
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.session.InteractiveSessionControl
+import top.wkbin.taixu.harness.session.MessageVariantService
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 
 /** Message controls carry the rendered session identity through asynchronous dispatch. */
 internal class ChatMessageActions(
     private val control: InteractiveSessionControl,
     private val scope: CoroutineScope,
+    messageVariantService: MessageVariantService? = null,
+    notice: (Int) -> Unit = {},
 ) {
+    private val variantController = messageVariantService?.let { MessageVariantController(scope, control, it, notice) }
+    private val emptyVariants = MutableStateFlow<Map<String, MessageVariantSwitcher>>(emptyMap())
+    val messageVariants: StateFlow<Map<String, MessageVariantSwitcher>> get() = variantController?.messageVariants ?: emptyVariants
+    fun switchVariant(rootId: String) = variantController?.switchVariant(rootId)
+
     private fun editable(sessionId: String): Boolean =
         sessionId.isNotBlank() && control.currentSessionId.value == sessionId &&
             !control.running.value && control.sessionRunStates.value[sessionId] !in

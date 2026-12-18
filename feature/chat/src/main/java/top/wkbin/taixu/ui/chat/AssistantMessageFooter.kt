@@ -1,7 +1,6 @@
 package top.wkbin.taixu.ui.chat
 
 import androidx.compose.foundation.layout.*
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -9,11 +8,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.AssistantText
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.ui.components.*
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
 
 @Composable
 internal fun AssistantMessageFooter(message: AssistantText, prominent: Boolean, showRegenerate: Boolean,
-    onRegenerate: () -> Unit, onCreateBranch: () -> Unit, onCopy: () -> Unit) {
+    onRegenerate: () -> Unit, onCreateBranch: () -> Unit, onCopy: () -> Unit,
+    variantSwitcher: MessageVariantSwitcher? = null, onSwitchVariant: (String) -> Unit = {}) {
     Column(Modifier.fillMaxWidth().padding(top = 2.dp, bottom = if (prominent) 4.dp else 0.dp)) {
         AssistantNerdLine(message)
         Row(Modifier.fillMaxWidth(),
@@ -49,6 +51,11 @@ internal fun AssistantMessageFooter(message: AssistantText, prominent: Boolean, 
                     RuntimeIcon(RuntimeIconName.Refresh, Modifier.size(16.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
                 }
                 MessageFeedbackAction(message.id)
+            }
+        }
+        if (variantSwitcher != null) {
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                MessageVariantSwitcherRow(variantSwitcher, onSwitchVariant)
             }
         }
     }

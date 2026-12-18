@@ -62,6 +62,7 @@ import top.wkbin.taixu.harness.checkpoint.RewindScope
 import top.wkbin.taixu.harness.compaction.CompactionSnapshot
 import top.wkbin.taixu.harness.mcp.McpWorkspaceRecommender
 import top.wkbin.taixu.harness.session.ConversationBranch
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.harness.workflow.ProactiveWorkflowSuggestion
 import top.wkbin.taixu.runtime.DistributionCatalog
 import top.wkbin.taixu.runtime.ProjectType
@@ -159,6 +160,8 @@ internal fun ChatPaneContent(
     hiddenSkillSuggestions: Set<String> = emptySet(),
     onApplySkillSuggestion: (SkillSuggestion, Boolean) -> Unit = { _, _ -> },
     onDismissSkillSuggestion: (String) -> Unit = {},
+    messageVariants: Map<String, MessageVariantSwitcher> = emptyMap(),
+    onSwitchMessageVariant: (String) -> Unit = {},
 ) {
     val density = LocalDensity.current
     var bottomChromePx by remember { mutableIntStateOf(0) }
@@ -222,6 +225,8 @@ internal fun ChatPaneContent(
                     hiddenSkillSuggestions = hiddenSkillSuggestions,
                     onApplySkillSuggestion = onApplySkillSuggestion,
                     onDismissSkillSuggestion = onDismissSkillSuggestion,
+                    messageVariants = messageVariants,
+                    onSwitchMessageVariant = onSwitchMessageVariant,
                     bottomContentPadding = bottomChrome,
                 )
             }

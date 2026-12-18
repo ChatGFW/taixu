@@ -1,5 +1,7 @@
 package top.wkbin.taixu.di.feature.chat
 
+import top.wkbin.taixu.harness.session.MessageVariantService
+
 import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 import top.wkbin.taixu.ui.chat.BtwChatController
@@ -49,6 +51,7 @@ val featureChatModule = module {
             sessionModelSwitcher = get(),
             quickPhraseRepository = get(),
             laneManager = get(),
+            messageVariantService = get(),
             operationCoordinator = get(),
             eventBus = get(),
             proactiveWorkflowAdvisor = get(),

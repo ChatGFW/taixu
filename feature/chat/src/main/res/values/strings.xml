@@ -654,4 +654,8 @@
     <string name="chat_message_search_empty">没有找到匹配消息</string>
     <string name="chat_draft_restore_limited">部分草稿超出系统恢复容量。当前输入仍完整保留，聊天页面重建后可能无法恢复。</string>
     <string name="chat_session_restore_failed">会话恢复失败，请重新选择会话</string>
+    <string name="chat_variant_switch_running">正在运行，结束或停止后再切换候选</string>
+    <string name="chat_variant_switch_failed">切换候选失败，请稍后重试</string>
+    <string name="chat_variant_prev">上一个候选</string>
+    <string name="chat_variant_next">下一个候选</string>
 </resources>
