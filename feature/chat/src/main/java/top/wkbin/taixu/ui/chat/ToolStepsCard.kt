@@ -18,6 +18,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.*
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.ui.components.*
 import top.wkbin.taixu.ui.theme.semanticColors
 
@@ -26,7 +27,8 @@ internal fun ToolStepsCard(item: ToolStepsItem, results: Map<String, ToolResult>
     workspace: String, onOpenFile: ((String, String) -> Unit)?, running: Boolean, liveStatus: String?,
     defaultExpanded: Boolean, onRetry: (String) -> Unit, executing: Boolean = running,
     liveReasoningId: String? = null, autoTranslate: Boolean = false,
-    onNavigateToSettings: (() -> Unit)? = null) {
+    onNavigateToSettings: (() -> Unit)? = null,
+    variantSwitcher: MessageVariantSwitcher? = null, onSwitchVariant: (String) -> Unit = {}) {
     var expanded by rememberSaveable(item.stableKey) { mutableStateOf(true) }
     var visibleCount by rememberSaveable(item.stableKey) { mutableIntStateOf(8) }
     val focus = LocalChatTimelineFocus.current
@@ -93,4 +95,8 @@ internal fun ToolStepsCard(item: ToolStepsItem, results: Map<String, ToolResult>
             }
         }
     }
+    variantSwitcher?.let { sw ->
+        Row(Modifier.fillMaxWidth().padding(top = 2.dp)) { MessageVariantSwitcherRow(sw, onSwitchVariant) }
+    }
+
 }

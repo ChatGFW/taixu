@@ -1,5 +1,4 @@
 package top.wkbin.taixu.ui.chat
-
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
@@ -75,6 +74,7 @@ import top.wkbin.taixu.ui.components.RuntimeOutlinedButton as OutlinedButton
 import top.wkbin.taixu.harness.ModelSwitchEvent
 import top.wkbin.taixu.harness.UserMessage
 import top.wkbin.taixu.harness.checkpoint.RewindScope
+import top.wkbin.taixu.harness.session.MessageVariantSwitcher
 import top.wkbin.taixu.ui.components.RuntimeExpandChevron
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
@@ -97,6 +97,8 @@ internal fun UserBubble(
     onDelete: () -> Unit,
     onCreateBranch: () -> Unit,
     onRewind: (RewindScope) -> Unit = {},
+    variantSwitcher: MessageVariantSwitcher? = null,
+    onSwitchVariant: (String) -> Unit = {},
 ) {
     val context = LocalContext.current
     val displayText = remember(message.text, message.imageUrls.isNotEmpty()) {
@@ -162,6 +164,7 @@ internal fun UserBubble(
                     }
                 }
             }
+            variantSwitcher?.let { MessageVariantSwitcherRow(it, onSwitchVariant) }
         }
 
         // 长按/溢出上下文菜单：miuix WindowListPopup 薄包装（非 ExposedDropdown）
@@ -307,7 +310,6 @@ private fun Modifier.clipBubbleShape(shape: Shape): Modifier = drawWithCache {
     val path = Path().apply { addOutline(shape.createOutline(size, layoutDirection, this@drawWithCache)) }
     onDrawWithContent { clipPath(path) { this@onDrawWithContent.drawContent() } }
 }
-
 @Composable
 internal fun AssistantBubble(
     message: AssistantText,
@@ -319,6 +321,8 @@ internal fun AssistantBubble(
     onRegenerate: () -> Unit = {},
     onCreateBranch: () -> Unit = {},
     onNavigateToSettings: (() -> Unit)? = null,
+    variantSwitcher: MessageVariantSwitcher? = null,
+    onSwitchVariant: (String) -> Unit = {},
 ) {
     val reasoning = message.reasoning
     val context = LocalContext.current
@@ -423,16 +427,14 @@ internal fun AssistantBubble(
             }
         }
 
-        if (!live && message.text.isNotBlank()) {
-            AssistantMessageFooter(message, prominentActions, showRegenerate, onRegenerate, onCreateBranch, copyAll)
+        if (!live && (message.text.isNotBlank() || variantSwitcher != null || !message.reasoning.isNullOrBlank())) {
+            AssistantMessageFooter(message, prominentActions, showRegenerate, onRegenerate, onCreateBranch, copyAll, variantSwitcher, onSwitchVariant)
         }
     }
 }
-
 private const val MAX_LIVE_TEXT_CHARS = 64_000
 /** Avoid rescanning a multi-megabyte Base64 response whenever its lazy-list item re-enters composition. */
 private val generatedImageFlagCache = LruCache<String, Boolean>(64)
-
 @Composable
 internal fun ThinkingBlock(
     id: String,
@@ -789,7 +791,6 @@ internal fun SkillSuggestionCard(
         }
     }
 }
-
 @Composable
 internal fun CapabilityEventCard(event: CapabilityEvent) {
     val isSkill = event.kind == CapabilityEvent.Kind.SKILL
@@ -833,7 +834,6 @@ internal fun CapabilityEventCard(event: CapabilityEvent) {
         }
     }
 }
-
 @Composable
 internal fun ModelSwitchCard(event: ModelSwitchEvent) {
     val toWindow = formatContextWindow(event.toContextTokens)

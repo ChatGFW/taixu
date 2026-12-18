@@ -60,6 +60,7 @@ import top.wkbin.taixu.harness.queue.QueuedPromptActions
 import top.wkbin.taixu.harness.recovery.RecoveryManager
 import top.wkbin.taixu.harness.recovery.RecoveryOutcome
 import top.wkbin.taixu.harness.session.InteractiveSessionControl
+import top.wkbin.taixu.harness.session.activateMessageVariantLeaf
 import top.wkbin.taixu.harness.session.PromptSubmission
 import top.wkbin.taixu.harness.session.QueuedInstructionRecorder
 import top.wkbin.taixu.harness.session.SessionInputController
@@ -78,7 +79,6 @@ private sealed interface RunResult {
     data object Cancelled : RunResult
     data class Failed(val message: String) : RunResult
 }
-
 /**
  * Harness 多智能体会话并发引擎：
  * 支持多会话后台并行运行、实时状态机追踪（就绪/运行中/完成/失败）、
@@ -120,9 +120,7 @@ class HarnessLoop(
     private val backgroundSubagents: BackgroundSubagentRegistry? = null, private val modelGroupRepository: top.wkbin.taixu.core.database.repository.ModelGroupRepository? = null,
 ) : InteractiveSessionControl {
     private val loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
     override val currentSessionId: StateFlow<String> get() = sessionTracker.currentSessionId
-
     private val sessionJobs = ConcurrentHashMap<String, Job>()
     private val sessionCancelEpochs = ConcurrentHashMap<String, AtomicLong>()
     private val cancellingSessions = CancellingFlags()
@@ -133,7 +131,6 @@ class HarnessLoop(
     private val approvalTimeoutJobs = ConcurrentHashMap<String, Job>()
     private val _sessionPendingMessages = ConcurrentHashMap<String, MutableStateFlow<List<PendingMessage>>>()
     init { backgroundSubagents?.onBatchDelivered = ::onBackgroundSubagentDelivered }
-
     /** 全局所有会话的运行状态映射（供会话抽屉、状态点等观察）——委托给状态镜像器。 */
     override val sessionRunStates: StateFlow<Map<String, SessionRunState>> get() = stateMirrors.sessionRunStates
     /** 全局各会话当前的动作描述状态。 */
@@ -141,10 +138,8 @@ class HarnessLoop(
     override val modelOutputRevisions: StateFlow<Map<String, Long>> get() = stateMirrors.modelOutputRevisions
     override val providerActivities get() = stateMirrors.providerActivity.state
     override val messages: StateFlow<List<HarnessMessage>> get() = messageProjector.foregroundMessages
-
     /** Session-scoped message stream used by trusted secondary surfaces such as TaiXu WebChat. */
     override fun messagesForSession(sessionId: String): StateFlow<List<HarnessMessage>> = messageProjector.messagesFlow(sessionId)
-
     // ---- Checkpoints & Rewind（每轮文件快照安全网，供 UI / 未来 MCP 调用） ----
     override fun sessionCheckpoints(sessionId: String): List<CheckpointMeta> = rewindController.checkpoints(sessionId)
 
@@ -664,6 +659,11 @@ class HarnessLoop(
     }
 
     /** Moves the main conversation cursor to an existing immutable-tree leaf. */
+    override suspend fun activateMessageVariant(leafId: String, targetSessionId: String?): Boolean {
+        val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
+        return activateMessageVariantLeaf(sessId, leafId, { s -> isSessionBusy(s) || messageStore.isLaneBusy(s) }, { s, l -> messageStore.moveTo(s, l) }, { s -> messageProjector.replaceAll(s, messageProjector.loadHistory(s)) })
+    }
+
     override suspend fun activateBranch(leafId: String?, targetSessionId: String?): Boolean {
         val sessId = targetSessionId?.ifBlank { null } ?: sessionTracker.currentSessionId.value
         if (sessId.isBlank() || isSessionBusy(sessId)) return false

@@ -61,7 +61,6 @@ import top.wkbin.taixu.harness.compaction.CompactionSnapshot
 import top.wkbin.taixu.harness.mcp.McpWorkspaceRecommender
 import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.harness.workflow.ProactiveWorkflowSuggestion
-import top.wkbin.taixu.runtime.DistributionCatalog
 import top.wkbin.taixu.runtime.ProjectType
 import top.wkbin.taixu.runtime.SessionWorkspaceCatalogState
 import top.wkbin.taixu.runtime.WorkspaceProject
@@ -103,6 +102,7 @@ fun ChatScreen(
     viewModel?.let { QueuedPromptEditDialog(it.queuedPromptEditor) }
     val messages by viewModel?.messages?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val running by viewModel?.running?.collectAsStateWithLifecycle() ?: previewStateOf(false)
+    val messageVariants by viewModel?.messageVariants?.collectAsStateWithLifecycle() ?: previewStateOf(emptyMap())
     val error by viewModel?.error?.collectAsStateWithLifecycle() ?: previewStateOf(null)
     val input by viewModel?.input?.collectAsStateWithLifecycle() ?: previewStateOf("")
     val pendingAttachments by viewModel?.pendingAttachments?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
@@ -190,17 +190,15 @@ fun ChatScreen(
         val override = ProjectType.entries.firstOrNull { it.name == sessionProjectType.uppercase() }
         activeWorkspaceProject?.let { project -> override?.let { project.copy(projectType = it) } ?: project }
     }
-    val distroDisplayName = remember(activeDistroId) {
-        runCatching { DistributionCatalog.require(activeDistroId).displayName }
-            .getOrDefault(activeDistroId)
-    }
+    val distroDisplayName = remember(activeDistroId) { chatDistroDisplayName(activeDistroId) }
 
     // 性能：不再直接依赖 `messages` 整个 list 引用（流式输出时每个 token 块都会换新引用，
     // 导致这几处 O(n) 派生每帧重算）。改为依赖「由消息列表推导出的、真正影响结果的稳定键」。
     val toolResults = remember(
-        // ToolResult 的数量 + 末条内容长度：只要没有新增/更新工具结果，就不需要重算映射。
+        // ToolResult 的数量 + 末条内容长度 + 候选状态：候选切换可能替换工具历史，不能命中旧映射。
         messages.count { it is ToolResult },
         messages.lastOrNull { it is ToolResult }?.let { (it as ToolResult).output.length },
+        messageVariants,
     ) {
         messages.filterIsInstance<ToolResult>().associateBy { it.toolCallId }
     }
@@ -231,8 +229,7 @@ fun ChatScreen(
     // entry so returning to 智枢 does not perform a second, redundant scrollToItem during the
     // tab transition.
     val positionedSessionKey = rememberSaveable { mutableStateOf<String?>(null) }
-    // 会话键只需首条消息 id，依赖单值而非整个 list。
-    val currentSessionKey = remember(messages.firstOrNull()?.id) { messages.firstOrNull()?.id ?: "" }
+    val currentSessionKey = currentSessionId
 
     val lastMessageSignature = remember(messages) {
         val last = messages.lastOrNull()
@@ -380,6 +377,8 @@ fun ChatScreen(
                     onboardingPrivilege = onboardingPrivilege,
                     modifier = paneModifier,
                     messages = messages,
+                    messageVariants = messageVariants,
+                    onSwitchMessageVariant = { speech?.onStop?.invoke(); viewModel?.switchMessageVariant(it) },
                     listState = listState,
                     running = running,
                     status = status,

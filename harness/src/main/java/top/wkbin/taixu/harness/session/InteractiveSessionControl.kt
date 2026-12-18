@@ -38,6 +38,7 @@ interface InteractiveSessionControl : SessionControl, QueuedPromptEditingControl
     fun regenerateLast(targetSessionId: String? = null)
     fun retryToolCall(toolCallId: String, targetSessionId: String? = null)
     suspend fun activateBranch(leafId: String?, targetSessionId: String? = null): Boolean
+    suspend fun activateMessageVariant(leafId: String, targetSessionId: String? = null): Boolean = activateBranch(leafId, targetSessionId)
     fun truncateAndResend(userMessageId: String, newText: String, targetSessionId: String? = null)
     suspend fun deleteMessage(messageId: String, targetSessionId: String? = null)
     fun removePendingMessage(index: Int, targetSessionId: String? = null)

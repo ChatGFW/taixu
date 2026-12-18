@@ -10,6 +10,7 @@ import top.wkbin.taixu.di.core.network.coreNetworkModule
 import top.wkbin.taixu.di.core.security.coreSecurityModule
 import top.wkbin.taixu.di.feature.onboarding.featureOnboardingModule
 import top.wkbin.taixu.di.harness.harnessModule
+import top.wkbin.taixu.di.harness.messageVariantModule
 import top.wkbin.taixu.di.harness.botHarnessModule
 import top.wkbin.taixu.di.harness.semanticMemoryModule
 import top.wkbin.taixu.di.project.template.projectTemplateModule
@@ -30,6 +31,7 @@ val taiXuModule = module {
         coreSecurityModule,
         featureOnboardingModule,
         harnessModule,
+        messageVariantModule,
         botHarnessModule,
         semanticMemoryModule,
         projectTemplateModule,

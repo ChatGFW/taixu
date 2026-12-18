@@ -65,6 +65,9 @@ class SessionTreeStore(
     }
 
     /** 当前 lane 的叶子条目 id（无 lane 或空 lane 时为 null）。 */
+    suspend fun isLaneBusy(sessionId: String, laneName: String = MAIN_LANE): Boolean =
+        repository.findLane(sessionId, laneName)?.currentOperationId != null
+
     suspend fun laneLeafId(sessionId: String, laneName: String = MAIN_LANE): String? = try {
         repository.findLane(sessionId, laneName)?.leafId
     } catch (cancelled: CancellationException) {
