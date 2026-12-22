@@ -3,6 +3,8 @@ package top.wkbin.taixu.runtime.browser.cdp
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.buildJsonObject
@@ -41,22 +43,36 @@ class CdpDebugController(
     val paused: StateFlow<DebugPausedState?> = _paused.asStateFlow()
 
     private val breakpoints = ConcurrentHashMap<String, DebugBreakpoint>()
+    private val domainMutex = Mutex()
+    @Volatile
+    private var debugDomainsEnabled = false
 
     fun breakpoints(): List<DebugBreakpoint> = breakpoints.values.sortedBy { it.id }
 
-    /** attach 时启用域并重放既有断点。 */
-    suspend fun setup(existing: List<DebugBreakpoint>) {
-        session.send("Runtime.enable")
-        session.send("Debugger.enable")
-        session.send("Debugger.setSkipAllPauses", buildJsonObject { put("skip", false) })
+    /** 按需启用 Runtime/Debugger 域（幂等；非调试模式不发 `Runtime.enable` 以免触发站点检测）。 */
+    suspend fun ensureDebugDomainsEnabled() {
+        domainMutex.withLock {
+            if (debugDomainsEnabled) return
+            session.send("Runtime.enable")
+            session.send("Debugger.enable")
+            session.send("Debugger.setSkipAllPauses", buildJsonObject { put("skip", false) })
+            debugDomainsEnabled = true
+        }
+    }
+
+    /** attach 时按需启用域并重放既有断点；[existing] 非空或 [eagerEnable]=true 才启用 Runtime/Debugger。 */
+    suspend fun setup(existing: List<DebugBreakpoint>, eagerEnable: Boolean = false) {
+        if (existing.isEmpty() && !eagerEnable) return
+        ensureDebugDomainsEnabled()
         for (bp in existing) {
             // setBreakpoint 内部已按 CDP 返回的新 id 登记本地表；失败仅跳过该断点
             runCatching { setBreakpoint(bp.url, bp.lineNumber, bp.columnNumber, bp.condition.takeIf { it.isNotEmpty() }) }
         }
     }
 
-    /** 设置断点；返回本地记录（含 CDP breakpointId）。 */
+    /** 设置断点；返回本地记录（含 CDP breakpointId）。首次设置时懒启用调试域。 */
     suspend fun setBreakpoint(url: String, line: Int, column: Int, condition: String?): DebugBreakpoint {
+        ensureDebugDomainsEnabled()
         val params = buildJsonObject {
             put("url", url)
             put("lineNumber", line)
@@ -199,8 +215,11 @@ class CdpDebugController(
 
     /** detach 前清理：清状态 + 移除全部断点（CDP 侧随 session 关闭自动失效）。 */
     suspend fun cleanup() {
+        domainMutex.withLock { debugDomainsEnabled = false }
         breakpoints.clear()
+        val wasPaused = _paused.value != null
         clearPaused()
+        if (wasPaused) eventBus.publish(BrowserEvent.DebugResumed(tabId))
     }
 
     private fun clearPaused() {

@@ -17,6 +17,7 @@ internal class QueuedPromptActions(
     private val refresh: suspend (String) -> Unit,
     private val cancelTask: suspend (String) -> Unit,
     private val failure: (String, Exception) -> Unit,
+    private val onSteerEnqueued: (String) -> Unit = {},
 ) : QueuedPromptEditingControl {
     private fun launch(sessionId: String, block: suspend () -> Unit) {
         scope.launch {
@@ -43,7 +44,10 @@ internal class QueuedPromptActions(
     override suspend fun convertQueuedPromptToSteer(sessionId: String, itemId: String): Boolean =
         coordinator.withSessionMutex(sessionId) {
             val converted = busy(sessionId) && queues.convertToSteer(sessionId, itemId)
-            if (converted) afterCommit(sessionId, resume = false)
+            if (converted) {
+                onSteerEnqueued(sessionId)
+                afterCommit(sessionId, resume = false)
+            }
             converted
         }
 

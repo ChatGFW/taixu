@@ -46,6 +46,7 @@ class ProviderResponseNormalizer(
             )
         }
 
+        val leakedTool = LeakedToolCallDetector.find(rawText)
         return NormalizedProviderResponse(
             result = result,
             rawText = rawText,
@@ -54,6 +55,8 @@ class ProviderResponseNormalizer(
             textToolCallCount = 0,
             invalidMarkerCount = 0,
             hasUnresolvedMarkers = false,
+            hasLeakedToolCall = leakedTool != null,
+            leakedToolName = leakedTool,
         )
     }
 
@@ -68,12 +71,16 @@ data class NormalizedProviderResponse(
     val invalidMarkerCount: Int,
     val hasUnresolvedMarkers: Boolean,
     val usedModel: ModelConfig? = null,
+    val hasLeakedToolCall: Boolean = false,
+    val leakedToolName: String? = null,
 ) : TurnResponse<ApiToolCallSpec> {
     override val failureMessage: String?
         get() = when {
             isBlankResponse -> ProviderClient.EMPTY_RESPONSE_MESSAGE
             toolCalls.isEmpty() && hasUnresolvedMarkers ->
                 "模型返回了无法解析的文本工具调用；已停止，避免把未执行的工具请求误判为完成"
+            toolCalls.isEmpty() && hasLeakedToolCall ->
+                "模型正文漏出了未解析的工具调用文本${leakedToolName?.let { "（$it）" }.orEmpty()}；已停止，避免将调用标记误作回答交付"
             else -> null
         }
 

@@ -45,6 +45,7 @@ data class PromptCacheSessionStats(
     val lastCacheReadTokens: Long = 0,
     val lastCacheWriteTokens: Long = 0,
     val lastBreak: PromptCacheBreakEvent? = null,
+    val lastFirstChangedBlock: String? = null,
 )
 
 /** Marker and Anthropic block helper separating static system rules from dynamic tail context. */
@@ -147,6 +148,10 @@ class PromptCacheMonitor(
         synchronized(lock) {
             val entry = sessions.getOrPut(snapshot.sessionId) { SessionEntry() }
             entry.pendingRequest = fp
+            snapshot.firstChangedBlock?.let { diff ->
+                entry.stats = entry.stats.copy(lastFirstChangedBlock = diff)
+                publishLocked()
+            }
         }
     }
 

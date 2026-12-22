@@ -325,39 +325,24 @@ class EmbeddedAdbManager(
         }.map { }
     }
 
-    // ── 连接 ────────────────────────────────────────────────────────────────
+    private val portResolver = AdbPortResolver(
+        localHost = LOOPBACK,
+        scan = AdbLocalPortScan(NioAdbPortScanner(), hosts = { listOf(LOOPBACK) }),
+        onSummary = { s -> Log.d(TAG, "adb port resolve: tried=${s.triedCount} scanned=${s.scanned} open=${s.scanOpen} adb=${s.scanAdb} tlsRetried=${s.tlsRetried}") },
+    )
 
-    // ── 连接 ────────────────────────────────────────────────────────────────
-
-    /** 优先连接指定/当前 mDNS 端点；排除配对端口，且在局域网 IP 失败时自动尝试 127.0.0.1 回环。 */
+    /** 五级寻端口：显式端口 → 缓存 → 系统属性 → mDNS → NIO 扫描兜底；TLS 首次握手拒接延迟重试一次。 */
     suspend fun connect(explicitPort: Int? = null): Result<Unit> = mutex.withLock {
         withContext(Dispatchers.IO) {
             runCatching {
-                val discovered = connectEndpointMap.values.toList()
                 val pairingPorts = pairingEndpointMap.values.map { it.port }.toSet()
-                val savedPort = preferences.adbWirelessPort.first()
-                val candidates = buildList {
-                    if (explicitPort != null && explicitPort in VALID_PORTS) {
-                        add(Endpoint("explicit", LOOPBACK, explicitPort))
-                    }
-                    addAll(discovered)
-                    if (savedPort in VALID_PORTS && savedPort !in pairingPorts && none { it.port == savedPort }) {
-                        add(Endpoint("saved", LOOPBACK, savedPort))
-                    }
-                }
-                require(candidates.isNotEmpty()) {
-                    "未发现无线调试连接端口，请确认系统「无线调试」已开启，或手动填入 5 位连接端口"
-                }
-                var lastError: Throwable? = null
-                for (endpoint in candidates) {
-                    try {
-                        connectTo(endpoint)
-                        return@runCatching
-                    } catch (error: Throwable) {
-                        lastError = error
-                    }
-                }
-                throw lastError ?: IllegalStateException("没有可用的无线调试端点")
+                val mdns = connectEndpointMap.values.map { AdbScanEndpoint(it.host, it.port) }
+                portResolver.resolveAndConnect(
+                    explicitPort = explicitPort,
+                    savedPort = preferences.adbWirelessPort.first(),
+                    systemPropertyPort = top.wkbin.taixu.runtime.device.AndroidDeviceProfile.readWirelessAdbTlsPort(),
+                    mdnsEndpoints = mdns, pairingPorts = pairingPorts,
+                ) { ep -> connectTo(Endpoint("resolved", ep.host, ep.port)) }
             }.onFailure { error ->
                 _state.value = ConnectionState.Failed(error.userMessage("无线 ADB 连接失败"))
                 Log.w(TAG, "wireless adb connect failed", error)

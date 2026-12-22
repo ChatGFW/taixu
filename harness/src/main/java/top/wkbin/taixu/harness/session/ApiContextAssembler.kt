@@ -22,6 +22,8 @@ import top.wkbin.taixu.harness.compaction.CompactionManager
 import top.wkbin.taixu.harness.compaction.CompactionSteward
 import top.wkbin.taixu.harness.compaction.HarnessSupersededReads
 import top.wkbin.taixu.harness.compaction.SummaryRequestContext
+import top.wkbin.taixu.harness.compaction.UsageCalibrationMeter
+import top.wkbin.taixu.harness.routing.ModelFailoverTracker
 import top.wkbin.taixu.harness.diagnostics.ContextGovernanceTrace
 import top.wkbin.taixu.harness.diagnostics.ContextStage
 import top.wkbin.taixu.harness.environment.SessionExecutionEnvironments
@@ -59,6 +61,7 @@ class ApiContextAssembler(
     private val environments: SessionExecutionEnvironments? = null,
     /** 上下文管家（DS Bot steward）：压缩触发时判断「换段 vs 窗口压缩」；null = 禁用。 */
     private val compactionSteward: CompactionSteward? = null,
+    private val usageCalibrationMeter: UsageCalibrationMeter? = null,
 ) {
     suspend fun assemble(
         sessId: String,
@@ -220,12 +223,14 @@ class ApiContextAssembler(
             // 是否裁剪原文只由真实 token 预算决定，不再按用户轮次阈值强制折叠。
             // 每模型压缩预算覆盖（pi 式 modelOverrides）：keepRecent 收紧 + reserve 预留。
             val computedKeepFromIndex = if (compactionEnabled) {
+                val baseSystemTokens = ContextWindowPolicy.estimateTokens(systemPrompt) +
+                    ContextWindowPolicy.estimateTokens(compactedContext.summaryLayer) + recallTokens()
+                val rawTotalEstimate = baseSystemTokens + msgs.sumOf(ContextWindowPolicy::tokensOf) + toolSchemaReserveTokens
+                val calibrationOverhead = if (usageCalibrationMeter != null && usageCalibrationMeter.hasAnchor(sessId)) {
+                    (usageCalibrationMeter.effectiveInputTokens(sessId, ModelFailoverTracker.candidateKey(model), rawTotalEstimate, msgs.size) - rawTotalEstimate).coerceAtLeast(0)
+                } else 0
                 ContextWindowPolicy.computeKeepFromIndex(
-                    msgs,
-                    budgetTokens,
-                    ContextWindowPolicy.estimateTokens(systemPrompt) +
-                        ContextWindowPolicy.estimateTokens(compactedContext.summaryLayer) +
-                        recallTokens(),
+                    msgs, budgetTokens, baseSystemTokens + calibrationOverhead,
                     keepRecentTokens = model.compactionKeepRecentTokens ?: 0,
                     reserveTokens = model.compactionReserveTokens,
                     foldingRatioPercent = foldingRatioPercent,
@@ -235,42 +240,44 @@ class ApiContextAssembler(
                 0
             }
             if (computedKeepFromIndex > 0) {
-                // 上下文管家（DS Bot steward）：任务告一段落 → 换段（只保留最后一轮用户消息起的
-                // 原文，其余折叠为交接摘要，前缀重置为 system+摘要+当前轮）；仍在进行 → 维持
-                // 窗口压缩。判定失败一律退化为现状。被折叠原文仍在会话树，可 history_search。
-                var keepFromIndex = computedKeepFromIndex
-                if (compactionSteward != null && compactionEnabled) {
-                    val recent = CompactionSteward.recentTranscript(msgs)
-                    if (compactionSteward.shouldSwitchSegment(model, recent)) {
-                        keepFromIndex = CompactionSteward
-                            .switchKeepFromIndex(msgs, computedKeepFromIndex)
-                        trace?.contribution("steward", listOf("switch segment: keepFrom=$keepFromIndex"))
+                val baseSystemTokens = ContextWindowPolicy.estimateTokens(systemPrompt) +
+                    ContextWindowPolicy.estimateTokens(compactedContext.summaryLayer) + recallTokens()
+                val rawHistoryTokens = msgs.sumOf(ContextWindowPolicy::tokensOf)
+                val rawTotalEstimate = baseSystemTokens + rawHistoryTokens + toolSchemaReserveTokens
+                val calibrationOverhead = if (usageCalibrationMeter != null && usageCalibrationMeter.hasAnchor(sessId)) {
+                    (usageCalibrationMeter.effectiveInputTokens(sessId, ModelFailoverTracker.candidateKey(model), rawTotalEstimate, msgs.size) - rawTotalEstimate).coerceAtLeast(0)
+                } else 0
+                val preHistoryTokens = rawHistoryTokens + calibrationOverhead
+                val foldingLimitForHysteresis = ContextWindowPolicy.foldingLimitFor(
+                    budget = budgetTokens, ratioPercent = foldingRatioPercent,
+                    systemTokens = baseSystemTokens,
+                    reserveTokens = model.compactionReserveTokens, toolSchemaReserveTokens = toolSchemaReserveTokens,
+                )
+                val skipForHysteresis = usageCalibrationMeter?.shouldSkipCompactionForHysteresis(sessId, preHistoryTokens, foldingLimitForHysteresis, budgetTokens) == true
+                if (!skipForHysteresis) {
+                    var keepFromIndex = computedKeepFromIndex
+                    if (compactionSteward != null && compactionEnabled) {
+                        val recent = CompactionSteward.recentTranscript(msgs)
+                        if (compactionSteward.shouldSwitchSegment(model, recent)) {
+                            keepFromIndex = CompactionSteward.switchKeepFromIndex(msgs, computedKeepFromIndex)
+                            trace?.contribution("steward", listOf("switch segment: keepFrom=$keepFromIndex"))
+                        }
                     }
-                }
-                // LLM 结构化压缩摘要（pi 式）：当前模型生成，失败回退机械摘要。
-                // summaryContext 让摘要请求重放主对话的 system + 摘要层 + 原始消息前缀，
-                // 命中 provider KV 缓存（cache-replay 形状，对齐 Reasonix）。
-                compactedContext = compactionManager.compact(
-                    sessId,
-                    compactedContext,
-                    keepFromIndex,
-                    model = model,
-                    summaryContext = SummaryRequestContext(
-                        systemPrompt = systemPrompt,
-                        summaryLayer = compactedContext.summaryLayer,
-                        toolCallMode = toolCallMode,
-                        visionEnabled = model.capabilities.images,
-                        recallBlocks = selectedRecall,
-                        // 被折叠区域的 provider 可见形态：截断已发生过，与主对话实际发送的字节一致
-                        replayPrefix = msgs.take(keepFromIndex),
-                    ),
-                ).also { trace?.messages(ContextStage.COMPACTION, msgs, it.messages) }
-                msgs = compactedContext.messages
-                allocateBackground()
-                // compact 返回的保留窗口来自原始 transcript（未截断），重放一次截断，
-                // 保证与压缩判定时同一口径。
-                if (compactionEnabled) {
-                    msgs = ContextWindowPolicy.projectForUsage(msgs, compactionEnabled = true).also { trace?.messages(ContextStage.RETAINED_HISTORY, msgs, it) }
+                    compactedContext = compactionManager.compact(
+                        sessId, compactedContext, keepFromIndex, model = model,
+                        summaryContext = SummaryRequestContext(
+                            systemPrompt = systemPrompt, summaryLayer = compactedContext.summaryLayer,
+                            toolCallMode = toolCallMode, visionEnabled = model.capabilities.images,
+                            recallBlocks = selectedRecall, replayPrefix = msgs.take(keepFromIndex),
+                        ),
+                    ).also { trace?.messages(ContextStage.COMPACTION, msgs, it.messages) }
+                    msgs = compactedContext.messages
+                    allocateBackground()
+                    if (compactionEnabled) {
+                        msgs = ContextWindowPolicy.projectForUsage(msgs, compactionEnabled = true).also { trace?.messages(ContextStage.RETAINED_HISTORY, msgs, it) }
+                    }
+                    val postHistoryTokens = msgs.sumOf(ContextWindowPolicy::tokensOf)
+                    usageCalibrationMeter?.markCompacted(sessId, postHistoryTokens)
                 }
             }
             if (compactionEnabled) {
@@ -308,13 +315,14 @@ class ApiContextAssembler(
             val attachPluginToUserTurn = pluginContext.isNotBlank() && latestUserId != null && msgs.lastOrNull() !is top.wkbin.taixu.harness.AssistantText
             val effectiveRecall = if (attachPluginToUserTurn) {
                 val combined = listOfNotNull(selectedRecall[latestUserId], pluginContext).filter(String::isNotBlank).joinToString("\n\n")
-                selectedRecall + (latestUserId!! to combined)
+                selectedRecall + (latestUserId to combined)
             } else selectedRecall
             val projectedMessages = ApiMessageProjector.project(
                 msgs = msgs,
                 toolCallMode = toolCallMode,
                 visionEnabled = model.capabilities.images,
                 recallSuffixes = effectiveRecall,
+                targetModel = model,
             ).let { projected ->
                 val withPlugin = if (!attachPluginToUserTurn && pluginContext.isNotBlank()) {
                     val role = if (projected.isEmpty()) "system" else "user"

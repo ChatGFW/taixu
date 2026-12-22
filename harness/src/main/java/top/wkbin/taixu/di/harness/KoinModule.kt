@@ -30,6 +30,7 @@ import top.wkbin.taixu.harness.checkpoint.SessionForkConversationRewinder
 import top.wkbin.taixu.harness.compaction.BranchSummarizer
 import top.wkbin.taixu.harness.compaction.CompactionManager
 import top.wkbin.taixu.harness.compaction.CompactionSummarizer
+import top.wkbin.taixu.harness.compaction.UsageCalibrationMeter
 import top.wkbin.taixu.harness.diagnostics.RequestDiagnosticsStore
 import top.wkbin.taixu.harness.dual.DualAgentCoordinator
 import top.wkbin.taixu.harness.dual.PlannerPromptBuilder
@@ -73,6 +74,7 @@ import top.wkbin.taixu.harness.session.InteractiveSessionControl
 import top.wkbin.taixu.harness.session.LaneManager
 import top.wkbin.taixu.harness.session.SessionControl
 import top.wkbin.taixu.harness.session.SessionModelSwitcher
+import top.wkbin.taixu.harness.session.SessionSteerHub
 import top.wkbin.taixu.harness.session.SessionTreeStore
 import top.wkbin.taixu.harness.session.SessionTurnCoordinator
 import top.wkbin.taixu.harness.session.SessionTurnCoordinatorImpl
@@ -157,19 +159,19 @@ val harnessModule = module {
             executionEnvironments = get(),
             approvalAuditor = get(),
             feedbackService = get(),
-            backgroundSubagents = get(), modelGroupRepository = getOrNull(),
+            backgroundSubagents = get(), modelGroupRepository = getOrNull(), steerHub = get(),
         )
     }
     single<SessionControl> { get<HarnessLoop>() }
     single<InteractiveSessionControl> { get<HarnessLoop>() }
     single<HarnessPathResolver> { HarnessPathResolver() }
     single { RequestDiagnosticsStore(redactor = get(), repository = get()) }.onClose { it?.close() }
-    factory<HarnessProviderRunner> {
+    single { UsageCalibrationMeter() }; single { SessionSteerHub() }; factory<HarnessProviderRunner> {
         HarnessProviderRunner(
             providerClient = get(), requestDiagnostics = get(), messageStore = get(),
             operationCoordinator = get(), stateMirrors = get(), messageProjector = get(),
             toolMountResolver = get(), agentEventLogger = get(), contextAssembler = get(),
-            compactionManager = get(), context = get(), failoverTracker = get(), twinPhonePreferences = getOrNull(), webDocumentStore = getOrNull(),
+            compactionManager = get(), context = get(), failoverTracker = get(), twinPhonePreferences = getOrNull(), webDocumentStore = getOrNull(), usageCalibrationMeter = get(), steerHub = get(),
         )
     }
     single { McpToolMountResolver(mcpManager = get(), repository = get(), policies = get(), capabilityWriter = get(), capabilityScope = get()) }
@@ -219,11 +221,8 @@ val harnessModule = module {
     includes(toolBackendModule)
     single<ToolRoundDispatcher> { ToolRoundDispatcher() }
     single<TurnRunner> { TurnRunner(normalizer = get(), groupFreshness = get()) }
-
     single<ApprovalResumePolicy> { ApprovalResumePolicy(sessionDao = get(), operationCoordinator = get()) }
-
     single<SessionApprovalGrants> { SessionApprovalGrants() }
-
     includes(browserHarnessModule)
 
     single<RewindController> { RewindController(
@@ -424,7 +423,7 @@ val harnessModule = module {
             sessionStore = get(),
             memoryRecallSelector = get(),
             agentApprovalRepository = get(), operationCoordinator = get(), plugins = get(), secretRedactor = get(), environments = get(),
-            compactionSteward = get(),
+            compactionSteward = get(), usageCalibrationMeter = get(),
         )
     }
 

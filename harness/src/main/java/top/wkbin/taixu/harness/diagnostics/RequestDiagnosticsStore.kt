@@ -34,6 +34,7 @@ data class RequestContextSnapshot(
     val sections: List<RequestContextSection>,
     val previewTruncated: Boolean,
     val omittedSectionCount: Int = 0,
+    val firstChangedBlock: String? = null,
 )
 
 /** Bounded redacted diagnostics, optionally backed by an encrypted archive. */
@@ -41,11 +42,20 @@ class RequestDiagnosticsStore(private val redactor: SensitiveDataRedactor, repos
     private val json = Json { prettyPrint = true }
     private val archive = RequestDiagnosticsArchive(repository)
     private val cacheMonitor = PromptCacheMonitor(MAX_SESSIONS)
+    private val diffLock = Any()
+    private val lastBlockSignatures = object : LinkedHashMap<String, List<Pair<String, String>>>(MAX_SESSIONS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<Pair<String, String>>>?): Boolean =
+            size > MAX_SESSIONS
+    }
     val snapshots = archive.snapshots
     val archiveStatus = archive.status
     val promptCacheStats = cacheMonitor.stats
 
-    fun removeSession(sessionId: String) { archive.remove(sessionId); cacheMonitor.removeSession(sessionId) }
+    fun removeSession(sessionId: String) {
+        synchronized(diffLock) { lastBlockSignatures.remove(sessionId) }
+        archive.remove(sessionId)
+        cacheMonitor.removeSession(sessionId)
+    }
     fun recordCacheUsage(
         sessionId: String,
         operationId: String,
@@ -121,9 +131,14 @@ class RequestDiagnosticsStore(private val redactor: SensitiveDataRedactor, repos
                 previewTruncated = length < preview.length,
             )
         }
+        val blockSignatures = RequestBlockDiff.extractBlocks(sections)
+        val firstChanged = synchronized(diffLock) {
+            val previous = lastBlockSignatures.put(sessionId, blockSignatures)
+            RequestBlockDiff.firstChangedBlock(previous, blockSignatures)
+        }
         val snapshot = RequestContextSnapshot(
             sessionId, operationId, round, attempt, System.currentTimeMillis(),
-            protocol, bodyBytes, sections, truncated, omittedSections,
+            protocol, bodyBytes, sections, truncated, omittedSections, firstChanged,
         )
         cacheMonitor.onRequestRecorded(snapshot, governance)
         archive.append(snapshot)

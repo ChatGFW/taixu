@@ -59,6 +59,38 @@ class CdpDebugControllerTest {
     }
 
     @Test
+    fun `setup with empty breakpoints skips Runtime enable until first breakpoint`() = runBlocking {
+        controller.setup(emptyList())
+        assertTrue(api.sent.isEmpty())
+
+        api.responses["Debugger.setBreakpointByUrl"] = {
+            buildJsonObject { put("breakpointId", "bp-lazy-1") }
+        }
+        controller.setBreakpoint("https://x.test/a.js", 10, 0, null)
+        assertEquals(1, api.sent.count { it.first == "Runtime.enable" })
+        assertEquals(1, api.sent.count { it.first == "Debugger.enable" })
+        assertEquals(1, api.sent.count { it.first == "Debugger.setSkipAllPauses" })
+
+        // 第二次设置断点不应重复启用域
+        controller.setBreakpoint("https://x.test/b.js", 20, 0, null)
+        assertEquals(1, api.sent.count { it.first == "Runtime.enable" })
+
+        // cleanup 重置状态，下次设置断点会重新启用
+        controller.cleanup()
+        controller.setBreakpoint("https://x.test/c.js", 30, 0, null)
+        assertEquals(2, api.sent.count { it.first == "Runtime.enable" })
+    }
+
+    @Test
+    fun `setup with eagerEnable enables debug domains even without breakpoints`() = runBlocking {
+        controller.setup(emptyList(), eagerEnable = true)
+        val methods = api.sent.map { it.first }
+        assertTrue("Runtime.enable" in methods)
+        assertTrue("Debugger.enable" in methods)
+        assertTrue("Debugger.setSkipAllPauses" in methods)
+    }
+
+    @Test
     fun `set and remove breakpoint`() = runBlocking {
         api.responses["Debugger.setBreakpointByUrl"] = {
             buildJsonObject { put("breakpointId", "bp-1:0:41") }

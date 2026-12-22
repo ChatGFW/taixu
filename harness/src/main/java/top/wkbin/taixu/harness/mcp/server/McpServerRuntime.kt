@@ -192,6 +192,12 @@ class McpServerRuntime(
         boundPort = defaultPort
     }
 
+    /** 供远程隧道（Relay WSS / Tailscale Funnel）在完成鉴权后直接分发 JSON-RPC 请求，无需额外回环 TCP 跳。 */
+    suspend fun executeJsonRpc(
+        body: String,
+        initiatorKind: String = ActionPolicyInitiator.PERSON,
+    ): String? = handleJsonRpc(body, initiatorKind)
+
     /**
      * 处理单条 JSON-RPC 消息。
      *
