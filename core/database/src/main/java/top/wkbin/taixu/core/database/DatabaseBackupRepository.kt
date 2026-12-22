@@ -30,7 +30,9 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
         })
     }
 
-    override suspend fun validate(records: BackupRecords) {
+    override suspend fun validate(records: BackupRecords) = validate(records, emptySet())
+
+    private suspend fun validate(records: BackupRecords, extraSessionIds: Set<String>) {
         require(records.tables.keys == BackupRecordPolicy.tables.toSet()) { "备份数据分类不完整或不兼容" }
         require(records.tables.values.sumOf { it.size } <= 100_000) { "记录数量超过备份上限" }
         records.tables.forEach { (table, rows) ->
@@ -53,13 +55,13 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
                 require(keys.add(BackupRecordPolicy.key(table, row))) { "备份存在重复记录" }
             }
         }
-        validateLinks(records)
+        validateLinks(records, extraSessionIds)
     }
 
     override suspend fun merge(expected: BackupRecords, records: BackupRecords, operationId: String, prepare: suspend () -> Unit): Int =
         database.withTransaction {
             check(snapshot() == expected) { "数据已变化，请重新选择备份并预览" }
-            validate(records)
+            validate(records, expected.tables["harness_sessions"].orEmpty().mapNotNull { (it["id"] as? JsonPrimitive)?.content }.toSet())
             var count = 0
             BackupRecordPolicy.tables.forEach { table ->
                 records.tables.getValue(table).sortedBy { it["sequence"]?.jsonPrimitive?.longOrNull ?: 0 }.forEach { row ->
@@ -85,8 +87,9 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
         it.moveToFirst() && it.getString(0) == operationId
     }
 
-    private fun validateLinks(records: BackupRecords) {
+    private fun validateLinks(records: BackupRecords, extraSessionIds: Set<String>) {
         val sessions = records.tables["harness_sessions"].orEmpty().mapTo(mutableSetOf()) { it["id"] }
+        val knownSessions = sessions + extraSessionIds
         val entries = records.tables["harness_entries"].orEmpty().associateBy { it["id"] }
         BackupRecordPolicy.sessionChildren.forEach { table -> records.tables[table].orEmpty().forEach { row ->
             require(row["sessionId"] in sessions) { "备份会话关联不完整" }
@@ -98,6 +101,27 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
         records.tables["harness_lanes"].orEmpty().forEach { row ->
             val leaf = row["leafId"]
             require(leaf == JsonNull || entries[leaf]?.get("sessionId") == row["sessionId"]) { "备份会话分支不完整" }
+        }
+        records.tables["harness_sessions"].orEmpty().forEach { row ->
+            val parent = row["parentSessionId"]
+            require(parent == JsonNull || (parent in knownSessions && parent != row["id"])) { "备份会话父子关系不完整" }
+            val sourceLane = row["branchSourceLane"]
+            require(sourceLane == JsonNull || (sourceLane is JsonPrimitive && sourceLane.content.startsWith("branch:"))) {
+                "备份旧分支来源不合法"
+            }
+        }
+        val sessionRows = records.tables["harness_sessions"].orEmpty()
+        val parentById = sessionRows.associate { row ->
+            ((row["id"] as? JsonPrimitive)?.content.orEmpty()) to
+                ((row["parentSessionId"] as? JsonPrimitive)?.takeIf { it.isString }?.content)
+        }
+        parentById.keys.forEach { id ->
+            val seen = HashSet<String>()
+            var cursor = parentById[id]
+            while (cursor != null) {
+                require(seen.add(cursor)) { "备份会话父子关系存在环" }
+                cursor = parentById[cursor]
+            }
         }
         val groups = records.tables["model_groups"].orEmpty().mapTo(mutableSetOf()) { it["id"] }
         records.tables["model_group_members"].orEmpty().forEach { row ->

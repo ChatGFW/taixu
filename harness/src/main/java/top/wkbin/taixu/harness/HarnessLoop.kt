@@ -142,7 +142,6 @@ class HarnessLoop(
     override fun messagesForSession(sessionId: String): StateFlow<List<HarnessMessage>> = messageProjector.messagesFlow(sessionId)
     // ---- Checkpoints & Rewind（每轮文件快照安全网，供 UI / 未来 MCP 调用） ----
     override fun sessionCheckpoints(sessionId: String): List<CheckpointMeta> = rewindController.checkpoints(sessionId)
-
     override fun prepareRewind(sessionId: String, turn: Int, scope: RewindScope): RewindPlan = rewindController.prepare(sessionId, turn, scope)
 
     override suspend fun commitRewind(plan: RewindPlan, workspace: String): RewindResult = rewindController.commit(plan, workspace)
@@ -533,6 +532,7 @@ class HarnessLoop(
         backgroundSubagents?.cancelForSession(id)
         sessionApprovalGrants.revokeSession(id)
         agentTaskStateMachine.deleteForSession(id)
+        top.wkbin.taixu.harness.session.reparentBranchChildrenOnDelete(id, sessionDao)
         sessionDao.deleteSession(id)
         rewindController.dropSession(id)
         sessionLoopDetectors.remove(id)

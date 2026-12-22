@@ -235,7 +235,7 @@ val harnessModule = module {
     single<SessionForkConversationRewinder> { SessionForkConversationRewinder(
             sessionDao = get(),
             runtimeRepo = get(),
-            checkpointStore = get(),
+            checkpointStore = get(), transactionRunner = get(),
         ) }
 
     single<BranchSummarizer> { BranchSummarizer(
