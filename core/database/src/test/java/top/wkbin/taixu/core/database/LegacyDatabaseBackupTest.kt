@@ -52,6 +52,45 @@ class LegacyDatabaseBackupTest {
         assertEquals(current, BackupRecordPolicy.upgradeLegacy(current))
     }
 
+    @Test fun `incremental merge accepts child branch whose parent already exists`() = runBlocking {
+        db.harnessSessionDao().insert(HarnessSessionEntity("parent-session", "父会话", 1L, 2L, null))
+        val expected = repository.snapshot()
+        val childRow = expected.tables.getValue("harness_sessions").single().let { parent ->
+            JsonObject(
+                parent + mapOf(
+                    "id" to kotlinx.serialization.json.JsonPrimitive("child-session"),
+                    "title" to kotlinx.serialization.json.JsonPrimitive("子分支"),
+                    "parentSessionId" to kotlinx.serialization.json.JsonPrimitive("parent-session"),
+                    "branchOriginEntryId" to kotlinx.serialization.json.JsonNull,
+                    "branchSourceLane" to kotlinx.serialization.json.JsonNull,
+                ),
+            )
+        }
+        val delta = BackupRecords(
+            expected.tables.mapValues { (table, _) ->
+                if (table == "harness_sessions") listOf(childRow) else emptyList()
+            },
+        )
+        assertEquals(1, repository.merge(expected, delta, "incremental-child") {})
+        assertEquals("parent-session", db.harnessSessionDao().findById("child-session")?.parentSessionId)
+    }
+
+    @Test fun `legacy backup without branch columns upgrades cleanly`() = runBlocking {
+        val legacy = legacyBackup().let { base ->
+            base.copy(
+                tables = base.tables + (
+                    "harness_sessions" to base.tables.getValue("harness_sessions").map {
+                        JsonObject(it - "parentSessionId" - "branchOriginEntryId" - "branchSourceLane")
+                    }
+                    ),
+            )
+        }
+        val upgraded = BackupRecordPolicy.upgradeLegacy(legacy)
+        repository.validate(upgraded)
+        assertEquals(1, repository.merge(repository.snapshot(), BackupRecordPolicy.portable(upgraded), "legacy-branch") {})
+        assertNull(db.harnessSessionDao().findById("legacy-session")?.parentSessionId)
+    }
+
     private suspend fun legacyBackup(): BackupRecords {
         db.harnessSessionDao().insert(HarnessSessionEntity("legacy-session", "旧会话", 1L, 2L, null))
         val snapshot = repository.snapshot()

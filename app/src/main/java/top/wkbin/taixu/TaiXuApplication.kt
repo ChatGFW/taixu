@@ -21,6 +21,7 @@ import org.koin.androidx.workmanager.factory.KoinWorkerFactory
 import org.koin.core.context.startKoin
 import top.wkbin.taixu.bot.BotSchedulePlanner
 import top.wkbin.taixu.core.common.logging.AppLogger
+import top.wkbin.taixu.core.common.logging.CrashGuard
 import top.wkbin.taixu.core.common.logging.CrashReporter
 import top.wkbin.taixu.core.common.memory.MemoryWatchdog
 import top.wkbin.taixu.core.database.AgentSkillRepository
@@ -123,6 +124,11 @@ class TaiXuApplication : Application(), Configuration.Provider {
         migrateLegacyAttachments()
         installMemoryWatchdog()
         appScope.launch(Dispatchers.IO) {
+            // 在 IO 线程检查崩溃循环（避免主线程同步 Binder IPC 与读取 ANR 轨迹文件）
+            val crashLoopSafeMode = runCatching { CrashGuard.inspectOnStartup(this@TaiXuApplication) }.getOrDefault(false)
+            if (crashLoopSafeMode) {
+                Log.w(TAG, "检测到短时间内连续崩溃，已进入安全模式：跳过后台自动启动与中断恢复")
+            }
             // 并发执行互不依赖的启动任务（crash 导出 / 特权恢复 / 浏览器 MCP bootstrap /
             // 技能入库 / MCP 预设入库），单任务失败不拖垮其他任务。
             coroutineScope {
@@ -133,7 +139,9 @@ class TaiXuApplication : Application(), Configuration.Provider {
                 // 启动进程内 MCP HTTP server（loopback 127.0.0.1:8787）供 harness / 外部 IDE 接入浏览器工具
                 launch { runCatching { browserMcpBootstrap.bootstrap() } }
                 // 被控端：默认关闭，仅按偏好启用；start() 内部自持协程监听偏好，改配置无需重启 App
-                launch { runCatching { agentMcpBootstrap.start() } }
+                if (!crashLoopSafeMode) {
+                    launch { runCatching { agentMcpBootstrap.start() } }
+                }
                 launch {
                     runCatching {
                         val skillRepository = agentSkillRepositoryLazy.value
@@ -167,7 +175,9 @@ class TaiXuApplication : Application(), Configuration.Provider {
             }
             appStatsPreferences.incrementLaunchCount()
             // Bot 定时排期：进程重启后收敛旧唤醒链，只保留最近一次触发。
-            launch { runCatching { botSchedulePlannerLazy.value.start() } }
+            if (!crashLoopSafeMode) {
+                launch { runCatching { botSchedulePlannerLazy.value.start() } }
+            }
             // 时序门：上面的任务全部就绪后才构造 HarnessLoop——
             //  1) MCP 预设已入库：McpManager 预热（构造时触发）能读到完整 server 列表，
             //     否则首启预热读到空表，第一轮对话缺工具；
@@ -190,20 +200,22 @@ class TaiXuApplication : Application(), Configuration.Provider {
             // 进程被杀后重启时，先按 operation replay policy 修复中断检查点，再续跑已
             // 获得 autoResume 授权且仍有尝试预算的 durable task。等待审批的任务保持冻结，
             // 不可重放工具只写中断结果，绝不自动再次产生副作用。
-            runCatching {
-                val recovered = harnessLoop.recoverAllInterruptedSessions()
-                if (recovered > 0) {
-                    Log.i(TAG, "已恢复 $recovered 个被中断的 Agent 会话/任务")
+            if (!crashLoopSafeMode) {
+                runCatching {
+                    val recovered = harnessLoop.recoverAllInterruptedSessions()
+                    if (recovered > 0) {
+                        Log.i(TAG, "已恢复 $recovered 个被中断的 Agent 会话/任务")
+                    }
+                }.onFailure {
+                    Log.w(TAG, "恢复中断会话失败", it)
                 }
-            }.onFailure {
-                Log.w(TAG, "恢复中断会话失败", it)
+                runCatching { botAssignmentRuntimeLazy.value.start() }
+                    .onFailure { Log.w(TAG, "恢复独立委派失败", it) }
+                runCatching { groupChatDispatcherLazy.value.startDeliveryProcessing() }
+                    .onFailure { Log.w(TAG, "恢复群消息分发失败", it) }
+                runCatching { botMemoryTurnObserverLazy.value.start() }
+                    .onFailure { Log.w(TAG, "启动 Bot 回合记忆复盘观察器失败", it) }
             }
-            runCatching { botAssignmentRuntimeLazy.value.start() }
-                .onFailure { Log.w(TAG, "恢复独立委派失败", it) }
-            runCatching { groupChatDispatcherLazy.value.startDeliveryProcessing() }
-                .onFailure { Log.w(TAG, "恢复群消息分发失败", it) }
-            runCatching { botMemoryTurnObserverLazy.value.start() }
-                .onFailure { Log.w(TAG, "启动 Bot 回合记忆复盘观察器失败", it) }
             // 工作流后台化：启动对账（把进程死亡遗留的非终态运行标为已中断）+ 通知/HUD
             // 控制器 + FGS 联动。工作流 agent 会话由工作流体系自管，已在恢复中排除。
             val workflowRunManager = workflowRunManagerLazy.value

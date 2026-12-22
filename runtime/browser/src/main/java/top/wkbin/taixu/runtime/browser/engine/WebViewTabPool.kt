@@ -30,6 +30,7 @@ import top.wkbin.taixu.runtime.browser.hook.HookEventPipeline
 import top.wkbin.taixu.runtime.browser.hook.HookInstaller
 import top.wkbin.taixu.runtime.browser.hook.HookRuleStore
 import top.wkbin.taixu.runtime.browser.hook.NetworkBodyStore
+import top.wkbin.taixu.runtime.browser.inject.BlobDownloadCaptureInstaller
 import top.wkbin.taixu.runtime.browser.inject.PageScriptInstaller
 import top.wkbin.taixu.runtime.browser.inject.VConsoleInstaller
 import top.wkbin.taixu.runtime.browser.snapshot.SnapshotBuilder
@@ -64,6 +65,7 @@ class WebViewTabPool(
     hooksEnabled: Boolean = false,
     cdpEnabled: Boolean = false,
     vConsoleEnabled: Boolean = false,
+    blobDownloadCaptureEnabled: Boolean = false,
     maxCaptureBytes: Long = 6L * 1024 * 1024,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,6 +95,7 @@ class WebViewTabPool(
     val scriptInstallers: List<PageScriptInstaller> = buildList {
         hookInstaller?.let { add(it) }
         if (vConsoleEnabled) add(VConsoleInstaller(context))
+        if (blobDownloadCaptureEnabled) add(BlobDownloadCaptureInstaller())
     }
 
     // ===== CDP 引擎栈（仅 cdpEnabled；真断点 + Worker 级 Fetch 拦截） =====

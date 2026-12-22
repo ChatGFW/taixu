@@ -74,6 +74,10 @@ class CrashReporter(
             val report = runCatching { secretRedactor.redact(rawReport) }
                 .getOrElse { rawReport }
                 .take(MAX_REPORT_CHARS)
+            val rawHeadline = CrashLoopStore.headline(throwable)
+            val redactedHeadline = runCatching { secretRedactor.redact(rawHeadline) }
+                .getOrElse { throwable.javaClass.name }
+            runCatching { CrashGuard.recordRedactedUncaught(context, redactedHeadline, report) }
             val reportDir = reportDirectory().also(File::mkdirs)
             File(context.filesDir, REPORT_PATH).apply {
                 parentFile?.mkdirs()

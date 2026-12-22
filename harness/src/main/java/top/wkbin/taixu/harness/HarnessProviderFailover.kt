@@ -45,8 +45,10 @@ internal class ProviderFailoverSession(
         return next
     }
 
-    fun markSuccess() {
-        tracker.recordSuccess(current)
+    fun hasNextCandidate(): Boolean = remaining.isNotEmpty()
+
+    fun markSuccess(latencyMs: Long? = null) {
+        tracker.recordSuccess(current, latencyMs)
     }
 }
 

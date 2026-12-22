@@ -11,6 +11,15 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.serialization.json.Json
+import top.wkbin.taixu.core.common.logging.AppLogger
+import top.wkbin.taixu.core.common.logging.SensitiveDataRedactor
+import top.wkbin.taixu.harness.session.ConversationBranchMigration
+import top.wkbin.taixu.harness.session.SessionTreeStore
 import org.junit.rules.TemporaryFolder
 import top.wkbin.taixu.core.database.HarnessEntryEntity
 import top.wkbin.taixu.core.database.HarnessLaneEntity
@@ -28,6 +37,8 @@ import top.wkbin.taixu.core.database.DailyCountRow
 import top.wkbin.taixu.core.database.HarnessLaneResultEntity
 import top.wkbin.taixu.core.database.UsageAggregateRow
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class SessionForkConversationRewinderTest {
 
     @get:Rule
@@ -104,7 +115,7 @@ class SessionForkConversationRewinderTest {
         }
 
         override suspend fun findLane(sessionId: String, laneName: String) = lanes[sessionId to laneName]
-        override fun observeLanes(sessionId: String): Flow<List<HarnessLaneEntity>> = flowOf(emptyList())
+        override fun observeLanes(sessionId: String): Flow<List<HarnessLaneEntity>> = flowOf(lanes.values.filter { it.sessionId == sessionId })
         override suspend fun listEntries(sessionId: String) = entries.filter { it.sessionId == sessionId }
         override suspend fun listEntriesInRange(start: Long?, end: Long?) =
             entries.filter { (start == null || it.createdAt >= start) && (end == null || it.createdAt < end) }
@@ -137,7 +148,10 @@ class SessionForkConversationRewinderTest {
             lanes[sessionId to laneName] = lanes.getValue(sessionId to laneName).copy(leafId = entry.id)
         }
 
-        override suspend fun moveLane(sessionId: String, laneName: String, leafId: String?) = Unit
+        override suspend fun moveLane(sessionId: String, laneName: String, leafId: String?) {
+            lanes[sessionId to laneName]?.let { lanes[sessionId to laneName] = it.copy(leafId = leafId) }
+        }
+        override suspend fun deleteLane(sessionId: String, laneName: String): Boolean = lanes.remove(sessionId to laneName) != null
         override suspend fun clearLaneOperation(sessionId: String, laneName: String) = Unit
         override suspend fun findOperation(operationId: String): HarnessOperationEntity? = null
         override suspend fun listActiveOperations(sessionId: String) = emptyList<HarnessOperationEntity>()
@@ -276,5 +290,111 @@ class SessionForkConversationRewinderTest {
         assertEquals("old", File(root, "demo.txt").readText())
         assertNotNull(result.forkedSessionId)
         assertTrue(sessions.upserts.contains(result.forkedSessionId))
+    }
+
+    @Test
+    fun `forkBranchSession records parent metadata and remaps payload ids`() = runBlocking {
+        val sessions = FakeSessionRepository()
+        val repo = FakeRuntimeRepository()
+        val store = CheckpointStore()
+        sessions.upsert(sourceSession())
+        repo.ensureLane("src", "main")
+        appendMessage(repo, "src", "u1", 10)
+        val a1 = HarnessEntryEntity(
+            sequence = 0,
+            id = "a1",
+            sessionId = "src",
+            parentId = "u1",
+            createdAt = 11,
+            entryType = "message",
+            customType = "assistant",
+            payloadJson = """{"id":"a1","replyTo":"u1","text":"see a1 u1"}""",
+        )
+        repo.appendToLane("src", "main", a1)
+
+        val rewinder = SessionForkConversationRewinder(sessions, repo, store)
+        val newId = checkNotNull(
+            rewinder.forkBranchSession(
+                sourceSessionId = "src",
+                atEntryId = "a1",
+                titleOverride = "尝试分支",
+                parentSessionId = "root-session",
+                originEntryId = "a1",
+                sourceLane = "branch:legacy",
+            )
+        )
+        val forkedSession = sessions.sessions.getValue(newId)
+        assertEquals("尝试分支", forkedSession.title)
+        assertEquals("root-session", forkedSession.parentSessionId)
+        assertEquals("a1", forkedSession.branchOriginEntryId)
+        assertEquals("branch:legacy", forkedSession.branchSourceLane)
+
+        val forked = repo.entries.filter { it.sessionId == newId }
+        assertEquals(listOf("user", "assistant"), forked.map { it.customType })
+        assertTrue(forked.none { it.id == "u1" || it.id == "a1" })
+        assertTrue(forked[1].payloadJson.contains(forked[0].id))
+        assertTrue(forked[1].payloadJson.contains("see a1 u1"))
+        assertFalse(forked[1].payloadJson.contains("\"id\":\"a1\""))
+        assertFalse(forked[1].payloadJson.contains("\"replyTo\":\"u1\""))
+    }
+
+    @Test
+    fun `legacy branch lane migrates to independent session idempotently`() = runBlocking {
+        val sessions = FakeSessionRepository()
+        val repo = FakeRuntimeRepository()
+        sessions.upsert(sourceSession())
+        repo.ensureLane("src", "main")
+        appendMessage(repo, "src", "u1", 10)
+        appendMessage(repo, "src", "a1", 11, customType = "assistant")
+        repo.ensureLane("src", "branch:legacy", "a1")
+        val rewinder = SessionForkConversationRewinder(sessions, repo, CheckpointStore())
+        val migration = ConversationBranchMigration(sessions, repo, rewinder)
+
+        assertEquals(1, migration.migrateSession("src"))
+        assertFalse(repo.lanes.containsKey("src" to "branch:legacy"))
+
+        val migrated = sessions.listAll().single { it.parentSessionId == "src" }
+        assertEquals("legacy", migrated.title)
+        assertEquals("branch:legacy", migrated.branchSourceLane)
+        val copied = repo.entries.filter { it.sessionId == migrated.id }
+        assertEquals(listOf("user", "assistant"), copied.map { it.customType })
+
+        assertEquals(0, migration.migrateSession("src"))
+        assertEquals(1, sessions.listAll().count { it.parentSessionId == "src" })
+    }
+
+    @Test
+    fun `forkBranchSession remaps recall_context customType exactly without mutating message customType`() = runBlocking {
+        val sessions = FakeSessionRepository()
+        val repo = FakeRuntimeRepository()
+        sessions.upsert(sourceSession())
+        repo.ensureLane("src", "main")
+        appendMessage(repo, "src", "u", 10, customType = "user")
+        repo.appendToLane(
+            "src",
+            "main",
+            HarnessEntryEntity(
+                sequence = 0,
+                id = "r1",
+                sessionId = "src",
+                parentId = "u",
+                createdAt = 11,
+                entryType = SessionTreeStore.RECALL_ENTRY_TYPE,
+                customType = "u",
+                payloadJson = "recall block",
+            ),
+        )
+        appendMessage(repo, "src", "a", 12, customType = "assistant")
+
+        val rewinder = SessionForkConversationRewinder(sessions, repo, CheckpointStore())
+        val newId = checkNotNull(rewinder.forkBranchSession("src", "a", titleOverride = "recall-test"))
+        val forked = repo.entries.filter { it.sessionId == newId }
+        val newUser = forked.single { it.entryType == "message" && it.customType == "user" }
+        val newAssistant = forked.single { it.entryType == "message" && it.customType == "assistant" }
+        val newRecall = forked.single { it.entryType == SessionTreeStore.RECALL_ENTRY_TYPE }
+
+        assertEquals("user", newUser.customType)
+        assertEquals("assistant", newAssistant.customType)
+        assertEquals(newUser.id, newRecall.customType)
     }
 }

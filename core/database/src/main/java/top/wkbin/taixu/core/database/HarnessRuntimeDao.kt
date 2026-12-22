@@ -55,6 +55,9 @@ interface HarnessRuntimeDao : HarnessQueueEditQueries, HarnessBranchQueries, Har
     @Query("SELECT * FROM harness_lanes WHERE sessionId = :sessionId ORDER BY name")
     fun observeLanes(sessionId: String): Flow<List<HarnessLaneEntity>>
 
+    @Query("DELETE FROM harness_lanes WHERE sessionId = :sessionId AND name = :laneName")
+    suspend fun deleteLane(sessionId: String, laneName: String)
+
     @Query("SELECT * FROM harness_entries WHERE sessionId = :sessionId ORDER BY sequence")
     suspend fun listEntries(sessionId: String): List<HarnessEntryEntity>
 
@@ -129,6 +132,9 @@ interface HarnessRuntimeDao : HarnessQueueEditQueries, HarnessBranchQueries, Har
         """,
     )
     suspend fun aggregateDailyCounts(start: Long?, end: Long?, tzOffsetMs: Long): List<DailyCountRow>
+
+    @Query("SELECT * FROM harness_entries WHERE id IN (:ids)")
+    suspend fun listEntriesByIds(ids: List<String>): List<HarnessEntryEntity>
 
     @Query("SELECT * FROM harness_entries WHERE id = :entryId LIMIT 1")
     suspend fun findEntry(entryId: String): HarnessEntryEntity?

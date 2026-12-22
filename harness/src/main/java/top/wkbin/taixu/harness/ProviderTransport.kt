@@ -17,6 +17,9 @@ import top.wkbin.taixu.core.network.NetworkSwitchedIOException
 import top.wkbin.taixu.harness.bot.TaskBudgetGuard
 import top.wkbin.taixu.harness.core.LlmApi
 import top.wkbin.taixu.harness.diagnostics.withRequestDiagnostics
+import top.wkbin.taixu.harness.metrics.GlobalModelUsageMeter
+import top.wkbin.taixu.harness.metrics.MeteredLlmApiAdapter
+import top.wkbin.taixu.harness.metrics.ModelUsageSink
 import top.wkbin.taixu.harness.oauth.ProviderOAuthManager
 
 /** Request policy shared by every wire API; independent of persisted model selection. */
@@ -26,6 +29,7 @@ internal class ProviderTransport(
     private val budgetGuard: TaskBudgetGuard? = null,
     private val callTracker: InFlightLlmCallTracker? = null,
     private val oauthManager: ProviderOAuthManager? = null,
+    private val usageSink: ModelUsageSink = GlobalModelUsageMeter,
     private val adapters: (OkHttpClient) -> LlmApiRegistry = { LlmApiRegistry.builtIn(it, json) },
 ) {
     private val keys = ApiKeyScheduler()
@@ -68,7 +72,7 @@ internal class ProviderTransport(
                 val apis = if (client === baseClient) baseApis else adapters(client)
                 request(capped, sessionKey) { selected ->
                     val effective = withResponsesPromptCacheKey(selected, sessionKey)
-                    apis.forModel(effective).chat(effective, transcript)
+                    MeteredLlmApiAdapter(apis.forModel(effective), usageSink, sessionKey).chat(effective, transcript)
                 }
             }
         }
@@ -119,7 +123,8 @@ internal class ProviderTransport(
                 val registry = if (client === baseClient) baseRegistry else adapters(client)
                 request(capped, sessionKey) { selected ->
                     val effective = withResponsesPromptCacheKey(selected, sessionKey)
-                    registry.forModel(effective).chatStream(effective, transcript, timedReasoning, trackedToolProgress, timedDelta)
+                    MeteredLlmApiAdapter(registry.forModel(effective), usageSink, sessionKey)
+                        .chatStream(effective, transcript, timedReasoning, trackedToolProgress, timedDelta)
                 }
             }
         }

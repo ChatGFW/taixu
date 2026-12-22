@@ -34,9 +34,11 @@ class ModelFailoverTracker() {
     private data class CooldownEntry(
         val untilMillis: Long,
         val reason: String,
+        val consecutiveFailures: Int,
     )
 
     private val cooldowns = LinkedHashMap<String, CooldownEntry>()
+    private val latencyEwmaMs = LinkedHashMap<String, Double>()
 
     /**
      * 对已按组内 `sortOrder` 排列的候选列表做健康重排：
@@ -47,7 +49,7 @@ class ModelFailoverTracker() {
     fun orderCandidates(candidates: List<ModelConfig>): List<ModelConfig> {
         if (candidates.size <= 1) return candidates
         val now = clock()
-        pruneExpiredLocked(now)
+        pruneStaleLocked(now)
         val healthy = ArrayList<ModelConfig>(candidates.size)
         val cooled = ArrayList<Pair<Long, ModelConfig>>()
         for (candidate in candidates) {
@@ -64,9 +66,13 @@ class ModelFailoverTracker() {
         return healthy + cooled.map { it.second }
     }
 
-    /** 判定本次失败是否允许跨模型故障转移。本地流消费异常与协程取消永不跨模型重发。 */
+    /** 判定本次失败是否允许跨模型故障转移。内容审核拒绝、本地流消费异常与协程取消永不跨模型重发。 */
     fun shouldFailover(throwable: Throwable, policy: ModelFallbackPolicy): Boolean {
         if (throwable is CancellationException || throwable is StreamChunkHandlingException) {
+            return false
+        }
+        // 安全铁律：内容审核/安全策略拒绝绝不通过故障转移寻找更宽松的服务商绕过。
+        if (ModelFailureClassifier.isContentModerationRefusal(throwable)) {
             return false
         }
         if (throwable is LlmContextOverflowException ||
@@ -87,17 +93,20 @@ class ModelFailoverTracker() {
         return policy == ModelFallbackPolicy.ANY_ERROR
     }
 
-    /** 记录候选模型故障并返回本次冷却时长（毫秒）。 */
+    /** 记录候选模型故障并返回本次冷却时长（毫秒）。连续失败按指数翻倍并封顶 10 分钟。 */
     @Synchronized
     fun recordFailure(model: ModelConfig, throwable: Throwable): Long {
         val now = clock()
-        pruneExpiredLocked(now)
-        val durationMs = cooldownDurationMillis(throwable)
+        pruneStaleLocked(now)
         val key = candidateKey(model)
-        val previousUntil = cooldowns[key]?.untilMillis ?: 0L
+        val previous = cooldowns[key]
+        val failures = (previous?.consecutiveFailures ?: 0) + 1
+        val durationMs = cooldownDurationMillis(throwable, failures)
+        val previousUntil = previous?.untilMillis ?: 0L
         cooldowns[key] = CooldownEntry(
             untilMillis = maxOf(previousUntil, now + durationMs),
             reason = failureSummary(throwable),
+            consecutiveFailures = failures,
         )
         while (cooldowns.size > MAX_TRACKED_CANDIDATES) {
             cooldowns.remove(cooldowns.keys.first())
@@ -106,60 +115,87 @@ class ModelFailoverTracker() {
     }
 
     @Synchronized
-    fun recordSuccess(model: ModelConfig) {
-        cooldowns.remove(candidateKey(model))
+    fun recordSuccess(model: ModelConfig, latencyMs: Long? = null) {
+        val key = candidateKey(model)
+        cooldowns.remove(key)
+        if (latencyMs != null && latencyMs >= 0L) {
+            val prev = latencyEwmaMs[key]
+            latencyEwmaMs[key] = if (prev == null) latencyMs.toDouble() else prev * 0.7 + latencyMs * 0.3
+            while (latencyEwmaMs.size > MAX_TRACKED_CANDIDATES) {
+                latencyEwmaMs.remove(latencyEwmaMs.keys.first())
+            }
+        }
     }
+
+    @Synchronized
+    fun recentLatencyMs(model: ModelConfig): Double? = latencyEwmaMs[candidateKey(model)]
+
+    @Synchronized
+    fun consecutiveFailures(model: ModelConfig): Int = cooldowns[candidateKey(model)]?.consecutiveFailures ?: 0
 
     @Synchronized
     fun isCoolingDown(model: ModelConfig): Boolean {
         val now = clock()
-        val entry = cooldowns[candidateKey(model)] ?: return false
-        if (entry.untilMillis <= now) {
-            cooldowns.remove(candidateKey(model))
+        val key = candidateKey(model)
+        val entry = cooldowns[key] ?: return false
+        if (entry.untilMillis + STREAK_RETENTION_MS <= now) {
+            cooldowns.remove(key)
             return false
         }
-        return true
+        return entry.untilMillis > now
     }
 
     @Synchronized
     fun clear() {
         cooldowns.clear()
+        latencyEwmaMs.clear()
     }
 
-    private fun pruneExpiredLocked(now: Long) {
+    private fun pruneStaleLocked(now: Long) {
         val iterator = cooldowns.entries.iterator()
         while (iterator.hasNext()) {
-            if (iterator.next().value.untilMillis <= now) iterator.remove()
+            if (iterator.next().value.untilMillis + STREAK_RETENTION_MS <= now) iterator.remove()
         }
     }
 
     companion object {
         private const val MAX_TRACKED_CANDIDATES = 256
+        internal const val STREAK_RETENTION_MS = 15 * 60_000L
         internal const val QUOTA_EXHAUSTED_COOLDOWN_MS = 15 * 60 * 1_000L
+        internal const val AUTH_COOLDOWN_MS = 5 * 60 * 1_000L
         internal const val DEFAULT_RATE_LIMIT_COOLDOWN_MS = 60_000L
         internal const val MAX_RATE_LIMIT_COOLDOWN_MS = 10 * 60 * 1_000L
         internal const val TRANSIENT_FAILURE_COOLDOWN_MS = 60_000L
+        internal const val EXPONENTIAL_BASE_COOLDOWN_MS = 30_000L
+        internal const val MAX_EXPONENTIAL_COOLDOWN_MS = 10 * 60 * 1_000L
         internal const val GENERIC_ERROR_COOLDOWN_MS = 3 * 60 * 1_000L
 
         fun candidateKey(model: ModelConfig): String =
             model.routeCandidateKey.ifBlank { "${model.provider}::${model.baseUrl}::${model.model}" }
 
-        fun cooldownDurationMillis(throwable: Throwable): Long = when {
+        fun cooldownDurationMillis(throwable: Throwable, consecutiveFailures: Int = 1): Long = when {
             throwable is LlmRateLimitException && throwable.quotaExhausted -> QUOTA_EXHAUSTED_COOLDOWN_MS
-            throwable is LlmRateLimitException -> {
-                val retryMs = (throwable.retryAfterSeconds ?: 60L) * 1_000L
-                retryMs.coerceIn(5_000L, MAX_RATE_LIMIT_COOLDOWN_MS)
+            throwable is LlmRateLimitException && throwable.retryAfterSeconds != null -> {
+                (throwable.retryAfterSeconds * 1_000L).coerceIn(5_000L, MAX_RATE_LIMIT_COOLDOWN_MS)
             }
-            throwable is TransientHttpException -> {
-                val retryMs = (throwable.retryAfterSeconds ?: 60L) * 1_000L
-                retryMs.coerceIn(5_000L, MAX_RATE_LIMIT_COOLDOWN_MS)
+            throwable is LlmRateLimitException && ModelFailureClassifier.isAuthOrQuotaFailure(throwable) ->
+                AUTH_COOLDOWN_MS
+            throwable is LlmRateLimitException -> DEFAULT_RATE_LIMIT_COOLDOWN_MS
+            throwable is TransientHttpException && throwable.retryAfterSeconds != null -> {
+                (throwable.retryAfterSeconds * 1_000L).coerceIn(5_000L, MAX_RATE_LIMIT_COOLDOWN_MS)
             }
+            throwable is TransientHttpException -> exponentialCooldownMs(consecutiveFailures)
             throwable is FirstResponseTimeoutException || throwable.firstResponseTimeoutOrNull() != null ->
-                TRANSIENT_FAILURE_COOLDOWN_MS
+                exponentialCooldownMs(consecutiveFailures)
             throwable is LlmEmptyResponseException || throwable is IOException ->
-                TRANSIENT_FAILURE_COOLDOWN_MS
+                exponentialCooldownMs(consecutiveFailures)
+            ModelFailureClassifier.isAuthOrQuotaFailure(throwable) -> AUTH_COOLDOWN_MS
             else -> GENERIC_ERROR_COOLDOWN_MS
         }
+
+        private fun exponentialCooldownMs(consecutiveFailures: Int): Long =
+            (EXPONENTIAL_BASE_COOLDOWN_MS shl (consecutiveFailures - 1).coerceIn(0, 5))
+                .coerceAtMost(MAX_EXPONENTIAL_COOLDOWN_MS)
 
         fun failureSummary(throwable: Throwable): String = when {
             throwable is LlmRateLimitException && throwable.quotaExhausted -> "额度耗尽"

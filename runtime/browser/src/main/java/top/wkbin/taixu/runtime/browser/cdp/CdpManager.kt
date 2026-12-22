@@ -28,6 +28,7 @@ class CdpManager(
     private val store: HookRuleStore,
     private val bodyStore: NetworkBodyStore,
     private val eventBus: BrowserEventBus,
+    private val eagerDebugDomains: Boolean = false,
 ) {
     sealed interface AttachResult {
         data class Attached(val targetUrl: String) : AttachResult
@@ -92,11 +93,18 @@ class CdpManager(
             }
             val ws = openWebSocket(transport, target)
             val session = CdpSession(ws, scope)
-            val conn = CdpTabConnection(tabId, target, session, store, bodyStore, eventBus)
+            var connRef: CdpTabConnection? = null
+            val conn = CdpTabConnection(tabId, target, session, store, bodyStore, eventBus) { closedId ->
+                val expected = connRef ?: return@CdpTabConnection
+                if (connections.remove(closedId, expected)) {
+                    persistedBreakpoints.remove(closedId)
+                }
+            }
+            connRef = conn
             session.start(conn)
             connections[tabId] = conn
             try {
-                conn.setup(persistedBreakpoints[tabId] ?: emptyList())
+                conn.setup(persistedBreakpoints[tabId] ?: emptyList(), eagerDebugDomains = eagerDebugDomains)
             } catch (e: Exception) {
                 connections.remove(tabId)
                 runCatching { conn.detach() }

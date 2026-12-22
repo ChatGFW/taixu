@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_branch_root_badge">Root session</string>
+    <string name="chat_branch_current_badge">Current</string>
+    <string name="chat_branch_busy_badge">Running</string>
+    <string name="chat_branch_fault_badge">Faulted</string>
+    <string name="chat_branch_no_user_message">(No user message)</string>
+    <string name="chat_branch_graph_title">Branch tree</string>
+    <string name="chat_branch_graph_description">Each node is an independent cloned session branch; regenerated answers and edited messages are message variants and do not appear here.</string>
+    <string name="chat_branch_graph_hint_fit">Double-tap blank · Fit</string>
+    <string name="chat_branch_graph_hint_switch">Double-tap session · switch</string>
+    <string name="chat_branch_graph_hint_menu">Long-press session · menu</string>
+    <string name="chat_branch_graph_hint_pan">Drag to pan · Pinch to zoom</string>
+    <string name="chat_branch_node_stats">💬 %1$d  ·  🔧 %2$d</string>
+    <string name="chat_branch_locate_current">Locate current</string>
+    <string name="chat_branch_enter">Open branch</string>
+    <string name="chat_branch_rename">Rename</string>
+    <string name="chat_branch_new_child">New child branch session</string>
+    <string name="chat_branch_delete">Delete branch</string>
+    <string name="chat_branch_delete_desc">Delete “%1$s”? Its child branch sessions will move to the parent node.</string>
+</resources>

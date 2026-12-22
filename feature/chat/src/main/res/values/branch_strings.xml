@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_branch_root_badge">根会话</string>
+    <string name="chat_branch_current_badge">当前</string>
+    <string name="chat_branch_busy_badge">运行中</string>
+    <string name="chat_branch_fault_badge">异常</string>
+    <string name="chat_branch_no_user_message">（暂无用户消息）</string>
+    <string name="chat_branch_graph_title">分支树</string>
+    <string name="chat_branch_graph_description">节点为独立会话分支（根为当前会话家族起点）。重新生成/编辑消息属于消息候选，不出现在这里。</string>
+    <string name="chat_branch_graph_hint_fit">双击空白 · 自适应</string>
+    <string name="chat_branch_graph_hint_switch">双击会话 · 切换</string>
+    <string name="chat_branch_graph_hint_menu">长按会话 · 菜单</string>
+    <string name="chat_branch_graph_hint_pan">拖动平移 · 双指缩放</string>
+    <string name="chat_branch_node_stats">💬 %1$d  ·  🔧 %2$d</string>
+    <string name="chat_branch_locate_current">定位当前</string>
+    <string name="chat_branch_enter">进入该分支</string>
+    <string name="chat_branch_rename">重命名</string>
+    <string name="chat_branch_new_child">新建子分支会话</string>
+    <string name="chat_branch_delete">删除分支</string>
+    <string name="chat_branch_delete_desc">删除「%1$s」？其子分支会话会挂到父节点。</string>
+</resources>

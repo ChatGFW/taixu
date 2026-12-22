@@ -80,7 +80,7 @@ import top.wkbin.taixu.core.database.task.AgentTaskDao
         BotSecretEntity::class,
         BotDirectSessionEntity::class,
     ],
-    version = 96,
+    version = 97,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

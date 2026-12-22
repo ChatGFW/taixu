@@ -101,6 +101,7 @@ fun ChatScreen(
 ) {
     viewModel?.let { QueuedPromptEditDialog(it.queuedPromptEditor) }
     val messages by viewModel?.messages?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
+    val branchTree by viewModel?.branchTree?.collectAsStateWithLifecycle() ?: previewStateOf(emptyList())
     val running by viewModel?.running?.collectAsStateWithLifecycle() ?: previewStateOf(false)
     val messageVariants by viewModel?.messageVariants?.collectAsStateWithLifecycle() ?: previewStateOf(emptyMap())
     val error by viewModel?.error?.collectAsStateWithLifecycle() ?: previewStateOf(null)
@@ -210,7 +211,7 @@ fun ChatScreen(
         messages.filterIsInstance<AssistantText>().lastOrNull()?.id
     }
     val liveThinkingMessageId = lastAssistantMessageId
-    val currentBranch = remember(branches) { branches.firstOrNull { it.isCurrent } }
+    val currentBranch = remember(branchTree) { branchTree.firstOrNull { it.isCurrent }?.toConversationBranch() }
 
     // Agent 联动：上次访问「仓库」页之后 agent 又写过文件（write/edit/base/process），
     // 则工作条「仓库」入口高亮，提示有新改动可提交；进入仓库页即熄灭。
@@ -524,16 +525,13 @@ fun ChatScreen(
     }
 
     if (showBranches) {
-        BranchBrowserSheet(
-            branches = branches,
-            running = running,
+        ConversationBranchGraphSheet(
+            nodes = branchTree, running = running,
             onDismiss = { showBranches = false },
-            onSwitch = { branch ->
-                viewModel?.switchBranch(branch)
-                showBranches = false
-            },
-            // 成果抽屉叠在分支列表之上，关闭后自然回到列表，再关闭即回主会话
-            onOpenSubagent = { arg0 -> viewModel?.openSubagentResult(arg0) },
+            onSwitch = { lane -> viewModel?.switchBranch(lane); if (!running) showBranches = false },
+            onCreateChild = { parent, name -> viewModel?.createChildBranch(parent, name) },
+            onRename = { lane, name -> viewModel?.renameBranch(lane, name) },
+            onDelete = { lane -> viewModel?.deleteBranch(lane) },
         )
     }
 

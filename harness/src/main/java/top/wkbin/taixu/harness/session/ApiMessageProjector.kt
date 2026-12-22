@@ -20,6 +20,8 @@ import top.wkbin.taixu.harness.ToolCallMode
 import top.wkbin.taixu.harness.ToolResult
 import top.wkbin.taixu.harness.ContextWindowPolicy
 import top.wkbin.taixu.harness.UserMessage
+import top.wkbin.taixu.harness.ForeignPrivateBlockSanitizer
+import top.wkbin.taixu.harness.ModelConfig
 import top.wkbin.taixu.harness.ResponsesReplay
 import top.wkbin.taixu.harness.modelOutput
 
@@ -41,6 +43,7 @@ object ApiMessageProjector {
         toolCallMode: ToolCallMode,
         visionEnabled: Boolean,
         recallSuffixes: Map<String, String> = emptyMap(),
+        targetModel: ModelConfig? = null,
     ): List<ApiMessage> {
         val answeredIds = msgs.filterIsInstance<ToolResult>().mapTo(mutableSetOf()) { it.toolCallId }
         // 虚拟屏一轮轮截图会把每张全屏图都留在后续请求里。模型实际只需要最近几张，
@@ -184,7 +187,16 @@ object ApiMessageProjector {
                     val turn = (message as? AssistantText)?.responsesTurn?.takeIf {
                         ResponsesReplay.canProject(it, projected, msgs.subList(i, j).filterIsInstance<ToolCall>(), msgs)
                     }
-                    add(projected.copy(responsesTurn = turn, anthropicThinking = (message as? AssistantText)?.anthropicThinking))
+                    val sourceAssistant = message as? AssistantText
+                    val withPrivate = projected.copy(responsesTurn = turn, anthropicThinking = sourceAssistant?.anthropicThinking)
+                    add(
+                        ForeignPrivateBlockSanitizer.sanitizeAssistantMessage(
+                            message = withPrivate,
+                            sourceProvider = sourceAssistant?.providerId,
+                            sourceModel = sourceAssistant?.modelId,
+                            targetModel = targetModel,
+                        ),
+                    )
                     i = j
                 } else if (message is ToolResult) {
                     val imageOmitted = visionEnabled &&

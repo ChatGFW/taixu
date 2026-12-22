@@ -19,20 +19,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * 虚拟屏能力门面（多会话版）。
- *
- * 职责：
- * 1. 构造时把 [TaixuShowerShellRunner] 装配进 [ShowerEnvironment]——这是 showerclient
- *    "宿主无关"设计的唯一注入点，Koin 单例首次创建即完成装配；
- * 2. 按 [sessionId] 维护相互独立的虚拟屏会话（每会话一块虚拟屏，可多 Agent 并行）；
- * 3. 对上暴露「确保虚拟屏 → 启动应用 → 截图 / 输入 → 关闭」的完整闭环，
- *    GUI 原语执行见 [VirtualScreenToolkit]，Agent 工具入口见 harness ToolExecutor 的
- *    virtual_screen_* 分支。
- *
- * 前置条件：需要 Shizuku（ADB 级）或 Root 特权；PRoot 模式下所有 shell 命令
- * 会在 [PrivilegeManager] 处失败，本门面相应返回 null/false。
- */
+    /** 虚拟屏能力门面（多会话版）：管理 ShowerController、截图、静音账本与窗口生命周期。 */
 class VirtualDisplayCoordinator(
     private val context: Context,
     privilegeManager: PrivilegeManager,
@@ -49,23 +36,21 @@ class VirtualDisplayCoordinator(
     private val phoneTaskUi = PhoneTaskPublisher(context.applicationContext, phoneTasks)
     private val cleanupRetry = VirtualDisplayCleanupRetry<ShowerController>(logger) { it.shutdown() }
     private val screencap = VirtualDisplayScreencap(context.applicationContext, logger) { getDisplayId(it) }
+    private val orphanMutesRestored = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val audioMuter = VirtualDisplayAudioMuter(
+        ownPackageName = context.packageName,
+        ledgerFile = java.io.File(context.filesDir, "vd-audio-mute-ledger.json"),
+        runShell = { cmd -> privilegeManager.executeShellCommand(cmd).let { if (it.exitCode == 0) it.stdout else null } },
+        logger = logger,
+    )
 
     init {
         ShowerEnvironment.shellRunner = TaixuShowerShellRunner(privilegeManager, logger)
-        // 把 showerclient 的日志镜像进 runtime.log，否则虚拟屏失败的**真实原因**
-        // （server 落盘日志 / 工作目录不可写 / Binder 未回传）只存在于 logcat，
-        // 宿主侧只剩一句笼统的「server 启动失败」。
-        // DEBUG/INFO 仍只走 logcat，避免 hasAliveService 轮询把 runtime.log 刷爆。
         ShowerEnvironment.logSink = ShowerLogSink { priority, tag, message, throwable ->
             val text = "[Shower][$tag] $message"
-            when {
-                priority >= Log.ERROR -> logger.e(text, throwable)
-                priority >= Log.WARN -> logger.w(text, throwable)
-                else -> Unit
-            }
+            when { priority >= Log.ERROR -> logger.e(text, throwable); priority >= Log.WARN -> logger.w(text, throwable); else -> Unit }
         }
-        phoneTaskUi.installBridge()
-        phoneTasks.onGuidanceResume = { sessionId -> resumePhoneTask(sessionId) }
+        phoneTaskUi.installBridge(); phoneTasks.onGuidanceResume = { sessionId -> resumePhoneTask(sessionId) }
     }
 
     /** shower-server Binder 是否已就绪（收到 SHOWER_BINDER_READY 广播且未死亡） */
@@ -106,6 +91,10 @@ class VirtualDisplayCoordinator(
     }
 
     private suspend fun ensureDisplayLocked(sessionId: String, bitrateKbps: Int?): Int? {
+        if (!orphanMutesRestored.get()) {
+            val done = runCatching { audioMuter.restoreOrphanedMutes(); !audioMuter.hasPendingLedgerEntries() }.getOrDefault(false)
+            if (done) orphanMutesRestored.set(true)
+        }
         if (twinPhonePreferences?.isVirtualDisplayEnabled() == false) {
             creationFailures[sessionId] = "虚拟屏分身已在设置中禁用；请前往设置 → 手机操作模型启用"
             return null
@@ -150,7 +139,9 @@ class VirtualDisplayCoordinator(
         // 有活跃虚拟屏时拉起 SPECIAL_USE FGS 保活后台显示。
         TwinDisplayKeepAlive.start(context)
         creationFailures.remove(sessionId)
-        return controller.getDisplayId()
+        val displayId = controller.getDisplayId()
+        displayId?.let { id -> VirtualDisplayOrientationSync.fullscreenModeCommand(id)?.let { cmd -> runCatching { ShowerEnvironment.shellRunner?.run(cmd, com.ai.assistance.showerclient.ShellIdentity.SHELL) } } }
+        return displayId
     }
 
     /** 已安装应用的包名和应用名，供手机操作模型把「微信」解析成包名。 */
@@ -158,11 +149,16 @@ class VirtualDisplayCoordinator(
 
     /** 在指定会话的虚拟屏上以 shell 身份启动第三方应用（需 Shizuku/Root；普通 App 无法做到） */
     suspend fun launchApp(sessionId: String = DEFAULT_SESSION_ID, packageName: String): Boolean {
-        val ok = controller(sessionId).launchApp(packageName)
-        if (ok && isExternalAppPackage(packageName)) {
-            lastLaunchedPackages[sessionId] = packageName.trim()
+        val external = isExternalAppPackage(packageName)
+        if (external) runCatching { audioMuter.muteForSession(sessionId, packageName) }
+        var ok = false
+        return try {
+            ok = controller(sessionId).launchApp(packageName)
+            if (ok && external) lastLaunchedPackages[sessionId] = packageName.trim()
+            ok
+        } finally {
+            if (!ok && external) runCatching { audioMuter.releasePackage(sessionId, packageName) }
         }
-        return ok
     }
 
     /**
@@ -185,9 +181,8 @@ class VirtualDisplayCoordinator(
             }
         }
         return started.map {
-            if (phoneTasks.activeSession() == sessionId) {
-                takeOverPhoneTask(sessionId, "已切到主屏继续")
-            }
+            runCatching { audioMuter.releasePackage(sessionId, pkg) }
+            if (phoneTasks.activeSession() == sessionId) { takeOverPhoneTask(sessionId, "已切到主屏继续") }
             pkg
         }
     }
@@ -353,7 +348,7 @@ class VirtualDisplayCoordinator(
      * 销毁指定会话的虚拟屏并释放本地状态；server 进程由其空闲看护（15s 无客户端）自行退出。
      */
     suspend fun closeSession(sessionId: String) {
-        phoneTasks.cancel(sessionId)
+        phoneTasks.cancel(sessionId); runCatching { audioMuter.restoreSession(sessionId) }
         lifecycleMutex.withLock { closeSessionLocked(sessionId) }
     }
 

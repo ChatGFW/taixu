@@ -38,6 +38,10 @@ import top.wkbin.taixu.harness.events.HarnessEventBus
 import top.wkbin.taixu.harness.workflow.ProactiveWorkflowAdvisor
 import top.wkbin.taixu.harness.workflow.ProactiveWorkflowSuggestion
 import top.wkbin.taixu.harness.mcp.McpManager
+import top.wkbin.taixu.harness.session.BranchTreeNode
+import top.wkbin.taixu.harness.checkpoint.SessionForkConversationRewinder
+import top.wkbin.taixu.harness.session.ConversationBranchMigration
+import top.wkbin.taixu.harness.session.ConversationBranchTreeService
 import top.wkbin.taixu.harness.session.ConversationBranch
 import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.harness.session.LaneManager
@@ -149,6 +153,9 @@ class ChatViewModel(
     private val sessionModelSwitcher: SessionModelSwitcher,
     private val quickPhraseRepository: QuickPhraseRepository,
     private val laneManager: LaneManager,
+    private val branchTreeService: ConversationBranchTreeService,
+    private val branchMigration: ConversationBranchMigration,
+    private val conversationForker: SessionForkConversationRewinder,
     private val messageVariantService: MessageVariantService,
     private val operationCoordinator: OperationCoordinator,
     private val eventBus: HarnessEventBus,
@@ -345,43 +352,24 @@ class ChatViewModel(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private val _branchRefresh = MutableStateFlow(0)
-    private val branchMessageRevision = messages.map { list -> list.size to list.lastOrNull()?.id }.distinctUntilChanged()
-    // 子智能体在独立 lane 中执行时主会话消息不变，用运行事件驱动分支重投影，
-    // 这样运行中也能在协同卡片里点进子 lane 看实时进展。
-    private val branchEventRevision = runtimeEvents.map { events ->
-        events.size to (events.lastOrNull()?.hashCode() ?: 0)
-    }.distinctUntilChanged()
-    @OptIn(ExperimentalCoroutinesApi::class)
-    val branches: StateFlow<List<ConversationBranch>> = combine(
-        harnessLoop.currentSessionId,
-        branchMessageRevision,
-        _branchRefresh,
-        branchEventRevision,
-    ) { sessionId, messageRevision, refresh, eventRevision ->
-        // 关键：把四个流压缩成一个「可比较的重投影信号」，而不是丢弃后三个。
-        // 此前写法为 `{ sessionId, _, _, _ -> sessionId }`，后三个流的变化被完全吞掉，
-        // 导致 _branchRefresh++ 与运行事件（子智能体进展）都无法触发重投影——
-        // 注释声称「用运行事件驱动分支重投影」，实现却做不到（注释与实现两张皮）。
-        // 这里显式纳入 messageRevision / refresh / eventRevision，任一变化都会重新拉取分支。
-        ProjectionKey(
-            sessionId = sessionId,
-            messageRevision = messageRevision,
-            refresh = refresh,
-            eventRevision = eventRevision,
+    private val branchController by lazy {
+        ChatBranchController(
+            scope = viewModelScope,
+            harnessLoop = harnessLoop,
+            sessionDao = sessionDao,
+            runtimeRepository = runtimeRepository,
+            laneManager = laneManager,
+            branchTreeService = branchTreeService,
+            migration = branchMigration,
+            forker = conversationForker,
+            sessionStartup = sessionStartup,
+            runtimeEvents = runtimeEvents,
+            notice = { _notice.value = it },
         )
-    }.distinctUntilChanged().mapLatest { key ->
-        val sessionId = key.sessionId
-        if (sessionId.isBlank()) emptyList()
-        else try { laneManager.branches(sessionId) } catch (c: kotlinx.coroutines.CancellationException) { throw c } catch (_: Exception) { emptyList() }
     }
-        // 首屏卡顿修复（P0）：laneManager.branches() 内部会读取该会话**全部** entry
-        // （HarnessRuntimeDao.listEntries 无 LIMIT）并逐个 leaf 做路径回溯 + payload 解码，
-        // 属 O(entries) 的重活。stateIn(viewModelScope) 默认跑在 Dispatchers.Main，
-        // 而这条链此前没有任何 flowOn —— 于是「刚进入聊天界面」首次订阅时，
-        // 全量投影直接压在主线程上，与首帧布局争抢，表现为进入即卡。
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** 旧分支投影（仅子智能体协同卡片使用）；会话分支 UI 使用 [branchTree]。 */
+    val branches: StateFlow<List<ConversationBranch>> get() = branchController.branches
+    val branchTree: StateFlow<List<BranchTreeNode>> get() = branchController.branchTree
 
     /** 当前选中的会话 ID */
     val currentSessionId: StateFlow<String> = harnessLoop.currentSessionId
@@ -1069,26 +1057,11 @@ class ChatViewModel(
     fun regenerateLast(sessionId: String = currentSessionId.value, expectedAssistantId: String? = null) = messageActions.regenerate(sessionId, expectedAssistantId)
     fun retryToolCall(toolCallId: String, sessionId: String = currentSessionId.value) = messageActions.retryTool(sessionId, toolCallId)
 
-    fun createBranch(messageId: String, displayName: String) {
-        val sessionId = currentSessionId.value
-        if (sessionId.isBlank() || running.value) return
-        viewModelScope.launch {
-            runCatching {
-                laneManager.createConversationBranch(sessionId, displayName, messageId)
-                harnessLoop.activateBranch(messageId, sessionId)
-            }
-            _branchRefresh.value++
-        }
-    }
-
-    fun switchBranch(branch: ConversationBranch) {
-        val sessionId = currentSessionId.value
-        if (sessionId.isBlank() || running.value) return
-        viewModelScope.launch {
-            harnessLoop.activateBranch(branch.leafId, sessionId)
-            _branchRefresh.value++
-        }
-    }
+    fun createBranch(messageId: String, displayName: String) = branchController.createBranch(messageId, displayName)
+    fun switchBranch(laneName: String) = branchController.switchBranch(laneName)
+    fun createChildBranch(parentLaneName: String, displayName: String) = branchController.createChildBranch(parentLaneName, displayName)
+    fun renameBranch(laneName: String, displayName: String) = branchController.renameBranch(laneName, displayName)
+    fun deleteBranch(laneName: String) = branchController.deleteBranch(laneName)
 
     fun editAndResend(userMessageId: String, newText: String, sessionId: String = currentSessionId.value) = messageActions.editAndResend(sessionId, userMessageId, newText)
     fun deleteMessage(messageId: String, sessionId: String = currentSessionId.value) = messageActions.delete(sessionId, messageId)
@@ -1369,17 +1342,4 @@ private data class ContextUsageCalculation(
     val sessionId: String,
     val compactionEnabled: Boolean,
     val foldingRatioPercent: Int,
-)
-/**
- * 分支列表重投影的触发键。
- *
- * 用于把 combine 的多个上游流压缩成一个「可比较信号」，任一上游变化都会产生不同的 key，
- * 从而触发重新投影；配合 distinctUntilChanged 避免同一 key 重复拉取。
- * 取代此前 `{ sessionId, _, _, _ -> sessionId }` 丢弃上游的做法。
- */
-private data class ProjectionKey(
-    val sessionId: String,
-    val messageRevision: Pair<Int, String?>,
-    val refresh: Int,
-    val eventRevision: Pair<Int, Int>,
 )
