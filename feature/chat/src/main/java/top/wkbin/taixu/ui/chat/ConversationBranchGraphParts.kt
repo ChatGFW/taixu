@@ -2,7 +2,6 @@ package top.wkbin.taixu.ui.chat
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +12,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.chat.R
-import top.wkbin.taixu.harness.session.BranchTreeNode
 import top.wkbin.taixu.harness.session.ConversationBranchTreeService
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
@@ -29,35 +27,8 @@ internal sealed interface BranchNodeDialog {
 }
 
 @Composable
-internal fun BranchNodeActions(
-    node: BranchTreeNode,
-    isRoot: Boolean,
-    running: Boolean,
-    onSwitch: () -> Unit,
-    onRename: () -> Unit,
-    onCreateChild: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (!node.isCurrent) TextButton(onClick = onSwitch, enabled = !running) { Text(stringResource(R.string.chat_branch_enter)) }
-            TextButton(onClick = onRename) { Text(stringResource(R.string.chat_branch_rename)) }
-            TextButton(onClick = onCreateChild, enabled = !running) { Text(stringResource(R.string.chat_branch_new_child)) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (!isRoot && !node.isCurrent) {
-                TextButton(onClick = onDelete, enabled = !running && !node.isBusy) {
-                    Text(stringResource(R.string.chat_branch_delete))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 internal fun BranchNodeDialogHost(
     dialog: BranchNodeDialog,
-    rootTitle: String,
     onDismiss: () -> Unit,
     onRename: (String, String) -> Unit,
     onCreateChild: (String, String) -> Unit,

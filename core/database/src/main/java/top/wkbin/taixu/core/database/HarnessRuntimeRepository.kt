@@ -8,7 +8,6 @@ interface HarnessRuntimeRepository : HarnessQueueEditingRepository {
     suspend fun ensureLane(sessionId: String, laneName: String, atEntryId: String? = null): HarnessLaneEntity
     suspend fun findLane(sessionId: String, laneName: String): HarnessLaneEntity?
     fun observeLanes(sessionId: String): Flow<List<HarnessLaneEntity>>
-    /** 读取会话级分支游标（活动分支 + 主线寄存叶）；默认实现回退 main，兼容测试替身。 */
     suspend fun deleteLane(sessionId: String, laneName: String): Boolean = false
     suspend fun listEntries(sessionId: String): List<HarnessEntryEntity>
     suspend fun listEntryHeaders(sessionId: String): List<HarnessEntryHeader> =

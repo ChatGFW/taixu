@@ -7,6 +7,9 @@ import top.wkbin.taixu.core.database.HarnessSessionEntity
 import top.wkbin.taixu.core.database.HarnessSessionRepository
 import top.wkbin.taixu.harness.checkpoint.SessionForkConversationRewinder
 
+/** 旧分支批量迁移结果。 */
+data class BranchMigrationResult(val migrated: Int, val failed: Int)
+
 /** 把旧版本的单会话 `branch:*` lane 幂等迁移为独立分支会话。 */
 class ConversationBranchMigration(
     private val sessionDao: HarnessSessionRepository,
@@ -14,19 +17,22 @@ class ConversationBranchMigration(
     private val forker: SessionForkConversationRewinder,
     private val transactionRunner: top.wkbin.taixu.core.database.HarnessTransactionRunner? = null,
 ) {
-    suspend fun migrateAll(): Int {
+    suspend fun migrateAll(): Int = migrateAllWithResult().migrated
+
+    suspend fun migrateAllWithResult(): BranchMigrationResult {
         val snapshot = sessionDao.listAll()
         var migrated = 0
+        var failed = 0
         for (session in snapshot) {
-            migrated += try {
-                migrateSession(session.id)
+            try {
+                migrated += migrateSession(session.id)
             } catch (c: CancellationException) {
                 throw c
             } catch (_: Exception) {
-                0
+                failed++
             }
         }
-        return migrated
+        return BranchMigrationResult(migrated = migrated, failed = failed)
     }
 
     suspend fun migrateSession(sessionId: String): Int {

@@ -1,7 +1,5 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -19,11 +17,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.PointerInputScope
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -142,12 +138,11 @@ internal suspend fun PointerInputScope.detectBranchGraphGestures(
         var multiTouch = false
         val slop = viewConfiguration.touchSlop
         while (true) {
-            val timeout = if (!moved && !transformed && !longPressFired) {
-                viewConfiguration.longPressTimeoutMillis
+            val event = if (!moved && !transformed && !longPressFired) {
+                withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) { awaitPointerEvent() }
             } else {
-                200L
+                awaitPointerEvent()
             }
-            val event = withTimeoutOrNull(timeout) { awaitPointerEvent() }
             if (event == null) {
                 if (!moved && !transformed && !longPressFired) {
                     longPressFired = true

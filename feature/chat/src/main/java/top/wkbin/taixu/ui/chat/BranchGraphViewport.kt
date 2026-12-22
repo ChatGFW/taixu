@@ -4,37 +4,27 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
@@ -42,18 +32,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlin.math.min
@@ -61,12 +44,12 @@ import kotlin.math.roundToInt
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.session.BranchTreeNode
 import top.wkbin.taixu.harness.session.ConversationBranchKind
-import top.wkbin.taixu.harness.session.ConversationBranchTreeService
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 internal data class BranchGraphTransform(
     val scale: Float = 1f,
@@ -108,6 +91,11 @@ internal fun BranchGraphViewport(
         computeVerticalTreeLayout(nodes, density, nodeWidth, nodeHeight, siblingGap, levelGap, padding)
     }
     val topInsetPx = with(density) { topInset.toPx() }
+    val latestTopInsetPx by rememberUpdatedState(topInsetPx)
+    val latestOnSelect by rememberUpdatedState(onSelect)
+    val latestOnEnter by rememberUpdatedState(onEnter)
+    val latestOnLongPress by rememberUpdatedState(onLongPress)
+    val latestOnMenuDismiss by rememberUpdatedState(onMenuDismiss)
     var viewport by remember { mutableStateOf(IntSize.Zero) }
     var transform by remember { mutableStateOf(BranchGraphTransform()) }
     var fitted by remember(nodes.firstOrNull { it.kind == ConversationBranchKind.MAIN }?.laneName) { mutableStateOf(false) }
@@ -117,7 +105,7 @@ internal fun BranchGraphViewport(
     fun fitViewport() {
         if (viewport.width <= 0 || viewport.height <= 0) return
         val margin = with(density) { 12.dp.toPx() }
-        val usableHeight = (viewport.height - topInsetPx).coerceAtLeast(1f)
+        val usableHeight = (viewport.height - latestTopInsetPx).coerceAtLeast(1f)
         val fit = min(
             (viewport.width - margin * 2) / layout.width,
             (usableHeight - margin * 2) / layout.height,
@@ -126,7 +114,7 @@ internal fun BranchGraphViewport(
             scale = fit,
             offset = Offset(
                 (viewport.width - layout.width * fit) / 2f,
-                topInsetPx + margin,
+                latestTopInsetPx + margin,
             ),
         )
     }
@@ -173,14 +161,14 @@ internal fun BranchGraphViewport(
                     hitTest = hitTest,
                     onTap = { lane ->
                         showHints = false
-                        if (lane != null) onSelect(lane)
-                        onMenuDismiss()
+                        if (lane != null) latestOnSelect(lane)
+                        latestOnMenuDismiss()
                     },
                     onDoubleTap = { lane ->
                         showHints = false
                         if (lane != null) {
-                            onMenuDismiss()
-                            onEnter(lane)
+                            latestOnMenuDismiss()
+                            latestOnEnter(lane)
                         } else {
                             fitViewport()
                         }
@@ -188,7 +176,7 @@ internal fun BranchGraphViewport(
                     onLongPress = { lane ->
                         showHints = false
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onLongPress(lane)
+                        latestOnLongPress(lane)
                     },
                     onPan = { delta ->
                         showHints = false

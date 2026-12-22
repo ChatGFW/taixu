@@ -362,4 +362,39 @@ class SessionForkConversationRewinderTest {
         assertEquals(0, migration.migrateSession("src"))
         assertEquals(1, sessions.listAll().count { it.parentSessionId == "src" })
     }
+
+    @Test
+    fun `forkBranchSession remaps recall_context customType exactly without mutating message customType`() = runBlocking {
+        val sessions = FakeSessionRepository()
+        val repo = FakeRuntimeRepository()
+        sessions.upsert(sourceSession())
+        repo.ensureLane("src", "main")
+        appendMessage(repo, "src", "u", 10, customType = "user")
+        repo.appendToLane(
+            "src",
+            "main",
+            HarnessEntryEntity(
+                sequence = 0,
+                id = "r1",
+                sessionId = "src",
+                parentId = "u",
+                createdAt = 11,
+                entryType = SessionTreeStore.RECALL_ENTRY_TYPE,
+                customType = "u",
+                payloadJson = "recall block",
+            ),
+        )
+        appendMessage(repo, "src", "a", 12, customType = "assistant")
+
+        val rewinder = SessionForkConversationRewinder(sessions, repo, CheckpointStore())
+        val newId = checkNotNull(rewinder.forkBranchSession("src", "a", titleOverride = "recall-test"))
+        val forked = repo.entries.filter { it.sessionId == newId }
+        val newUser = forked.single { it.entryType == "message" && it.customType == "user" }
+        val newAssistant = forked.single { it.entryType == "message" && it.customType == "assistant" }
+        val newRecall = forked.single { it.entryType == SessionTreeStore.RECALL_ENTRY_TYPE }
+
+        assertEquals("user", newUser.customType)
+        assertEquals("assistant", newAssistant.customType)
+        assertEquals(newUser.id, newRecall.customType)
+    }
 }

@@ -78,7 +78,6 @@ interface HarnessSessionDao {
     @Query("UPDATE harness_sessions SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: String, title: String, updatedAt: Long)
 
-    /** 会话分支切换：持久化活动分支名与主线寄存叶（不动 updatedAt，避免切换分支扰动会话排序）。 */
     @Query("UPDATE harness_sessions SET approvalMode = :approvalMode, updatedAt = :updatedAt WHERE id = :id")
     suspend fun setApprovalMode(id: String, approvalMode: String, updatedAt: Long)
 

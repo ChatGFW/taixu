@@ -1,17 +1,10 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,7 +19,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.harness.session.BranchTreeNode
-import top.wkbin.taixu.harness.session.ConversationBranchKind
 import top.wkbin.taixu.ui.miuix.LocalSheetHeaderPadding
 import top.wkbin.taixu.ui.miuix.ModalBottomSheet
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
@@ -51,7 +43,6 @@ internal fun ConversationBranchGraphSheet(
     var selectedLane by rememberSaveable { mutableStateOf<String?>(null) }
     var menuLane by remember { mutableStateOf<String?>(null) }
     var dialog by remember { mutableStateOf<BranchNodeDialog?>(null) }
-    val root = nodes.firstOrNull { it.kind == ConversationBranchKind.MAIN }
     val statsTemplate = stringResource(R.string.chat_branch_node_stats)
     val density = LocalDensity.current
 
@@ -83,10 +74,7 @@ internal fun ConversationBranchGraphSheet(
                     menuLane = menuLane,
                     running = running,
                     onSelect = { selectedLane = it },
-                    onEnter = { lane ->
-                        onSwitch(lane)
-                        onDismiss()
-                    },
+                    onEnter = onSwitch,
                     onLongPress = { lane ->
                         selectedLane = lane
                         menuLane = lane
@@ -104,7 +92,6 @@ internal fun ConversationBranchGraphSheet(
     dialog?.let { active ->
         BranchNodeDialogHost(
             dialog = active,
-            rootTitle = root?.name.orEmpty(),
             onDismiss = { dialog = null },
             onRename = { lane, name -> onRename(lane, name); dialog = null },
             onCreateChild = { parent, name -> onCreateChild(parent, name); dialog = null },

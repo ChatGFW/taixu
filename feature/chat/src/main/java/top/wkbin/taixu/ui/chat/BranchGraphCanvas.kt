@@ -65,7 +65,6 @@ internal fun BranchGraphCanvas(
     val onSurface = RuntimeTheme.colorScheme.onSurface
     val onSurfaceVariant = RuntimeTheme.colorScheme.onSurfaceVariant
     val tertiary = RuntimeTheme.colorScheme.tertiary
-    val secondary = RuntimeTheme.colorScheme.secondary
     val error = RuntimeTheme.colorScheme.error
     val onTertiary = RuntimeTheme.colorScheme.onTertiary
     val onError = RuntimeTheme.colorScheme.onError
@@ -85,10 +84,15 @@ internal fun BranchGraphCanvas(
             val nodeW = layout.nodeWidth
             val badgeMaxWidth = (nodeW - 20.dp.toPx()).toInt()
             nodes.associate { node ->
-                val light = node.isBusy || node.faulted || node.isCurrent
-                val nameColor = if (light) onPrimary else onSurface
-                val statsColor = if (light) onPrimary.copy(alpha = 0.85f) else onSurfaceVariant
-                val badgeColor = if (light) onPrimary.copy(alpha = 0.92f) else onSurfaceVariant
+                val onFill = when {
+                    node.isBusy -> onTertiary
+                    node.faulted -> onError
+                    node.isCurrent -> onPrimary
+                    else -> null
+                }
+                val nameColor = onFill ?: onSurface
+                val statsColor = onFill?.copy(alpha = 0.85f) ?: onSurfaceVariant
+                val badgeColor = onFill?.copy(alpha = 0.92f) ?: onSurfaceVariant
                 val badges = buildList {
                     if (node.kind == ConversationBranchKind.MAIN) add(rootBadge)
                     if (node.isCurrent) add(currentBadge)
@@ -111,12 +115,7 @@ internal fun BranchGraphCanvas(
                     overflow = TextOverflow.Ellipsis,
                     constraints = Constraints(maxWidth = nameMaxWidth),
                 )
-                val nodeMessageColor = when {
-                    node.isBusy -> onTertiary.copy(alpha = 0.9f)
-                    node.faulted -> onError.copy(alpha = 0.9f)
-                    node.isCurrent -> onPrimary.copy(alpha = 0.9f)
-                    else -> messageColor
-                }
+                val nodeMessageColor = onFill?.copy(alpha = 0.9f) ?: messageColor
                 val message = textMeasurer.measure(
                     text = node.lastUserMessage.ifBlank { noUserMessage },
                     style = TextStyle(fontSize = 10.sp, color = nodeMessageColor),

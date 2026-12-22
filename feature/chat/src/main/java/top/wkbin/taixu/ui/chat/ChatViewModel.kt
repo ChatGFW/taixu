@@ -1343,10 +1343,3 @@ private data class ContextUsageCalculation(
     val compactionEnabled: Boolean,
     val foldingRatioPercent: Int,
 )
-/**
- * 分支列表重投影的触发键。
- *
- * 用于把 combine 的多个上游流压缩成一个「可比较信号」，任一上游变化都会产生不同的 key，
- * 从而触发重新投影；配合 distinctUntilChanged 避免同一 key 重复拉取。
- * 取代此前 `{ sessionId, _, _, _ -> sessionId }` 丢弃上游的做法。
- */

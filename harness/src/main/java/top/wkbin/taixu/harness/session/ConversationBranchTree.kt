@@ -126,11 +126,11 @@ class ConversationBranchTreeService(
         private const val MAX_NAME_LENGTH = 48
         const val DEFAULT_BRANCH_NAME = "新分支"
 
-        /** 旧数据 displayName 为空时从 lane 名解析；新分支一定写入 displayName。 */
+        /** 从旧 lane 名解析分支展示名。 */
         fun laneDisplayName(lane: HarnessLaneEntity): String {
             if (!lane.name.startsWith(BRANCH_PREFIX)) return "主线"
             val legacy = lane.name.removePrefix(BRANCH_PREFIX)
-            val slug = if (legacy.contains(':')) legacy.substringAfter(':') else ""
+            val slug = if (legacy.contains(':')) legacy.substringAfter(':') else legacy
             return slug.replace('-', ' ').trim().takeIf { it.isNotEmpty() }?.take(MAX_NAME_LENGTH) ?: DEFAULT_BRANCH_NAME
         }
     }

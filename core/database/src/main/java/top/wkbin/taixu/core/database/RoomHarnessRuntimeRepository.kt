@@ -5,7 +5,6 @@ import java.util.UUID
 class RoomHarnessRuntimeRepository(
     private val dao: HarnessRuntimeDao,
     private val blobStore: HarnessBlobStore? = null,
-    private val sessionDao: HarnessSessionDao? = null,
 ) : HarnessRuntimeRepository, HarnessQueueEditingRepository by RoomHarnessQueueEditingRepository(dao) {
 
     private fun sanitizeForStorage(entry: HarnessEntryEntity): HarnessEntryEntity {

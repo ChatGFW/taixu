@@ -105,7 +105,7 @@ class ChatBranchController(
         eventRevision,
     ) { sessionId, sessions, messageRev, refreshValue, eventRev ->
         val title = sessions.firstOrNull { it.id == sessionId }?.title.orEmpty()
-        BranchTreeKey(sessionId, sessions.fold(0) { acc, item -> 31 * acc + (item.id + item.title + item.updatedAt).hashCode() }, messageRev, refreshValue, eventRev) to title
+        BranchTreeKey(sessionId, sessions.fold(0) { acc, item -> 31 * acc + (item.id + item.title + item.updatedAt + item.parentSessionId).hashCode() }, messageRev, refreshValue, eventRev) to title
     }.distinctUntilChanged().mapLatest { (key, title) ->
         if (key.sessionId.isBlank()) emptyList()
         else try {
@@ -122,10 +122,11 @@ class ChatBranchController(
         // 首次进入聊天/分支树时触发旧 branch:* lane 幂等迁移。
         if (!BranchMigrationGuard.completed) scope.launch {
             try {
-                val migrated = withContext(Dispatchers.Default) {
-                    branchMutex.withLock { migration.migrateAll() }
+                val result = withContext(Dispatchers.Default) {
+                    branchMutex.withLock { migration.migrateAllWithResult() }
                 }
-                BranchMigrationGuard.completed = true
+                if (result.failed == 0) BranchMigrationGuard.completed = true
+                else notice("部分旧分支迁移失败（${result.failed} 个会话），稍后将重试")
             } catch (c: CancellationException) {
                 throw c
             } catch (e: Exception) {

@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import top.wkbin.taixu.core.database.HarnessRuntimeRepository
 import top.wkbin.taixu.core.database.HarnessSessionEntity
 import top.wkbin.taixu.core.database.HarnessSessionRepository
+import top.wkbin.taixu.harness.session.SessionTreeStore
 
 /**
  * [ConversationRewinder] 默认实现：在目标轮的用户消息边界处派生新会话。
@@ -114,7 +115,9 @@ class SessionForkConversationRewinder(
                         id = newEntryId,
                         sessionId = forkedSessionId,
                         parentId = entry.parentId?.let { idRemap[it] },
-                        customType = remapCustomType(entry.customType, idRemap),
+                        customType = if (entry.entryType == SessionTreeStore.RECALL_ENTRY_TYPE) {
+                            entry.customType?.let { idRemap[it] ?: it }
+                        } else entry.customType,
                         payloadJson = remapPayloadIds(entry.payloadJson, idRemap),
                     ),
                 )
@@ -130,14 +133,6 @@ class SessionForkConversationRewinder(
             throw t
         }
         return forkedSessionId
-    }
-
-    private fun remapCustomType(customType: String?, idRemap: Map<String, String>): String? {
-        val raw = customType ?: return null
-        if (raw.isBlank() || idRemap.isEmpty()) return raw
-        var out = raw
-        idRemap.forEach { (oldId, newId) -> if (out.contains(oldId)) out = out.replace(oldId, newId) }
-        return out
     }
 
     private fun remapPayloadIds(payloadJson: String, idRemap: Map<String, String>): String {

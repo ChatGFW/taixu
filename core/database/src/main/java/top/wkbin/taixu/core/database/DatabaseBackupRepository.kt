@@ -32,7 +32,7 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
 
     override suspend fun validate(records: BackupRecords) = validate(records, emptySet())
 
-    private suspend fun validate(records: BackupRecords, extraSessionIds: Set<String>) {
+    private suspend fun validate(records: BackupRecords, extraSessionIds: Set<JsonElement>) {
         require(records.tables.keys == BackupRecordPolicy.tables.toSet()) { "备份数据分类不完整或不兼容" }
         require(records.tables.values.sumOf { it.size } <= 100_000) { "记录数量超过备份上限" }
         records.tables.forEach { (table, rows) ->
@@ -61,7 +61,7 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
     override suspend fun merge(expected: BackupRecords, records: BackupRecords, operationId: String, prepare: suspend () -> Unit): Int =
         database.withTransaction {
             check(snapshot() == expected) { "数据已变化，请重新选择备份并预览" }
-            validate(records, expected.tables["harness_sessions"].orEmpty().mapNotNull { (it["id"] as? JsonPrimitive)?.content }.toSet())
+            validate(records, expected.tables["harness_sessions"].orEmpty().mapNotNull { it["id"] }.toSet())
             var count = 0
             BackupRecordPolicy.tables.forEach { table ->
                 records.tables.getValue(table).sortedBy { it["sequence"]?.jsonPrimitive?.longOrNull ?: 0 }.forEach { row ->
@@ -87,7 +87,7 @@ class RoomDatabaseBackupRepository(private val database: AppDatabase) : Database
         it.moveToFirst() && it.getString(0) == operationId
     }
 
-    private fun validateLinks(records: BackupRecords, extraSessionIds: Set<String>) {
+    private fun validateLinks(records: BackupRecords, extraSessionIds: Set<JsonElement>) {
         val sessions = records.tables["harness_sessions"].orEmpty().mapTo(mutableSetOf()) { it["id"] }
         val knownSessions = sessions + extraSessionIds
         val entries = records.tables["harness_entries"].orEmpty().associateBy { it["id"] }
