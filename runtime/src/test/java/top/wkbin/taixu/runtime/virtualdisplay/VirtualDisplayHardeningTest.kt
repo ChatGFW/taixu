@@ -69,9 +69,12 @@ class VirtualDisplayHardeningTest {
     @Test
     fun `orientation sync never touches main display and detects letterbox rotation`() {
         assertNull(VirtualDisplayOrientationSync.fullscreenModeCommand(0))
+        assertNull(VirtualDisplayOrientationSync.fullscreenModeCommand(-1))
         assertNull(VirtualDisplayOrientationSync.lockRotationCommand(0, 1))
         assertNull(VirtualDisplayOrientationSync.unlockRotationCommand(0))
-        assertEquals("wm set-display-windowing-mode 2 fullscreen", VirtualDisplayOrientationSync.fullscreenModeCommand(2))
+        assertEquals("wm set-display-windowing-mode -d 2 1", VirtualDisplayOrientationSync.fullscreenModeCommand(2))
+        // 回归保护：displayId=5 时必须通过 -d 绑定目标虚拟屏并传 mode_id=1，禁止把 5 当作主屏 freeform 模式。
+        assertEquals("wm set-display-windowing-mode -d 5 1", VirtualDisplayOrientationSync.fullscreenModeCommand(5))
         assertEquals("wm user-rotation -d 2 lock 1", VirtualDisplayOrientationSync.lockRotationCommand(2, 1))
         assertEquals("wm user-rotation -d 2 free", VirtualDisplayOrientationSync.unlockRotationCommand(2))
 
