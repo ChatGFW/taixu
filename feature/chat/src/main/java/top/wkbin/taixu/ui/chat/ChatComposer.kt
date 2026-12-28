@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -17,8 +16,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator as CircularProgressIndicator
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -165,16 +165,15 @@ internal fun ChatComposer(
         onVoiceText = { text -> onInputChanged(if (input.isBlank()) text else input.trimEnd() + " " + text) },
     )
     val composerShape = RuntimeTheme.shapes.medium
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp).chatSoftDropShadow(composerShape),
-        shape = composerShape,
-        color = chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainer),
-        border = if (running) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .chatSoftDropShadow(composerShape)
+            .squircleBackground(chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainer), 16.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
             // 待发送附件：放在输入框上方，避免被胶囊底栏或键盘区域遮挡。
             AttachmentPreviewRow(attachments = attachments, onRemove = onRemoveAttachment)
             // 显式挂载的能力才展示标签；常驻能力从 + 菜单管理。
@@ -192,80 +191,56 @@ internal fun ChatComposer(
                         val isSkill = item.type == MentionType.SKILL
                         val isAttached = attachedMentions.any { it.id == item.id }
                         val isPinned = pinnedCapabilities.any { it.id == item.id }
-                        val tagBg = if (isSkill) RuntimeTheme.colorScheme.primaryContainer
-                                    else RuntimeTheme.colorScheme.tertiaryContainer
-                        val tagColor = if (isSkill) RuntimeTheme.colorScheme.onPrimaryContainer
-                                       else RuntimeTheme.colorScheme.onTertiaryContainer
+                        val tagBg = if (isSkill) RuntimeTheme.colorScheme.primaryContainer else RuntimeTheme.colorScheme.tertiaryContainer
+                        val tagColor = if (isSkill) RuntimeTheme.colorScheme.onPrimaryContainer else RuntimeTheme.colorScheme.onTertiaryContainer
 
-                        Surface(
-                            shape = RuntimeTheme.shapes.chip,
-                            color = tagBg,
-                            modifier = Modifier.clickable {
-                                if (isAttached) {
-                                    onRemoveMention(item)
-                                } else if (isPinned) {
-                                    onUnpinMention(item.id)
+                        Row(
+                            modifier = Modifier
+                                .squircleSurface(tagBg, 8.dp)
+                                .clickable {
+                                    if (isAttached) onRemoveMention(item)
+                                    else if (isPinned) onUnpinMention(item.id)
                                 }
-                            },
+                                .heightIn(min = 30.dp)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                RuntimeIcon(
-                                    item.icon,
-                                    Modifier.size(16.dp),
-                                    tint = tagColor,
-                                )
+                            RuntimeIcon(item.icon, Modifier.size(15.dp), tint = tagColor)
+                            Text(
+                                item.name,
+                                style = RuntimeTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = tagColor,
+                            )
+                            if (isPinned) {
                                 Text(
-                                    item.name,
-                                    style = RuntimeTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    stringResource(R.string.chat_pinned_badge),
+                                    modifier = Modifier
+                                        .squircleBackground(tagColor.copy(alpha = 0.14f), 4.dp)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                                    style = RuntimeTheme.typography.labelSmall,
                                     color = tagColor,
                                 )
-                                if (isPinned) {
-                                    Surface(
-                                        color = tagColor.copy(alpha = 0.18f),
-                                        shape = RuntimeTheme.shapes.extraSmall,
-                                    ) {
-                                        Text(
-                                            stringResource(R.string.chat_pinned_badge),
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            style = RuntimeTheme.typography.labelSmall,
-                                            color = tagColor,
-                                        )
-                                    }
-                                }
-                                RuntimeIcon(
-                                    RuntimeIconName.Close,
-                                    Modifier.size(16.dp),
-                                    tint = tagColor,
-                                )
                             }
+                            RuntimeIcon(RuntimeIconName.Close, Modifier.size(14.dp), tint = tagColor)
                         }
                     }
                     item {
-                        Surface(
-                            shape = RuntimeTheme.shapes.chip,
-                            color = RuntimeTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.clickable { onOpenSkillsMcp() },
+                        Row(
+                            modifier = Modifier
+                                .squircleSurface(RuntimeTheme.colorScheme.surfaceContainerHigh, 8.dp)
+                                .clickable { onOpenSkillsMcp() }
+                                .heightIn(min = 30.dp)
+                                .padding(horizontal = 9.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Row(
-                                modifier = Modifier.heightIn(min = 32.dp).padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                RuntimeIcon(
-                                    RuntimeIconName.Plus,
-                                    Modifier.size(16.dp),
-                                    tint = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                )
-                                Text(
-                                    stringResource(R.string.chat_attach_button),
-                                    style = RuntimeTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            RuntimeIcon(RuntimeIconName.Plus, Modifier.size(15.dp), tint = RuntimeTheme.colorScheme.onSurfaceVariant)
+                            Text(
+                                stringResource(R.string.chat_attach_button),
+                                style = RuntimeTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -368,7 +343,6 @@ internal fun ChatComposer(
                     }
                 }
             }
-        }
     }
     }
 

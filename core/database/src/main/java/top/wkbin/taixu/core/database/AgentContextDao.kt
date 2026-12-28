@@ -106,6 +106,9 @@ interface AgentContextDao {
     @Query("SELECT * FROM agent_plans WHERE sessionId = :sessionId AND status = 'active' LIMIT 1")
     suspend fun getActivePlan(sessionId: String): AgentPlanEntity?
 
+    @Query("SELECT * FROM agent_plans WHERE sessionId = :sessionId AND status = 'active' LIMIT 1")
+    fun observeActivePlan(sessionId: String): Flow<AgentPlanEntity?>
+
     @Query("DELETE FROM agent_plans WHERE sessionId = :sessionId")
     suspend fun deletePlanBySession(sessionId: String)
 

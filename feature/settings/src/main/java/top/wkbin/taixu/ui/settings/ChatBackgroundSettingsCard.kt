@@ -5,8 +5,9 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,26 +40,41 @@ internal fun ChatBackgroundSettingsCard(
         if (uri != null) viewModel?.chooseImage(uri)
     }
     PersonalizationSection(stringResource(R.string.settings_chat_background)) {
-    RuntimeCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(stringResource(R.string.settings_chat_background_description),
-                style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant)
-            ChatBackgroundPreview(saved.copy(visibility = visibility, blurDp = blur))
-            RuntimeActionRow() {
-                RuntimeOutlinedButton(
-                    onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    enabled = !busy,
-                ) {
-                    Text(stringResource(if (busy) R.string.settings_chat_background_loading
-                        else R.string.settings_chat_background_choose), maxLines = 1)
+        PreferenceSurface(first = true, last = false) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(R.string.settings_chat_background_description),
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+                ChatBackgroundPreview(saved.copy(visibility = visibility, blurDp = blur))
+                RuntimeActionRow {
+                    RuntimeOutlinedButton(
+                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        enabled = !busy,
+                    ) {
+                        Text(
+                            stringResource(if (busy) R.string.settings_chat_background_loading else R.string.settings_chat_background_choose),
+                            maxLines = 1,
+                        )
+                    }
+                    RuntimeOutlinedButton(
+                        onClick = { viewModel?.removeImage() },
+                        enabled = !busy && saved.imageName != null,
+                    ) {
+                        Text(stringResource(R.string.settings_chat_background_remove), maxLines = 1)
+                    }
                 }
-                RuntimeOutlinedButton(onClick = { viewModel?.removeImage() },
-                    enabled = !busy && saved.imageName != null) {
-                    Text(stringResource(R.string.settings_chat_background_remove), maxLines = 1)
+                if (failed) {
+                    Text(
+                        stringResource(R.string.settings_chat_background_error),
+                        style = RuntimeTheme.typography.bodySmall,
+                        color = RuntimeTheme.colorScheme.error,
+                    )
                 }
             }
-            if (failed) Text(stringResource(R.string.settings_chat_background_error),
-                style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.error)
+        }
+        PreferenceSurface(first = false, last = false) {
             val visibilityLabel = stringResource(R.string.settings_chat_background_visibility, (visibility * 100).roundToInt())
             top.wkbin.taixu.ui.components.RuntimeSliderPreference(
                 value = visibility,
@@ -69,6 +85,8 @@ internal fun ChatBackgroundSettingsCard(
                 valueRange = 0f..1f,
                 onValueChangeFinished = { viewModel?.setVisibility(visibility) },
             )
+        }
+        PreferenceSurface(first = false, last = true) {
             val blurLabel = stringResource(R.string.settings_chat_background_blur, blur.roundToInt())
             top.wkbin.taixu.ui.components.RuntimeSliderPreference(
                 value = blur,
@@ -82,20 +100,34 @@ internal fun ChatBackgroundSettingsCard(
             )
         }
     }
-    }
 }
 
 @Composable
 private fun ChatBackgroundPreview(style: ChatBackgroundStyle) {
     val label = stringResource(R.string.settings_chat_background_preview)
-    Box(Modifier.fillMaxWidth().heightIn(min = 210.dp).clip(RuntimeTheme.shapes.large)
-        .semantics { contentDescription = label }, contentAlignment = Alignment.Center) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 196.dp)
+            .squircleClip(14.dp)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
         RuntimeChatBackground(style, Modifier.matchParentSize())
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.Center) {
-            Surface(Modifier.align(Alignment.CenterHorizontally), shape = RuntimeTheme.shapes.small,
-                color = RuntimeTheme.colorScheme.tertiaryContainer.copy(alpha = 0.94f)) {
-                Text(stringResource(R.string.settings_chat_background_preview_title), Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    style = RuntimeTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainer.copy(alpha = 0.90f), 10.dp)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    stringResource(R.string.settings_chat_background_preview_title),
+                    style = RuntimeTheme.typography.labelMedium,
+                    color = RuntimeTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Spacer(Modifier.height(12.dp))
             PreviewBubble(stringResource(R.string.settings_chat_background_preview_user), true)
@@ -107,10 +139,21 @@ private fun ChatBackgroundPreview(style: ChatBackgroundStyle) {
 
 @Composable
 private fun ColumnScope.PreviewBubble(text: String, user: Boolean) {
-    Surface(modifier = Modifier.align(if (user) Alignment.End else Alignment.Start).fillMaxWidth(if (user) 0.8f else 0.9f),
-        shape = RuntimeTheme.shapes.medium,
-        color = if (user) RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.94f) else Color.Transparent,
-        contentColor = if (user) RuntimeTheme.colorScheme.onSecondaryContainer else RuntimeTheme.colorScheme.onSurface) {
-        Text(text, Modifier.padding(12.dp), style = RuntimeTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    val bg = if (user) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.94f) else Color.Transparent
+    val fg = if (user) RuntimeTheme.colorScheme.onPrimaryContainer else RuntimeTheme.colorScheme.onSurface
+    Box(
+        modifier = Modifier
+            .align(if (user) Alignment.End else Alignment.Start)
+            .fillMaxWidth(if (user) 0.78f else 0.90f)
+            .then(if (user) Modifier.squircleBackground(bg, 14.dp) else Modifier),
+    ) {
+        Text(
+            text,
+            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            style = RuntimeTheme.typography.bodySmall,
+            color = fg,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

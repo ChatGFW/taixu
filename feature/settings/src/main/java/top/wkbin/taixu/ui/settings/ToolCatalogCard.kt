@@ -35,10 +35,9 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.components.StatusBadge
-import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.settings.LocalizedText as Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -92,72 +91,62 @@ internal fun ToolCard(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Text(
+                            text = tool.name,
+                            style = RuntimeTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 16.sp,
+                            ),
+                            color = RuntimeTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(
-                                text = tool.name,
-                                style = RuntimeTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Medium,
-                                    fontSize = 16.sp,
-                                ),
-                                color = RuntimeTheme.colorScheme.onSurface,
-                                modifier = Modifier.fillMaxWidth(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
                             val displayVersion = tool.installedVersion ?: tool.manifestVersion
                             if (displayVersion.isNotBlank()) {
-                                Surface(
-                                    color = RuntimeTheme.colorScheme.surfaceContainerHighest,
-                                    shape = CircleShape,
-                                ) {
-                                    Text(
-                                        text = "v$displayVersion",
-                                        style = RuntimeTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-                                        maxLines = 1,
-                                        softWrap = false, overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            Surface(
-                                color = if (source == "LOCAL") {
-                                    RuntimeTheme.colorScheme.tertiaryContainer
-                                } else {
-                                    RuntimeTheme.colorScheme.secondaryContainer
-                                },
-                                shape = CircleShape,
-                            ) {
                                 Text(
-                                    text = if (source == "LOCAL") "本地插件" else "在线插件",
-                                    style = RuntimeTheme.typography.labelSmall.copy(fontSize = 12.sp),
-                                    color = if (source == "LOCAL") {
-                                        RuntimeTheme.colorScheme.onTertiaryContainer
-                                    } else {
-                                        RuntimeTheme.colorScheme.onSecondaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+                                    text = "v$displayVersion",
+                                    style = RuntimeTheme.typography.labelSmall,
+                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier
+                                        .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 5.dp)
+                                        .padding(horizontal = 6.dp, vertical = 1.5.dp),
                                     maxLines = 1,
                                     softWrap = false,
                                 )
                             }
+                            Text(
+                                text = if (source == "LOCAL") "本地插件" else "在线插件",
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = if (source == "LOCAL") RuntimeTheme.colorScheme.onTertiaryContainer
+                                else RuntimeTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier
+                                    .squircleBackground(
+                                        if (source == "LOCAL") RuntimeTheme.colorScheme.tertiaryContainer
+                                        else RuntimeTheme.colorScheme.secondaryContainer,
+                                        5.dp,
+                                    )
+                                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                            Text(
+                                text = "${tool.publisher} · ${when (tool.category) {
+                                    "CODING_AGENT" -> "编程智能体"
+                                    "AI_AGENT" -> "AI 智能体"
+                                    "DEVELOPER_TOOL" -> "开发加速包"
+                                    else -> tool.category
+                                }}",
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-
-                        Text(
-                            text = "${tool.publisher} · ${when (tool.category) {
-                                "CODING_AGENT" -> "编程智能体"
-                                "AI_AGENT" -> "AI 智能体"
-                                "DEVELOPER_TOOL" -> "开发加速包"
-                                else -> tool.category
-                            }}",
-                            style = RuntimeTheme.typography.labelSmall,
-                            color = RuntimeTheme.colorScheme.outline,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
                 }
 
@@ -222,8 +211,8 @@ internal fun ToolCard(
                         progress = { progress.progress ?: 0.5f },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RuntimeTheme.shapes.tiny),
+                            .height(5.dp)
+                            .clip(CircleShape),
                         color = RuntimeTheme.colorScheme.primary,
                     )
                 }

@@ -10,8 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,35 +54,32 @@ internal fun ProjectSection(
         if (!sectionExpanded) return@Column
 
         if (projectGroups.isEmpty()) {
-            Surface(
-                color = RuntimeTheme.colorScheme.surfaceContainer,
-                shape = RuntimeTheme.shapes.small,
-                modifier = Modifier.fillMaxWidth(),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .squircleBackground(RuntimeTheme.colorScheme.surfaceContainer, 12.dp)
+                    .padding(10.dp),
             ) {
                 Text(
                     text = stringResource(R.string.chat_drawer_no_projects),
                     style = RuntimeTheme.typography.labelSmall,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                    modifier = Modifier.padding(10.dp),
                 )
             }
         } else {
             projectGroups.forEach { group ->
                 val isExpanded = expandedProjects.contains(group.workspacePath)
                 val newTaskLabel = stringResource(R.string.chat_drawer_new_task)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                ) {
-                    // 项目文件夹行：字号/图标与分区头（「最近」）对齐，避免视觉比分区头更抢
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // 项目文件夹行：字号/图标与各分区组头保持一致
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RuntimeTheme.shapes.small)
+                            .squircleSurface(androidx.compose.ui.graphics.Color.Transparent, 10.dp)
                             .clickable { onToggleExpand(group.workspacePath) }
-                            .padding(start = 8.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         RuntimeIcon(
                             name = if (isExpanded) RuntimeIconName.FolderOpen
@@ -133,7 +131,7 @@ internal fun ProjectSection(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 24.dp, end = 4.dp),
+                                .padding(start = 18.dp, end = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             if (group.sessions.isEmpty()) {

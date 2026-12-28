@@ -426,7 +426,7 @@ fun ChatScreen(
                     compactingContext = compactingContext,
                     onCompactContext = { done -> viewModel?.compactContextNow(done) ?: done() },
                     onUnpinMention = { arg0 -> viewModel?.unpinMention(arg0) },
-                    activePlan = activePlan,
+                    activePlan = activePlan, onDismissPlan = { viewModel?.dismissActivePlan(currentSessionId) },
                     pendingApprovals = pendingApprovals,
                     onResolveApproval = { arg0, arg1, arg2 -> viewModel?.resolveApproval(arg0, arg1, arg2) },
                     onResolveQuestion = { arg0, arg1 -> viewModel?.resolveQuestion(arg0, arg1) },

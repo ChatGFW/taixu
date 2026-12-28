@@ -4,6 +4,7 @@ import kotlin.math.ln
 import top.wkbin.taixu.core.database.AgentContextRepository
 import top.wkbin.taixu.core.database.AgentMemoryEntity
 import top.wkbin.taixu.harness.memory.HybridMemoryRanker
+import top.wkbin.taixu.harness.plan.ActivePlanMutator
 
 /**
  * 逐轮记忆召回器（低权威背景资料层，对齐 Reasonix Context Engine v2 的 recall 语义）。
@@ -85,7 +86,7 @@ class MemoryRecallSelector(
     suspend fun planBlock(sessionId: String): String {
         if (sessionId.isBlank()) return ""
         val plan = runCatching { agentContextDao.getActivePlan(sessionId) }.getOrNull() ?: return ""
-        if (plan.status != "active") return ""
+        if (plan.status != "active" || !ActivePlanMutator.hasIncompleteSteps(plan.stepsJson)) return ""
         val goal = plan.goal.trim().take(MAX_PLAN_GOAL_CHARS)
         val steps = plan.stepsJson.trim().take(MAX_PLAN_STEPS_CHARS)
         return buildString {

@@ -36,6 +36,7 @@ import top.wkbin.taixu.ui.miuix.Surface
 import top.wkbin.taixu.ui.miuix.SwitchDefaults
 import top.wkbin.taixu.ui.miuix.runtimeCardColor
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.wkbin.taixu.ui.components.RuntimeSwitch as Switch
 import top.wkbin.taixu.ui.miuix.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -164,23 +165,20 @@ internal fun SkillsAndMcpSheet(
                                 val skill = allSkills[index]
                                 val isPinned = skill.id in pinnedMentionIds || skill.name.lowercase() in pinnedMentionIds
                                 top.wkbin.taixu.ui.components.RuntimeSheetCard(
-                                    containerColor = if (skill.isEnabled) RuntimeTheme.colorScheme.surfaceContainerHigh else null,
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
-                                        modifier = Modifier.padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         Column(modifier = Modifier.fillMaxWidth()) {
                                             FlowRow(
-                                                itemVerticalAlignment = Alignment.CenterVertically, verticalArrangement = Arrangement.spacedBy(8.dp),
+                                                itemVerticalAlignment = Alignment.CenterVertically, verticalArrangement = Arrangement.spacedBy(6.dp),
                                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                             ) {
                                                 Text(
                                                     text = skill.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                                    style = RuntimeTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Medium,
-                                                    ),
+                                                    style = RuntimeTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                                                     color = RuntimeTheme.colorScheme.onSurface,
                                                 )
                                                 top.wkbin.taixu.ui.components.StatusBadge(
@@ -203,24 +201,19 @@ internal fun SkillsAndMcpSheet(
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
                                         ) {
-                                            Surface(
-                                                shape = RuntimeTheme.shapes.medium,
-                                                color = if (isPinned) RuntimeTheme.colorScheme.primaryContainer else RuntimeTheme.colorScheme.surfaceContainerHighest,
+                                            val pinBg = if (isPinned) RuntimeTheme.colorScheme.tertiaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh
+                                            val pinFg = if (isPinned) RuntimeTheme.colorScheme.onTertiaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant
+                                            Text(
+                                                if (isPinned) stringResource(R.string.chat_pinned_on) else stringResource(R.string.chat_pinned_off),
+                                                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal),
+                                                color = pinFg,
                                                 modifier = Modifier
-                                                    .minimumInteractiveComponentSize()
-                                                    .clickable { onTogglePin(skill.id) },
-                                            ) {
-                                                Text(
-                                                    if (isPinned) stringResource(R.string.chat_pinned_on) else stringResource(R.string.chat_pinned_off),
-                                                    style = RuntimeTheme.typography.labelMedium.copy(
-                                                        fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal,
-                                                    ),
-                                                    color = if (isPinned) RuntimeTheme.colorScheme.onPrimaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant,
-                                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                                )
-                                            }
+                                                    .squircleSurface(pinBg, 10.dp)
+                                                    .clickable { onTogglePin(skill.id) }
+                                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                            )
 
                                             Switch(
                                                 checked = skill.isEnabled,
@@ -270,22 +263,17 @@ internal fun SkillsAndMcpSheet(
                                     connectionState = mcpConnectionStates[server.id] ?: McpConnectionState.UNKNOWN,
                                     toolCount = mcpToolCounts[server.id],
                                     bottomActions = {
-                                        Surface(
-                                            shape = RuntimeTheme.shapes.medium,
-                                            color = if (isPinned) RuntimeTheme.colorScheme.tertiaryContainer else RuntimeTheme.colorScheme.surfaceContainerHighest,
+                                        val pinBg = if (isPinned) RuntimeTheme.colorScheme.tertiaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh
+                                        val pinFg = if (isPinned) RuntimeTheme.colorScheme.onTertiaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant
+                                        Text(
+                                            if (isPinned) stringResource(R.string.chat_pinned_on) else stringResource(R.string.chat_pinned_off),
+                                            style = RuntimeTheme.typography.labelMedium.copy(fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal),
+                                            color = pinFg,
                                             modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clickable { onTogglePin(server.id) },
-                                        ) {
-                                            Text(
-                                                if (isPinned) stringResource(R.string.chat_pinned_on) else stringResource(R.string.chat_pinned_off),
-                                                style = RuntimeTheme.typography.labelMedium.copy(
-                                                    fontWeight = if (isPinned) FontWeight.Medium else FontWeight.Normal,
-                                                ),
-                                                color = if (isPinned) RuntimeTheme.colorScheme.onTertiaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant,
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                            )
-                                        }
+                                                .squircleSurface(pinBg, 10.dp)
+                                                .clickable { onTogglePin(server.id) }
+                                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                                        )
 
                                         Switch(
                                             checked = server.isEnabled,

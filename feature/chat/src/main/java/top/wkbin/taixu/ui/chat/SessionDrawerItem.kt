@@ -3,8 +3,8 @@ package top.wkbin.taixu.ui.chat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,59 +51,63 @@ internal fun SessionDrawerItem(
         SessionRunState.FAILED -> RuntimeTheme.colorScheme.error
         else -> Color.Transparent
     }
-    Surface(
-        shape = RuntimeTheme.shapes.large,
-        color = if (isCurrent) RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f) else Color.Transparent,
-        modifier = Modifier.fillMaxWidth(),
+    val rowBg = if (isCurrent) RuntimeTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 42.dp)
+            .squircleSurface(rowBg, 12.dp)
+            .clickable(onClick = onSwitch)
+            .semantics { selected = isCurrent; stateDescription = statusLabel }
+            .padding(start = 12.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 44.dp).clip(RuntimeTheme.shapes.large)
-                .clickable(onClick = onSwitch)
-                .semantics { selected = isCurrent; stateDescription = statusLabel }
-                .padding(start = 12.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (pinned) {
-                RuntimeIcon(RuntimeIconName.Bookmark, Modifier.size(14.dp), RuntimeTheme.colorScheme.onSurface)
-            }
-            Text(
-                text = session.title,
-                style = RuntimeTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Normal,
-                color = if (isCurrent) RuntimeTheme.colorScheme.onSecondaryContainer else RuntimeTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+        if (pinned) {
+            RuntimeIcon(
+                RuntimeIconName.Bookmark,
+                Modifier.size(13.dp),
+                if (isCurrent) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
             )
-            RuntimeIconMenu(
-                entries = listOf(
-                    DropdownEntry(
-                        items = buildList {
-                            add(DropdownItem(text = stringResource(R.string.chat_rename_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Edit, mod.size(18.dp)) }, onClick = onRename))
-                            if (onTogglePin != null) {
-                                add(DropdownItem(text = stringResource(if (pinned) R.string.chat_unpin_session else R.string.chat_pin_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Bookmark, mod.size(18.dp)) }, onClick = onTogglePin))
-                            }
-                            if (onHide != null) {
-                                add(DropdownItem(text = stringResource(R.string.chat_hide_session), icon = { mod -> RuntimeIcon(RuntimeIconName.VisibilityOff, mod.size(18.dp)) }, onClick = onHide))
-                            }
-                            add(DropdownItem(text = stringResource(R.string.chat_delete_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Trash, mod.size(18.dp), RuntimeTheme.colorScheme.error) }, onClick = onDelete))
-                        },
-                    ),
+        }
+        Text(
+            text = session.title,
+            style = RuntimeTheme.typography.bodyMedium,
+            fontWeight = if (isCurrent) FontWeight.Medium else FontWeight.Normal,
+            color = RuntimeTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        RuntimeIconMenu(
+            entries = listOf(
+                DropdownEntry(
+                    items = buildList {
+                        add(DropdownItem(text = stringResource(R.string.chat_rename_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Edit, mod.size(18.dp)) }, onClick = onRename))
+                        if (onTogglePin != null) {
+                            add(DropdownItem(text = stringResource(if (pinned) R.string.chat_unpin_session else R.string.chat_pin_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Bookmark, mod.size(18.dp)) }, onClick = onTogglePin))
+                        }
+                        if (onHide != null) {
+                            add(DropdownItem(text = stringResource(R.string.chat_hide_session), icon = { mod -> RuntimeIcon(RuntimeIconName.VisibilityOff, mod.size(18.dp)) }, onClick = onHide))
+                        }
+                        add(DropdownItem(text = stringResource(R.string.chat_delete_session), icon = { mod -> RuntimeIcon(RuntimeIconName.Trash, mod.size(18.dp), RuntimeTheme.colorScheme.error) }, onClick = onDelete))
+                    },
                 ),
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(RuntimeTheme.shapes.small)
-                    .semantics { contentDescription = moreLabel },
-            ) {
-                RuntimeIcon(
-                    RuntimeIconName.More,
-                    Modifier.size(16.dp),
-                    if (isBusy) statusColor else RuntimeTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            ),
+            modifier = Modifier
+                .size(24.dp)
+                .clip(RuntimeTheme.shapes.small)
+                .semantics { contentDescription = moreLabel },
+        ) {
+            RuntimeIcon(
+                RuntimeIconName.More,
+                Modifier.size(15.dp),
+                when {
+                    isBusy -> statusColor
+                    isCurrent -> RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                    else -> RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.30f)
+                },
+            )
         }
     }
 }

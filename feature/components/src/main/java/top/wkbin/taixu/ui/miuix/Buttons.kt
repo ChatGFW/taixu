@@ -86,17 +86,27 @@ fun Button(
     colors: ButtonColors = ButtonDefaults.buttonColors(),
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    minHeight: androidx.compose.ui.unit.Dp? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val dialogChrome = LocalDialogAction.current || LocalRaisedSurface.current
     val buttonShape = if (dialogChrome) ButtonDefaults.shape else shape
     val radius = buttonShape.uniformRadius()
-    MiuixButton(onClick, modifier.clip(buttonShape).cardOutline(buttonShape, radius, border), enabled,
-        minHeight = RuntimeSpacing.buttonMinHeight,
+    val resolvedMinHeight = when {
+        dialogChrome -> RuntimeSpacing.buttonMinHeight
+        minHeight != null -> minHeight
+        else -> 40.dp
+    }
+    MiuixButton(
+        onClick,
+        modifier.cardOutline(buttonShape, radius, border),
+        enabled,
+        minHeight = resolvedMinHeight,
         cornerRadius = radius ?: top.yukonga.miuix.kmp.basic.ButtonDefaults.CornerRadius,
         colors = colors,
         insideMargin = if (dialogChrome) ButtonDefaults.DialogActionContentPadding else contentPadding,
-        content = content)
+        content = content,
+    )
 }
 
 @Composable
@@ -109,7 +119,7 @@ fun FilledTonalButton(
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = Button(onClick, modifier, enabled, shape, colors, border, contentPadding, content)
+) = Button(onClick, modifier, enabled, shape, colors, border, contentPadding, content = content)
 
 @Composable
 fun OutlinedButton(
@@ -121,7 +131,7 @@ fun OutlinedButton(
     border: BorderStroke? = null,
     contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = Button(onClick, modifier, enabled, shape, colors, border, contentPadding, content)
+) = Button(onClick, modifier, enabled, shape, colors, border, contentPadding, content = content)
 
 @Composable
 fun TextButton(
@@ -130,9 +140,9 @@ fun TextButton(
     enabled: Boolean = true,
     shape: Shape = ButtonDefaults.textShape,
     colors: ButtonColors = ButtonDefaults.textButtonColors(),
-    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
     content: @Composable RowScope.() -> Unit,
-) = Button(onClick, modifier, enabled, shape, colors, null, contentPadding, content)
+) = Button(onClick, modifier, enabled, shape, colors, null, contentPadding, minHeight = 36.dp, content = content)
 
 data class IconButtonColors(val containerColor: Color, val contentColor: Color)
 
@@ -161,11 +171,16 @@ fun FilledIconButton(
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides colors.contentColor.copy(alpha = if (enabled) 1f else 0.38f)) {
-        MiuixIconButton(onClick, modifier.clip(CircleShape).semantics {
-        role = Role.Button
-        if (!enabled) disabled()
-    }.clip(CircleShape), enabled,
-            backgroundColor = colors.containerColor.copy(alpha = if (enabled) 1f else 0.38f), content = content)
+        MiuixIconButton(
+            onClick,
+            modifier.clip(CircleShape).semantics {
+                role = Role.Button
+                if (!enabled) disabled()
+            },
+            enabled,
+            backgroundColor = colors.containerColor.copy(alpha = if (enabled) 1f else 0.38f),
+            content = content,
+        )
     }
 }
 

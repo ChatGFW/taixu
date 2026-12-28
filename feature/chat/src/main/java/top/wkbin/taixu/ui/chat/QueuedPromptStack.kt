@@ -1,7 +1,11 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
+import top.wkbin.taixu.ui.theme.chatBackdropSurface
+import top.wkbin.taixu.ui.theme.chatSoftDropShadow
+import top.wkbin.taixu.ui.theme.semanticColors
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,12 +28,7 @@ import top.wkbin.taixu.harness.queue.PromptQueue
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
-import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
-import top.wkbin.taixu.ui.theme.chatBackdropSurface
-import top.wkbin.taixu.ui.theme.chatSoftDropShadow
-import top.wkbin.taixu.ui.theme.semanticColors
-import top.yukonga.miuix.kmp.basic.Text
+import androidx.compose.foundation.layout.Arrangement
 
 /**
  * 排队指令条：悬浮在输入框上方（与 StickyPlanBar 同级），不叠进输入胶囊。
@@ -43,31 +42,25 @@ internal fun QueuedPromptStack(
     modifier: Modifier = Modifier,
 ) {
     if (prompts.isEmpty()) return
-    val queueShape = RuntimeTheme.shapes.small
-    Surface(
+    val queueShape = RuntimeTheme.shapes.medium
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .chatSoftDropShadow(queueShape),
-        color = chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainerLow),
-        shape = queueShape,
+            .chatSoftDropShadow(queueShape)
+            .squircleBackground(chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainer), 14.dp)
+            .heightIn(max = 148.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 148.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 6.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            prompts.forEach { prompt ->
-                QueuedPromptRow(
-                    prompt = prompt,
-                    onEdit = onEdit,
-                    onRemove = onRemove,
-                    onConvertToSteer = onConvertToSteer,
-                )
-            }
+        prompts.forEach { prompt ->
+            QueuedPromptRow(
+                prompt = prompt,
+                onEdit = onEdit,
+                onRemove = onRemove,
+                onConvertToSteer = onConvertToSteer,
+            )
         }
     }
 }

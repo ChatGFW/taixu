@@ -203,7 +203,7 @@ class SystemPromptBuilder(
         // 挂在用户轮前缀块里（该块每用户轮只算一次并持久化，轮内字节冻结）。
         // 此处仅保留 activePlanExists 这一布尔量，供路由规则判定。
         val activePlanExists = runCatching { agentContextDao.getActivePlan(sessionId) }
-            .getOrNull()?.status == "active"
+            .getOrNull()?.let { it.status == "active" && top.wkbin.taixu.harness.plan.ActivePlanMutator.hasIncompleteSteps(it.stepsJson) } == true
 
         val subagentSection = buildSubagentGuidance(toolCallMode)
 

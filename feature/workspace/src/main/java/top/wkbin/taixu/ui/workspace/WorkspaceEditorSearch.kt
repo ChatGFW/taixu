@@ -2,6 +2,7 @@ package top.wkbin.taixu.ui.workspace
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,7 +35,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.wkbin.taixu.feature.workspace.R
 import top.wkbin.taixu.runtime.WorkspaceManager
-import top.wkbin.taixu.ui.components.RuntimeActionRow
+import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeFilledTextField
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton
@@ -150,17 +151,23 @@ internal fun WorkspaceEditorSearch(editor: CodeEditor?, enabled: Boolean, onClos
                 labelText = stringResource(R.string.workspace_editor_replacement),
                 singleLine = true,
             )
-            RuntimeActionRow {
-                RuntimeTextButton(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RuntimeFilledTonalButton(
                     enabled = canReplace && position > 0,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     onClick = {
                         editor?.searcher?.takeIf { it.hasQuery() }?.replaceCurrentMatch(replacement)
                     },
-                ) { Text(stringResource(R.string.workspace_editor_replace)) }
-                RuntimeTextButton(
+                ) { Text(stringResource(R.string.workspace_editor_replace), style = RuntimeTheme.typography.labelMedium) }
+                RuntimeFilledTonalButton(
                     enabled = canReplace,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                     onClick = {
-                        val view = editor ?: return@RuntimeTextButton
+                        val view = editor ?: return@RuntimeFilledTonalButton
                         val buffer = view.text
                         val original = buffer.toString()
                         val needle = query
@@ -189,7 +196,7 @@ internal fun WorkspaceEditorSearch(editor: CodeEditor?, enabled: Boolean, onClos
                             }
                         }
                     },
-                ) { Text(stringResource(R.string.workspace_editor_replace_all)) }
+                ) { Text(stringResource(R.string.workspace_editor_replace_all), style = RuntimeTheme.typography.labelMedium) }
             }
             if (message != 0) Text(stringResource(message), color = RuntimeTheme.colorScheme.error)
         }

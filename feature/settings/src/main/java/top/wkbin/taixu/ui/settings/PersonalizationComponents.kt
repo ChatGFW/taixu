@@ -49,8 +49,16 @@ internal fun PreferenceSurface(
             .fillMaxWidth()
             .squircleSurface(runtimeCardColor(), top, top, bottom, bottom)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
-        content = content,
-    )
+    ) {
+        content()
+        if (!last) {
+            HorizontalDivider(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                thickness = 0.5.dp,
+                color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+            )
+        }
+    }
 }
 
 internal class PreferenceGroupScope {

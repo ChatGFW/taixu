@@ -31,18 +31,42 @@ interface PhoneSelfCheckDriver {
 
 internal object ScreenshotFrameValidator {
     private val PNG_SIG = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
+    private val RIFF_SIG = byteArrayOf(0x52, 0x49, 0x46, 0x46)
+    private val WEBP_SIG = byteArrayOf(0x57, 0x45, 0x42, 0x50)
 
-    fun hasValidPngHeader(bytes: ByteArray): Boolean =
-        bytes.size >= 32 && PNG_SIG.indices.all { i -> bytes[i] == PNG_SIG[i] }
+    fun detectImageFormat(bytes: ByteArray): String? {
+        if (bytes.size < 32) return null
+        if (PNG_SIG.indices.all { i -> bytes[i] == PNG_SIG[i] }) return "PNG"
+        if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) return "JPEG"
+        if (RIFF_SIG.indices.all { i -> bytes[i] == RIFF_SIG[i] } &&
+            WEBP_SIG.indices.all { i -> bytes[8 + i] == WEBP_SIG[i] }
+        ) {
+            return "WebP"
+        }
+        return null
+    }
+
+    fun hasValidPngHeader(bytes: ByteArray): Boolean = detectImageFormat(bytes) == "PNG"
+
+    fun hasValidImageHeader(bytes: ByteArray): Boolean = detectImageFormat(bytes) != null
 
     /**
-     * 校验 PNG 字节非空；在真实 Android 环境下进一步抽样核验非纯黑/全透明帧。
+     * 校验 PNG/JPEG/WebP 字节非空；在真实 Android 环境下进一步抽样核验非纯黑/全透明帧。
      */
     fun validate(bytes: ByteArray): Pair<Boolean, String> {
-        if (!hasValidPngHeader(bytes)) return false to "截图为空或非有效 PNG 数据（${bytes.size} bytes）"
+        val format = detectImageFormat(bytes)
+        if (format == null) {
+            val headHint = if (bytes.isEmpty()) {
+                ""
+            } else {
+                val hex = bytes.take(4).joinToString("") { "%02X".format(it) }
+                ", head=$hex"
+            }
+            return false to "截图为空或非有效图片数据（${bytes.size} bytes$headHint）"
+        }
         val bmp: Bitmap? = runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size) }.getOrNull()
         if (bmp == null) {
-            return true to "PNG 头校验通过（${bytes.size} bytes）"
+            return true to "$format 头校验通过（${bytes.size} bytes）"
         }
         return try {
             if (bmp.width <= 0 || bmp.height <= 0) return false to "截图宽高异常"
@@ -58,7 +82,7 @@ internal object ScreenshotFrameValidator {
             if (nonBlackSamples == 0) {
                 false to "检测到纯黑帧（${bmp.width}x${bmp.height}）"
             } else {
-                true to "截图正常（${bmp.width}x${bmp.height}，${bytes.size / 1024} KB）"
+                true to "截图正常（$format ${bmp.width}x${bmp.height}，${bytes.size / 1024} KB）"
             }
         } finally {
             if (!bmp.isRecycled) bmp.recycle()
@@ -129,10 +153,19 @@ class PhoneSelfCheckRunner(
             var capturedPng: ByteArray? = null
             val shotOk = timedStep(items, PhoneSelfCheckStage.SCREENSHOT_CAPTURE) {
                 val res = driver.captureScreenshotPng()
-                val bytes = res.getOrNull()
+                var bytes = res.getOrNull()
                     ?: return@timedStep StageStatus.FAIL to (res.exceptionOrNull()?.message ?: "截屏失败")
+                var (valid, msg) = ScreenshotFrameValidator.validate(bytes)
+                if (!valid && msg.startsWith("检测到纯黑帧")) {
+                    sleepMs(250L)
+                    driver.captureScreenshotPng().getOrNull()?.let { retryBytes ->
+                        bytes = retryBytes
+                        val retryResult = ScreenshotFrameValidator.validate(retryBytes)
+                        valid = retryResult.first
+                        msg = retryResult.second
+                    }
+                }
                 capturedPng = bytes
-                val (valid, msg) = ScreenshotFrameValidator.validate(bytes)
                 (if (valid) StageStatus.PASS else StageStatus.FAIL) to msg
             }
             if (!shotOk) coreFailed = true

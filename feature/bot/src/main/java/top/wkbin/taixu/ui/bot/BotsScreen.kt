@@ -97,6 +97,7 @@ fun BotsScreen(
     }
 
     Scaffold(
+        containerColor = RuntimeTheme.colorScheme.surface,
         topBar = {
             RuntimeTopBar(
                 title = stringResource(R.string.fbot_title),

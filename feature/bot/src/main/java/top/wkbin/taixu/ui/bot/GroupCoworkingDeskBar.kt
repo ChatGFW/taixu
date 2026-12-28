@@ -87,8 +87,9 @@ internal fun GroupCoworkingDeskBar(
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .testTag("group-coworking-desk-bar"),
         containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Column(Modifier.fillMaxWidth().padding(8.dp)) {
+        Column(Modifier.fillMaxWidth()) {
             // Header summary strip
             Row(
                 modifier = Modifier

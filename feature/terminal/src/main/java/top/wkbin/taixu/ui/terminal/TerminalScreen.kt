@@ -187,12 +187,19 @@ fun TerminalScreen(
                     else Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime)),
                 ),
         ) {
+            val activeDirShort = activeHandle?.let { h ->
+                h.environmentLabel ?: h.workingDirectory.trimEnd('/').substringAfterLast('/').ifBlank { "~" }
+            }
             TerminalConsoleBar(
                 onBack = if (showBackButton) navigateBack else null,
                 onOpenNavigation = if (showBackButton) null else LocalAppNavigation.current,
                 onOpenSessions = { showSessions = true },
                 sessionsAnchor = sessionsAnchor,
                 contentColor = termText,
+                sessionTitle = activeHandle?.label,
+                sessionSubtitle = activeDirShort,
+                sessionCount = handles.size,
+                onNewSession = { showSessions = true },
             )
 
             TerminalRestoreWarnings(viewModel)

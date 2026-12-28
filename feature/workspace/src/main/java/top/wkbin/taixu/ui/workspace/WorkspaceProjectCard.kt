@@ -34,11 +34,10 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
-import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 /** 工坊项目卡片：类型徽章 + 路径/体积 + 快捷操作栏。 */
 @Composable
@@ -79,45 +78,47 @@ internal fun ProjectCard(
         borderColor = if (isBuilding) RuntimeTheme.colorScheme.primary else Color.Transparent,
         onClick = onOpenExplorer,
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 IconTile(typeIcon, size = 40.dp, color = typeBadgeColor)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Text(
                             text = project.name,
-                            style = RuntimeTheme.typography.titleMedium,
+                            style = RuntimeTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
-                        Surface(
-                            color = if (isBuilding) RuntimeTheme.colorScheme.primaryContainer else typeBadgeColor.copy(alpha = 0.15f),
-                            shape = RuntimeTheme.shapes.tiny,
-                        ) {
-                            Text(
-                                text = if (isBuilding) stringResource(R.string.workspace_building_badge) else project.projectType.displayName,
-                                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                color = if (isBuilding) RuntimeTheme.colorScheme.primary else typeBadgeColor,
-                                maxLines = 1,
-                                softWrap = false,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                            )
-                        }
+                        Text(
+                            text = if (isBuilding) stringResource(R.string.workspace_building_badge) else project.projectType.displayName,
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = if (isBuilding) RuntimeTheme.colorScheme.primary else typeBadgeColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .squircleBackground(
+                                    if (isBuilding) RuntimeTheme.colorScheme.primaryContainer else typeBadgeColor.copy(alpha = 0.12f),
+                                    6.dp,
+                                )
+                                .padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
                     }
                     Text(
                         text = "${project.linuxPath} · ${project.sizeBytes.toReadableSize()}",
                         style = RuntimeTheme.typography.bodySmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                         ),
                         color = RuntimeTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -153,9 +154,7 @@ internal fun ProjectCard(
                         ),
                     ),
                     enabled = !busy,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .minimumInteractiveComponentSize(),
+                    modifier = Modifier.size(36.dp),
                 ) {
                     RuntimeIcon(
                         RuntimeIconName.More,
@@ -167,42 +166,56 @@ internal fun ProjectCard(
 
             if (isBuilding) {
                 LinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(RuntimeTheme.shapes.hairline),
+                    modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
                     color = RuntimeTheme.colorScheme.primary,
                 )
             }
 
-            // 快捷操作栏：精简去噪，只保留最核心的直达动作
-            RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
-                // 插件工程直达打包与导入，Android / Flutter 仍进入构建配置。
+            // 快捷操作栏：靠右紧凑胶囊排布，不再单按钮撑满全卡
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = onOpenAgent,
+                    enabled = !busy,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        RuntimeIcon(RuntimeIconName.Sparkles, Modifier.size(14.dp), RuntimeTheme.colorScheme.primary)
+                        Text("AI 协作", style = RuntimeTheme.typography.labelMedium, maxLines = 1, softWrap = false)
+                    }
+                }
                 if (project.projectType == ProjectType.ANDROID ||
                     project.projectType == ProjectType.FLUTTER || project.projectType == ProjectType.TAIXU_PLUGIN
                 ) {
                     FilledTonalButton(
                         onClick = if (isBuilding) onShowBuildLog else onRunProject,
                         enabled = !busy || isBuilding,
-                        shape = CircleShape,
-                        modifier = Modifier.padding(end = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
                             if (isBuilding) {
                                 RuntimeCircularProgressIndicator(
                                     modifier = Modifier.size(13.dp),
                                     strokeWidth = 2.dp,
                                 )
-                                Text(
-                                    stringResource(R.string.workspace_compiling),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
+                                Text(stringResource(R.string.workspace_compiling), style = RuntimeTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                             } else {
                                 RuntimeIcon(RuntimeIconName.Play, Modifier.size(14.dp), tint = typeBadgeColor)
                                 Text(
-                                    stringResource(if (project.projectType == ProjectType.TAIXU_PLUGIN)
-                                        R.string.workspace_plugin_debug_import else R.string.workspace_run_on_device),
+                                    stringResource(
+                                        if (project.projectType == ProjectType.TAIXU_PLUGIN) R.string.workspace_plugin_debug_import
+                                        else R.string.workspace_run_on_device,
+                                    ),
+                                    style = RuntimeTheme.typography.labelMedium,
                                     color = typeBadgeColor,
                                     maxLines = 1,
                                     softWrap = false,
@@ -211,25 +224,20 @@ internal fun ProjectCard(
                         }
                     }
                 } else {
-                    TextButton(
+                    FilledTonalButton(
                         onClick = onOpenTerminal,
                         enabled = !busy,
-                        modifier = Modifier.padding(end = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                         ) {
-                            RuntimeIcon(RuntimeIconName.Terminal, Modifier.size(15.dp), RuntimeTheme.colorScheme.onSurface)
-                            Text(
-                                stringResource(R.string.workspace_terminal),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
+                            RuntimeIcon(RuntimeIconName.Terminal, Modifier.size(14.dp), RuntimeTheme.colorScheme.onSurface)
+                            Text(stringResource(R.string.workspace_terminal), style = RuntimeTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                         }
                     }
                 }
-
             }
         }
     }

@@ -5,9 +5,15 @@ import androidx.compose.runtime.setValue
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -100,11 +106,22 @@ fun OnboardingScreen(
                 }
                 Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                     repeat(5) { index ->
-                        Surface(
-                            shape = RuntimeTheme.shapes.extraLarge,
-                            color = if (index == stage) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.size(width = if (index == stage) 32.dp else 8.dp, height = 8.dp),
-                        ) {}
+                        val active = index == stage
+                        val dotWidth by animateDpAsState(
+                            targetValue = if (active) 28.dp else 8.dp,
+                            animationSpec = RuntimeTheme.motionScheme.fastSpatialSpec(),
+                            label = "OnboardingStepDot",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(width = dotWidth, height = 7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (active) RuntimeTheme.colorScheme.primary
+                                    else if (index < stage) RuntimeTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                    else RuntimeTheme.colorScheme.surfaceContainerHighest,
+                                ),
+                        )
                     }
                 }
                 Text(stringResource(R.string.onboarding_step, stage + 1), style = RuntimeTheme.typography.labelMedium,
@@ -137,7 +154,15 @@ fun OnboardingScreen(
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), contentAlignment = Alignment.TopCenter) {
-            AnimatedContent(targetState = stage, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "onboardingStage") { current ->
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    val forward = targetState >= initialState
+                    (slideInHorizontally(RuntimeTheme.motionScheme.defaultSpatialSpec()) { if (forward) it / 8 else -it / 8 } + fadeIn())
+                        .togetherWith(slideOutHorizontally(RuntimeTheme.motionScheme.defaultSpatialSpec()) { if (forward) -it / 8 else it / 8 } + fadeOut())
+                },
+                label = "onboardingStage",
+            ) { current ->
                 when (current) {
                     0 -> OnboardingWelcomePage(Modifier.fillMaxSize())
                     1 -> OnboardingDisclaimerPage(Modifier.widthIn(max = 840.dp).fillMaxSize())

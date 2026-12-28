@@ -7,15 +7,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import top.wkbin.taixu.core.common.text.safeTake
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,12 +40,6 @@ import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.chat.artifact.ArtifactPreviewSheet
 
-private val DiffAddedBg = Color(0xFF0E2E1E)
-private val DiffAddedText = Color(0xFF7EE787)
-private val DiffRemovedBg = Color(0xFF38141B)
-private val DiffRemovedText = Color(0xFFFFA198)
-private val TerminalBoxBg = Color(0xFF070B12)
-
 @Composable
 fun ToolDiffView(
     call: ToolCall,
@@ -55,10 +48,11 @@ fun ToolDiffView(
     onOpenFile: ((projectName: String, relativePath: String) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val palette = rememberDiffPalette()
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF090D14), RuntimeTheme.shapes.chip)
+            .squircleBackground(palette.outerBg, 12.dp)
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -98,16 +92,16 @@ private fun EditToolDiff(
     } else if (opsPreview.isNotEmpty() && oldText.isEmpty() && newText.isEmpty()) {
         HashlineOpsColumn(opsPreview)
     } else {
+        val palette = rememberDiffPalette()
         val oldLines = remember(oldText) { if (oldText.isEmpty()) emptyList() else oldText.split('\n') }
         val newLines = remember(newText) { if (newText.isEmpty()) emptyList() else newText.split('\n') }
 
-        // Diff 区域：LazyColumn 虚拟化渲染，大 diff 只组合可见行，不再整块全量重组
         DiffScrollColumn {
             itemsIndexed(oldLines, key = { index, _ -> "old-$index" }) { _, line ->
-                DiffLine(text = "- $line", background = DiffRemovedBg, foreground = DiffRemovedText)
+                DiffLine(text = "- $line", background = palette.removedBg, foreground = palette.removedFg)
             }
             itemsIndexed(newLines, key = { index, _ -> "new-$index" }) { _, line ->
-                DiffLine(text = "+ $line", background = DiffAddedBg, foreground = DiffAddedText)
+                DiffLine(text = "+ $line", background = palette.addedBg, foreground = palette.addedFg)
             }
         }
     }
@@ -126,17 +120,16 @@ private fun EditToolDiff(
 
 @Composable
 private fun UnifiedDiffLines(diff: String) {
+    val palette = rememberDiffPalette()
     val lines = remember(diff) { diff.split('\n').filter { it.isNotEmpty() } }
     DiffScrollColumn {
         itemsIndexed(lines, key = { index, _ -> "diff-$index" }) { _, line ->
             val (background, foreground) = when {
-                line.startsWith("+++") || line.startsWith("---") ->
-                    Color(0xFF141C29) to Color(0xFF9FB3C8)
-                line.startsWith("@@") ->
-                    Color(0xFF12202F) to Color(0xFF82AAFF)
-                line.startsWith("+") -> DiffAddedBg to DiffAddedText
-                line.startsWith("-") -> DiffRemovedBg to DiffRemovedText
-                else -> Color(0xFF06090F) to Color(0xFF9AA7B8)
+                line.startsWith("+++") || line.startsWith("---") -> palette.headerBg to palette.headerFg
+                line.startsWith("@@") -> palette.hunkBg to palette.hunkFg
+                line.startsWith("+") -> palette.addedBg to palette.addedFg
+                line.startsWith("-") -> palette.removedBg to palette.removedFg
+                else -> palette.codeBg to palette.codeMutedFg
             }
             DiffLine(text = line, background = background, foreground = foreground)
         }
@@ -176,20 +169,20 @@ private fun WriteToolDiff(
         color = RuntimeTheme.colorScheme.onSurfaceVariant,
     )
 
-    // 内容预览（前 10 行）
+    val palette = rememberDiffPalette()
     val preview = content.lines().take(10).joinToString("\n") +
         if (lineCount > 10) stringResource(R.string.chat_total_lines, lineCount) else ""
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF06090F), RuntimeTheme.shapes.extraSmall)
+            .squircleBackground(palette.codeBg, 8.dp)
             .horizontalScroll(rememberScrollState())
             .padding(8.dp),
     ) {
         Text(
             text = preview,
-            color = Color(0xFFDCE6F5),
+            color = palette.codeFg,
             fontFamily = FontFamily.Monospace,
             fontSize = 12.sp,
             lineHeight = 17.sp,
@@ -213,6 +206,7 @@ private fun ReadToolDiff(
     val path = call.args["path"]?.jsonPrimitive?.content.orEmpty()
     FilePathHeader(path = path, workspace = workspace, onOpenFile = onOpenFile, previewContent = result?.output)
 
+    val palette = rememberDiffPalette()
     result?.let { res ->
         if (res.success) {
             val preview = res.output.lines().take(8).joinToString("\n") +
@@ -220,16 +214,16 @@ private fun ReadToolDiff(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xFF06090F), RuntimeTheme.shapes.extraSmall)
+                    .squircleBackground(palette.codeBg, 8.dp)
                     .horizontalScroll(rememberScrollState())
                     .padding(8.dp),
             ) {
                 Text(
                     text = preview,
-                    color = Color(0xFF8FA1BA),
+                    color = palette.codeMutedFg,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 11.sp,
-                    lineHeight = 16.sp,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.5.sp,
                 )
             }
         } else {
@@ -243,50 +237,38 @@ private fun BaseToolDiff(
     call: ToolCall,
     result: ToolResult?,
 ) {
+    val palette = rememberDiffPalette()
     val command = call.args["command"]?.jsonPrimitive?.content
         ?: call.args["cmd"]?.jsonPrimitive?.content
         ?: call.args["text"]?.jsonPrimitive?.content
         ?: call.args.toString()
 
-    // 命令行
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF06090F), RuntimeTheme.shapes.tiny)
+            .squircleBackground(palette.codeBg, 8.dp)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 5.dp),
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = "$",
-            color = Color(0xFF7EE787),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        Text(
-            text = command,
-            color = Color(0xFFDCE6F5),
-            fontFamily = FontFamily.Monospace,
-            fontSize = 12.sp,
-        )
+        Text("$", color = palette.addedFg, fontFamily = FontFamily.Monospace, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+        Text(command, color = palette.codeFg, fontFamily = FontFamily.Monospace, fontSize = 12.sp)
     }
 
-    // 执行输出
     result?.let { res ->
         val output = res.output.trim()
         if (output.isNotEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(TerminalBoxBg, RuntimeTheme.shapes.extraSmall)
+                    .squircleBackground(palette.codeBg, 8.dp)
                     .horizontalScroll(rememberScrollState())
                     .padding(10.dp),
             ) {
                 Text(
                     text = output.safeTake(2000) + if (output.length > 2000) stringResource(R.string.chat_output_truncated) else "",
-                    color = if (res.success) Color(0xFFDCE6F5) else Color(0xFFFF8896),
+                    color = if (res.success) palette.codeFg else palette.removedFg,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 12.sp,
                     lineHeight = 17.sp,
@@ -351,6 +333,7 @@ private fun FilePathHeader(
         )
     }
 
+    val palette = rememberDiffPalette()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -361,19 +344,18 @@ private fun FilePathHeader(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.weight(1f, fill = false),
         ) {
-            RuntimeIcon(RuntimeIconName.File, Modifier.size(15.dp), tint = Color(0xFF8FA1BA))
+            RuntimeIcon(RuntimeIconName.File, Modifier.size(15.dp), tint = palette.codeMutedFg)
             Text(
                 text = path,
                 style = RuntimeTheme.typography.labelMedium,
                 fontFamily = FontFamily.Monospace,
-                color = Color(0xFFDCE6F5),
+                color = palette.codeFg,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
 
-        // 解析工作区项目名与相对路径，提供跳转
         val projectName = remember(workspace, path) {
             when {
                 workspace.startsWith("/workspace/") -> workspace.removePrefix("/workspace/").substringBefore('/')
@@ -390,70 +372,18 @@ private fun FilePathHeader(
             }
         }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!previewContent.isNullOrEmpty()) {
-                Surface(
-                    color = Color(0xFF1B2C47),
-                    shape = RuntimeTheme.shapes.tiny,
-                    modifier = Modifier.minimumInteractiveComponentSize().clickable { showPreviewSheet = true },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Document, Modifier.size(12.dp), tint = Color(0xFF79C0FF))
-                        Text(
-                            text = stringResource(R.string.chat_artifact_preview),
-                            style = RuntimeTheme.typography.labelSmall,
-                            color = Color(0xFF79C0FF),
-                        )
-                    }
+                DiffActionChip(RuntimeIconName.Document, stringResource(R.string.chat_artifact_preview), palette.chipBg, palette.chipFg) {
+                    showPreviewSheet = true
                 }
-
-                Surface(
-                    color = Color(0xFF1B2C47),
-                    shape = RuntimeTheme.shapes.tiny,
-                    modifier = Modifier.minimumInteractiveComponentSize().clickable {
-                        exportDocumentLauncher.launch(defaultFileName)
-                    },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Download, Modifier.size(12.dp), tint = Color(0xFF79C0FF))
-                        Text(
-                            text = stringResource(R.string.chat_artifact_export_short),
-                            style = RuntimeTheme.typography.labelSmall,
-                            color = Color(0xFF79C0FF),
-                        )
-                    }
+                DiffActionChip(RuntimeIconName.Download, stringResource(R.string.chat_artifact_export_short), palette.chipBg, palette.chipFg) {
+                    exportDocumentLauncher.launch(defaultFileName)
                 }
             }
-
             if (projectName.isNotBlank() && onOpenFile != null) {
-                Surface(
-                    color = Color(0xFF1E283D),
-                    shape = RuntimeTheme.shapes.tiny,
-                    modifier = Modifier.minimumInteractiveComponentSize().clickable { onOpenFile(projectName, relativePath) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        RuntimeIcon(RuntimeIconName.Code, Modifier.size(12.dp), tint = Color(0xFF7EE787))
-                        Text(
-                            text = stringResource(R.string.chat_open_editor),
-                            style = RuntimeTheme.typography.labelSmall,
-                            color = Color(0xFF7EE787),
-                        )
-                    }
+                DiffActionChip(RuntimeIconName.Code, stringResource(R.string.chat_open_editor), palette.editorChipBg, palette.editorChipFg) {
+                    onOpenFile(projectName, relativePath)
                 }
             }
         }

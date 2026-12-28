@@ -172,7 +172,7 @@ fun GroupChatScreen(
             }
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        containerColor = if (studio) Color(0xFFEAF2FC) else RuntimeTheme.colorScheme.surface,
+        containerColor = RuntimeTheme.colorScheme.surface,
     ) { padding ->
         Column(
             Modifier

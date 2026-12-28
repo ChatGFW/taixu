@@ -210,6 +210,7 @@ class HybridSemanticMemoryTest {
         override suspend fun savePlan(plan: AgentPlanEntity) = Unit
         override suspend fun getPlanBySession(sessionId: String): AgentPlanEntity? = null
         override suspend fun getActivePlan(sessionId: String): AgentPlanEntity? = null
+        override fun observeActivePlan(sessionId: String): Flow<AgentPlanEntity?> = flowOf(null)
         override suspend fun deletePlanBySession(sessionId: String) = Unit
         override suspend fun saveScratchpad(scratchpad: AgentScratchpadEntity) = Unit
         override suspend fun getScratchpad(sessionId: String, key: String): AgentScratchpadEntity? = null

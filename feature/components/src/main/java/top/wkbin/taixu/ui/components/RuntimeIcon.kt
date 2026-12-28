@@ -5,14 +5,16 @@ import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.LocalContentColor
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import top.wkbin.taixu.feature.components.R
+import top.wkbin.taixu.ui.miuix.RuntimeTheme
 
 enum class RuntimeIconName {
     Home, Workspace, Terminal, Settings, Back, ChevronRight, ChevronDown, ChevronUp, Package,
@@ -85,18 +87,24 @@ fun RuntimeExpandChevron(
     tint: Color = Color.Unspecified,
     vertical: Boolean = false,
     weight: Float? = null,
-) = RuntimeIcon(
-    if (vertical) RuntimeIconName.ChevronDown else RuntimeIconName.ChevronRight,
-    modifier.rotate(
-        when {
-            !expanded -> 0f
-            vertical -> 180f
-            else -> 90f
-        },
-    ),
-    tint,
-    weight,
-)
+) {
+    val targetAngle = when {
+        !expanded -> 0f
+        vertical -> 180f
+        else -> 90f
+    }
+    val angleState = animateFloatAsState(
+        targetValue = targetAngle,
+        animationSpec = RuntimeTheme.motionScheme.fastSpatialSpec(),
+        label = "ExpandChevronRotation",
+    )
+    RuntimeIcon(
+        if (vertical) RuntimeIconName.ChevronDown else RuntimeIconName.ChevronRight,
+        modifier.graphicsLayer { rotationZ = angleState.value },
+        tint,
+        weight,
+    )
+}
 
 /** Glyph as a vector for slots that only take [ImageVector] (miuix navigation items). */
 @Composable

@@ -3,12 +3,15 @@ package top.wkbin.taixu.ui.miuix
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.theme.LocalContentColor
 
 data class ChipColors(val containerColor: Color, val labelColor: Color,
     val selectedContainerColor: Color, val selectedLabelColor: Color)
@@ -36,14 +39,41 @@ fun FilterChip(
     shape: Shape = RuntimeTheme.shapes.small,
     colors: ChipColors = FilterChipDefaults.filterChipColors(),
 ) {
-    Surface(modifier = modifier.selectable(selected, enabled = enabled, role = Role.Checkbox, onClick = onClick),
-        shape = shape, color = if (selected) colors.selectedContainerColor else colors.containerColor,
-        contentColor = if (selected) colors.selectedLabelColor else colors.labelColor) {
-        Row(Modifier.heightIn(min = 36.dp).padding(horizontal = 14.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            leadingIcon?.invoke()
-            label()
-            trailingIcon?.invoke()
+    val bg = if (selected) colors.selectedContainerColor else colors.containerColor
+    val fg = if (selected) colors.selectedLabelColor else colors.labelColor
+    val radius = shape.uniformRadius()
+    if (radius != null) {
+        CompositionLocalProvider(LocalContentColor provides fg) {
+            Row(
+                modifier = modifier
+                    .squircleSurface(bg, radius)
+                    .selectable(selected, enabled = enabled, role = Role.Checkbox, onClick = onClick)
+                    .heightIn(min = 34.dp)
+                    .padding(horizontal = 13.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                leadingIcon?.invoke()
+                label()
+                trailingIcon?.invoke()
+            }
+        }
+    } else {
+        Surface(
+            modifier = modifier.selectable(selected, enabled = enabled, role = Role.Checkbox, onClick = onClick),
+            shape = shape,
+            color = bg,
+            contentColor = fg,
+        ) {
+            Row(
+                Modifier.heightIn(min = 34.dp).padding(horizontal = 13.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                leadingIcon?.invoke()
+                label()
+                trailingIcon?.invoke()
+            }
         }
     }
 }
@@ -90,11 +120,16 @@ fun Tab(
     selectedContentColor: Color = RuntimeTheme.colorScheme.onPrimaryContainer,
     unselectedContentColor: Color = RuntimeTheme.colorScheme.onSurfaceVariant,
 ) {
-    Surface(modifier = modifier.selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick),
-        shape = RuntimeTheme.shapes.small,
-        color = if (selected) RuntimeTheme.colorScheme.primaryContainer else Color.Transparent,
-        contentColor = if (selected) selectedContentColor else unselectedContentColor) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val bg = if (selected) RuntimeTheme.colorScheme.primaryContainer else Color.Transparent
+    val fg = if (selected) selectedContentColor else unselectedContentColor
+    CompositionLocalProvider(LocalContentColor provides fg) {
+        Column(
+            modifier = modifier
+                .squircleSurface(bg, 12.dp)
+                .selectable(selected, enabled = enabled, role = Role.Tab, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             icon?.invoke()
             text?.invoke()
         }

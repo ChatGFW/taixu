@@ -96,7 +96,7 @@ internal fun LocalDeveloperScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
-        containerColor = RuntimeTheme.colorScheme.background,
+        containerColor = RuntimeTheme.colorScheme.surface,
         topBar = { RuntimeTopBar("开发者控制台", onBack) },
     ) { innerPadding ->
         Column(
@@ -123,13 +123,13 @@ internal fun LocalDeveloperScreen(
             health?.let { result ->
                 RuntimeCard(
                     Modifier.fillMaxWidth(),
-                    containerColor = if (result.isHealthy) RuntimeTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-                    else RuntimeTheme.colorScheme.error.copy(alpha = 0.08f),
+                    containerColor = if (result.isHealthy) semanticColors().successContainer.copy(alpha = 0.35f)
+                    else RuntimeTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         IconTile(
                             if (result.isHealthy) RuntimeIconName.Shield else RuntimeIconName.Alert,
-                            color = if (result.isHealthy) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.error,
+                            color = if (result.isHealthy) semanticColors().success else RuntimeTheme.colorScheme.error,
                         )
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(if (result.isHealthy) "健康检查通过" else "健康检查异常", style = RuntimeTheme.typography.titleLarge)

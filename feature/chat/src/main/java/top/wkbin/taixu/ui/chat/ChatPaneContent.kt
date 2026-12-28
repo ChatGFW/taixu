@@ -140,6 +140,7 @@ internal fun ChatPaneContent(
     onUpdateReasoning: (mode: String?, effort: String?) -> Unit = { _, _ -> },
     pendingApprovals: List<AgentApprovalRequestEntity> = emptyList(),
     activePlan: AgentPlanEntity? = null,
+    onDismissPlan: (() -> Unit)? = null,
     activeCompaction: CompactionSnapshot? = null,
     mcpRecommendations: List<McpWorkspaceRecommender.Recommendation> = emptyList(),
     onEnableMcpRecommendation: (String) -> Unit = {},
@@ -244,7 +245,9 @@ internal fun ChatPaneContent(
                             goal = plan.goal,
                             steps = steps,
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                            running = running,
                             onIntervene = onInputChanged,
+                            onDismiss = onDismissPlan,
                         )
                     }
                 }

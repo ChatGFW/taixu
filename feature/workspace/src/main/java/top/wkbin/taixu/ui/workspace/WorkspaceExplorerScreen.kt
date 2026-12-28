@@ -226,18 +226,15 @@ fun WorkspaceExplorerScreen(
                         if (currentPath.isNotBlank()) {
                             item {
                                 ParentDirectoryRow(onClick = { viewModel?.navigateUp() })
-                                HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant)
+                                HorizontalDivider(thickness = 0.5.dp, color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.30f))
                             }
                         }
                         items(fileItems, key = { it.relativePath }) { item ->
                             FileItemRow(
                                 item = item,
                                 onClick = {
-                                    if (item.isDirectory) {
-                                        viewModel?.navigateToDirectory(item.relativePath)
-                                    } else {
-                                        onOpenFile(item.relativePath)
-                                    }
+                                    if (item.isDirectory) viewModel?.navigateToDirectory(item.relativePath)
+                                    else onOpenFile(item.relativePath)
                                 },
                                 onRename = {
                                     viewModel?.clearMessage()
@@ -246,7 +243,11 @@ fun WorkspaceExplorerScreen(
                                 },
                                 onDelete = { deleteTarget = item },
                             )
-                            HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 60.dp, end = 12.dp),
+                                thickness = 0.5.dp,
+                                color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.25f),
+                            )
                         }
                     }
                     if (loading) {
@@ -597,20 +598,11 @@ private fun FileItemRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 if (!item.isDirectory && item.extension.isNotBlank()) {
-                    Surface(
-                        color = extColor.copy(alpha = 0.15f),
-                        shape = RuntimeTheme.shapes.tiny,
-                    ) {
+                    Surface(color = extColor.copy(alpha = 0.12f), shape = RuntimeTheme.shapes.tiny) {
                         Text(
                             text = item.extension.uppercase(),
-                            style = RuntimeTheme.typography.labelSmall.copy(
-                                fontFamily = FontFamily.Monospace,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                            ),
-                            color = extColor,
-                            maxLines = 1,
-                            softWrap = false,
+                            style = RuntimeTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 10.5.sp),
+                            color = extColor, maxLines = 1, softWrap = false,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                     }
@@ -654,9 +646,7 @@ private fun FileItemRow(
                         ),
                     ),
                 ),
-                modifier = Modifier
-                    .size(32.dp)
-                    .minimumInteractiveComponentSize(),
+                modifier = Modifier.size(34.dp),
             ) {
                 RuntimeIcon(
                     RuntimeIconName.More,

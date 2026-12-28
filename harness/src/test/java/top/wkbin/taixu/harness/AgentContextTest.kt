@@ -397,6 +397,9 @@ private class FakeAgentContextDao : AgentContextRepository {
     override suspend fun getActivePlan(sessionId: String): AgentPlanEntity? =
         plans[sessionId]?.takeIf { it.status == "active" }
 
+    override fun observeActivePlan(sessionId: String): Flow<AgentPlanEntity?> =
+        flowOf(plans[sessionId]?.takeIf { it.status == "active" })
+
     override suspend fun deletePlanBySession(sessionId: String) {
         plans.remove(sessionId)
     }

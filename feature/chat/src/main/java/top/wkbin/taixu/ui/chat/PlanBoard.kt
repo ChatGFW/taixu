@@ -5,7 +5,10 @@ import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -23,8 +26,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.components.RuntimeLinearProgressIndicator as LinearProgressIndicator
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,109 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.contentOrNull
 import top.wkbin.taixu.feature.chat.R
 import top.wkbin.taixu.ui.components.RuntimeExpandChevron
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconName
+import top.wkbin.taixu.ui.theme.chatBackdropSurface
 import top.wkbin.taixu.ui.theme.chatSoftDropShadow
-
-/** 结构化任务规划的单条步骤展示模型（与文本正则提取的 TaskStepItem 解耦）。 */
-data class PlanStepUi(
-    val index: Int,
-    val title: String,
-    val isCompleted: Boolean,
-)
-
-/**
- * plan 工具写入的 stepsJson 防御性解析器。
- *
- * 模型生成的步骤结构不固定：可能是字符串数组、对象数组（title/step/name/description 等
- * 字段名不定，完成状态可能是布尔或 pending/in_progress/completed 枚举字符串）、
- * 也可能被包裹在 {"steps": [...]} 对象里。解析失败一律降级为空列表，绝不让看板崩溃。
- */
-object PlanStepParser {
-    private val json = Json { ignoreUnknownKeys = true }
-    private val TITLE_KEYS = listOf("title", "step", "name", "description", "desc", "task", "content", "action")
-    private val STATUS_KEYS = setOf("status", "state", "completed", "isCompleted", "is_completed", "done", "finished")
-    private val COMPLETED_STATUSES = setOf("completed", "complete", "done", "finished")
-
-    fun parse(stepsJson: String?): List<PlanStepUi> {
-        if (stepsJson.isNullOrBlank()) return emptyList()
-        val root = runCatching { json.parseToJsonElement(stepsJson) }.getOrNull() ?: return emptyList()
-        return parseElement(root)
-    }
-
-    private fun parseElement(element: JsonElement): List<PlanStepUi> = when (element) {
-        is JsonArray -> parseArray(element)
-        is JsonObject -> element["steps"]?.let(::parseElement) ?: emptyList()
-        else -> emptyList()
-    }
-
-    private fun parseArray(array: JsonArray): List<PlanStepUi> {
-        val steps = mutableListOf<PlanStepUi>()
-        var index = 1
-        for (item in array) {
-            when (item) {
-                is JsonPrimitive -> item.contentOrNull?.takeIf { it.isNotBlank() }?.let { title ->
-                    steps.add(PlanStepUi(index++, title.trim(), isCompleted = false))
-                }
-                is JsonObject -> parseStepObject(item, index)?.let { parsed ->
-                    steps.add(parsed)
-                    index++
-                }
-                else -> Unit
-            }
-        }
-        return steps
-    }
-
-    private fun parseStepObject(obj: JsonObject, index: Int): PlanStepUi? {
-        var title: String? = null
-        for (key in TITLE_KEYS) {
-            val candidate = obj[key]
-            if (candidate is JsonPrimitive) {
-                val text = candidate.contentOrNull?.trim()
-                if (!text.isNullOrBlank()) {
-                    title = text
-                    break
-                }
-            }
-        }
-        // 字段名完全未知时，取第一个非状态类字符串值兜底。
-        if (title == null) {
-            for ((key, value) in obj) {
-                if (key in STATUS_KEYS) continue
-                if (value is JsonPrimitive) {
-                    val text = value.contentOrNull?.trim()
-                    if (!text.isNullOrBlank()) {
-                        title = text
-                        break
-                    }
-                }
-            }
-        }
-        title ?: return null
-
-        var completed = false
-        for (key in STATUS_KEYS) {
-            val statusValue = obj[key] ?: continue
-            if (statusValue !is JsonPrimitive) continue
-            completed = statusValue.booleanOrNull ?: (statusValue.contentOrNull?.lowercase() in COMPLETED_STATUSES)
-            if (completed) break
-        }
-        return PlanStepUi(index = index, title = title, isCompleted = completed)
-    }
-
-    fun progress(steps: List<PlanStepUi>): Float =
-        if (steps.isEmpty()) 0f else steps.count { it.isCompleted }.toFloat() / steps.size
-}
 
 /**
  * 会话级结构化任务规划看板：数据来自模型通过 plan 工具写入的 AgentPlanEntity，
@@ -158,88 +65,93 @@ internal fun SessionPlanBoardCard(
     var expanded by remember { mutableStateOf(true) }
     val completedCount = steps.count { it.isCompleted }
 
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RuntimeTheme.shapes.small)
+            .squircleSurface(RuntimeTheme.colorScheme.surfaceContainerLow, 14.dp)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 expanded = !expanded
-            },
-        color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        shape = RuntimeTheme.shapes.small,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(12.dp).animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                RuntimeIcon(RuntimeIconName.List, Modifier.size(16.dp), RuntimeTheme.colorScheme.onSurface)
-                Text(
-                    goal.ifBlank { stringResource(R.string.chat_plan_board_header) },
-                    style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    stringResource(R.string.chat_plan_board_progress, completedCount, steps.size),
-                    style = RuntimeTheme.typography.labelMedium,
-                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                )
             }
-            LinearProgressIndicator(
-                progress = { PlanStepParser.progress(steps) },
-                modifier = Modifier.fillMaxWidth().height(4.dp).clip(CircleShape),
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .animateContentSize(RuntimeTheme.motionScheme.defaultSpatialSpec()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            RuntimeIcon(RuntimeIconName.List, Modifier.size(16.dp), RuntimeTheme.colorScheme.primary)
+            Text(
+                goal.ifBlank { stringResource(R.string.chat_plan_board_header) },
+                style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(visible = expanded) {
-                Column(
-                    modifier = Modifier
-                        .heightIn(max = 240.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    steps.forEach { step ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (step.isCompleted) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .background(RuntimeTheme.colorScheme.primary, CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    RuntimeIcon(
-                                        RuntimeIconName.Check,
-                                        Modifier.size(9.dp),
-                                        tint = RuntimeTheme.colorScheme.onPrimary,
-                                    )
-                                }
-                            } else {
-                                Box(
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .border(1.5.dp, RuntimeTheme.colorScheme.outline, CircleShape),
+            Text(
+                stringResource(R.string.chat_plan_board_progress, completedCount, steps.size),
+                style = RuntimeTheme.typography.labelMedium,
+                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+            )
+            RuntimeExpandChevron(
+                expanded = expanded,
+                modifier = Modifier.size(14.dp),
+                tint = RuntimeTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        LinearProgressIndicator(
+            progress = { PlanStepParser.progress(steps) },
+            modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
+            trackColor = RuntimeTheme.colorScheme.surfaceContainerHighest,
+        )
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+            exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                steps.forEach { step ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (step.isCompleted) {
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .background(RuntimeTheme.colorScheme.primary, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RuntimeIcon(
+                                    RuntimeIconName.Check,
+                                    Modifier.size(9.dp),
+                                    tint = RuntimeTheme.colorScheme.onPrimary,
                                 )
                             }
-                            Text(
-                                step.title,
-                                style = RuntimeTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textDecoration = if (step.isCompleted) TextDecoration.LineThrough else null,
-                                color = when {
-                                    step.isCompleted -> RuntimeTheme.colorScheme.onSurfaceVariant
-                                    else -> Color.Unspecified
-                                },
+                        } else {
+                            val ringColor = if (step.isInProgress) RuntimeTheme.colorScheme.primary
+                            else RuntimeTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            Box(
+                                modifier = Modifier
+                                    .size(15.dp)
+                                    .border(1.3.dp, ringColor, CircleShape),
                             )
                         }
+                        Text(
+                            step.title,
+                            style = RuntimeTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textDecoration = if (step.isCompleted) TextDecoration.LineThrough else null,
+                            color = if (step.isCompleted) RuntimeTheme.colorScheme.onSurfaceVariant else RuntimeTheme.colorScheme.onSurface,
+                        )
                     }
                 }
             }
@@ -259,7 +171,9 @@ internal fun StickyPlanBar(
     goal: String,
     steps: List<PlanStepUi>,
     modifier: Modifier = Modifier,
+    running: Boolean = false,
     onIntervene: ((String) -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
 ) {
     if (steps.isEmpty()) return
     val haptic = LocalHapticFeedback.current
@@ -267,110 +181,131 @@ internal fun StickyPlanBar(
     var interventionStepIndex by remember { mutableStateOf<Int?>(null) }
     val completedCount = steps.count { it.isCompleted }
     val allDone = completedCount == steps.size
-    val activeStep = steps.firstOrNull { !it.isCompleted }
+    val activeStep = steps.firstOrNull { !it.isCompleted && it.isInProgress } ?: steps.firstOrNull { !it.isCompleted }
 
-    val planShape = RuntimeTheme.shapes.small
-    Surface(
+    val planShape = RuntimeTheme.shapes.medium
+    Column(
         modifier = modifier
             .fillMaxWidth()
             .chatSoftDropShadow(planShape)
+            .squircleSurface(chatBackdropSurface(RuntimeTheme.colorScheme.surfaceContainer), 14.dp)
             .clickable {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 expanded = !expanded
-            },
-        color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        shape = planShape,
-        border = if (allDone) null else BorderStroke(1.dp, RuntimeTheme.colorScheme.primary),
+            }
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .animateContentSize(RuntimeTheme.motionScheme.defaultSpatialSpec()),
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp).animateContentSize(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+        // ── 标题行 ──
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // ── 标题行 ──
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            RuntimeIcon(
+                if (allDone) RuntimeIconName.Check else RuntimeIconName.Checklist,
+                Modifier.size(15.dp),
+                if (allDone) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = when {
+                    allDone -> stringResource(R.string.chat_plan_bar_all_done)
+                    activeStep != null -> activeStep.title
+                    else -> goal.ifBlank { stringResource(R.string.chat_plan_board_header) }
+                },
+                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+                color = if (allDone) RuntimeTheme.colorScheme.onSurfaceVariant else RuntimeTheme.colorScheme.onSurface,
+            )
+            // 进度计数 chip
+            Box(
+                modifier = Modifier
+                    .squircleBackground(RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f), 6.dp)
+                    .padding(horizontal = 7.dp, vertical = 2.dp),
             ) {
-                RuntimeIcon(
-                    if (allDone) RuntimeIconName.Check else RuntimeIconName.List,
-                    Modifier.size(14.dp),
-                    RuntimeTheme.colorScheme.onSurface,
-                )
                 Text(
-                    text = when {
-                        allDone -> stringResource(R.string.chat_plan_bar_all_done)
-                        activeStep != null -> activeStep.title
-                        else -> goal.ifBlank { stringResource(R.string.chat_plan_board_header) }
-                    },
-                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
-                    color = if (allDone) RuntimeTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
-                )
-                // 进度计数 chip
-                Surface(
-                    color = RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f),
-                    shape = RuntimeTheme.shapes.tiny,
-                ) {
-                    Text(
-                        stringResource(R.string.chat_plan_board_progress, completedCount, steps.size),
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                        style = RuntimeTheme.typography.labelSmall,
-                        color = RuntimeTheme.colorScheme.primary,
-                    )
-                }
-                RuntimeExpandChevron(
-                    expanded = expanded,
-                    modifier = Modifier.size(12.dp),
-                    tint = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                    stringResource(R.string.chat_plan_board_progress, completedCount, steps.size),
+                    style = RuntimeTheme.typography.labelSmall,
+                    color = RuntimeTheme.colorScheme.primary,
                 )
             }
-            // 细进度条（始终显示）
-            LinearProgressIndicator(
-                progress = { PlanStepParser.progress(steps) },
-                modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
-                color = if (allDone) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.primary,
-                trackColor = RuntimeTheme.colorScheme.surfaceContainerHighest,
+            RuntimeExpandChevron(
+                expanded = expanded,
+                modifier = Modifier.size(14.dp),
+                tint = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             )
-            // 展开：完整步骤列表（带最大高度保护与垂直滚动）
-            AnimatedVisibility(visible = expanded) {
-                Column(
+            if (onDismiss != null && (allDone || !running)) {
+                Box(
                     modifier = Modifier
-                        .padding(top = 4.dp)
-                        .heightIn(max = 220.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    steps.forEachIndexed { stepIdx, step ->
-                        val stepMod = if (onIntervene != null) Modifier.clickable { interventionStepIndex = stepIdx } else Modifier
-                        Row(
-                            modifier = stepMod.fillMaxWidth().padding(vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            if (step.isCompleted) {
-                                Box(Modifier.size(13.dp).background(RuntimeTheme.colorScheme.primary, CircleShape), Alignment.Center) {
-                                    RuntimeIcon(RuntimeIconName.Check, Modifier.size(8.dp), RuntimeTheme.colorScheme.onPrimary)
-                                }
-                            } else {
-                                Box(Modifier.size(13.dp).border(1.5.dp, RuntimeTheme.colorScheme.outline, CircleShape))
+                    RuntimeIcon(
+                        RuntimeIconName.Close,
+                        modifier = Modifier.size(13.dp),
+                        tint = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    )
+                }
+            }
+        }
+        // 细进度条（始终显示）
+        LinearProgressIndicator(
+            progress = { PlanStepParser.progress(steps) },
+            modifier = Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape),
+            color = RuntimeTheme.colorScheme.primary,
+            trackColor = RuntimeTheme.colorScheme.surfaceContainerHighest,
+        )
+        // 展开：完整步骤列表（带最大高度保护与垂直滚动）
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+            exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(top = 4.dp)
+                    .heightIn(max = 220.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                steps.forEachIndexed { stepIdx, step ->
+                    val isActive = step == activeStep && !allDone
+                    val stepMod = if (onIntervene != null) Modifier.clickable { interventionStepIndex = stepIdx } else Modifier
+                    Row(
+                        modifier = stepMod.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (step.isCompleted) {
+                            Box(Modifier.size(14.dp).background(RuntimeTheme.colorScheme.primary, CircleShape), Alignment.Center) {
+                                RuntimeIcon(RuntimeIconName.Check, Modifier.size(8.dp), RuntimeTheme.colorScheme.onPrimary)
                             }
-                            Text(
-                                step.title,
-                                style = RuntimeTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                textDecoration = if (step.isCompleted) TextDecoration.LineThrough else null,
-                                color = when {
-                                    step.isCompleted -> RuntimeTheme.colorScheme.onSurfaceVariant
-                                    step == activeStep -> Color.Unspecified
-                                    else -> RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                                },
-                                fontWeight = if (step == activeStep) FontWeight.Medium else null,
-                            )
+                        } else {
+                            val ringColor = if (isActive) RuntimeTheme.colorScheme.primary
+                            else RuntimeTheme.colorScheme.outline.copy(alpha = 0.55f)
+                            Box(Modifier.size(14.dp).border(1.3.dp, ringColor, CircleShape))
                         }
+                        Text(
+                            step.title,
+                            style = RuntimeTheme.typography.bodySmall,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            textDecoration = if (step.isCompleted) TextDecoration.LineThrough else null,
+                            color = when {
+                                step.isCompleted -> RuntimeTheme.colorScheme.onSurfaceVariant
+                                isActive -> RuntimeTheme.colorScheme.onSurface
+                                else -> RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
+                            },
+                            fontWeight = if (isActive) FontWeight.Medium else null,
+                        )
                     }
                 }
             }

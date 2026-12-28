@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -63,7 +64,7 @@ internal fun ModelProfileCard(
     // 选中态走 miuix：同色卡片 + 实色 primary 描边，不用 M3 secondaryContainer 填色。
     RuntimeCard(
         modifier = Modifier.fillMaxWidth(),
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        containerColor = RuntimeTheme.colorScheme.surfaceContainer,
         borderColor = if (model.isActive) RuntimeTheme.colorScheme.primary else Color.Transparent,
         shape = RuntimeTheme.shapes.medium,
         contentPadding = PaddingValues(0.dp),
@@ -93,8 +94,13 @@ internal fun ModelProfileCard(
             },
             bottomAction = if (!model.isActive) {
                 {
-                    RuntimeActionRow {
-                        RuntimeFilledTonalButton(onActivate) { Text("设为默认") }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        RuntimeFilledTonalButton(
+                            onClick = onActivate,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Text("设为默认", style = RuntimeTheme.typography.labelMedium)
+                        }
                     }
                 }
             } else {

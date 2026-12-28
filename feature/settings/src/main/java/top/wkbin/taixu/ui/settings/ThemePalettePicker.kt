@@ -1,8 +1,14 @@
 package top.wkbin.taixu.ui.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,61 +59,8 @@ internal fun ThemePalettePicker(
         pager.scrollToPage(ThemePaletteColors.indexOfFirst { it.id == palette.colorId }.coerceAtLeast(0) / 4)
     }
 
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        HorizontalPager(state = pager, pageSpacing = 16.dp) { page ->
-            Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                ThemePaletteColors.drop(page * 4).take(4).forEachIndexed { index, color ->
-                    val scheme = remember(color, isDark, palette.style) { themePaletteColorScheme(ThemePalette(color.id, palette.style), isDark) }
-                    val selected = !dynamicColor && color.id == palette.colorId
-                    val label = colorNames[page * 4 + index]
-                    Box(
-                        Modifier.weight(1f).aspectRatio(1f)
-                            .border(2.dp, if (selected) scheme.primary else Color.Transparent, CircleShape)
-                            .padding(5.dp).clip(CircleShape)
-                            .selectable(selected, role = Role.RadioButton, onClick = { onColor(color.id) })
-                            .semantics { contentDescription = label },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
-                            drawArc(scheme.primary, 180f, 180f, useCenter = true)
-                            drawArc(scheme.secondaryContainer, 90f, 90f, useCenter = true)
-                            drawArc(scheme.tertiary, 0f, 90f, useCenter = true)
-                        }
-                        if (selected) RuntimeIcon(RuntimeIconName.Check, Modifier.size(22.dp), scheme.onPrimary)
-                    }
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-            repeat(pager.pageCount) { index ->
-                val current = index == pager.currentPage
-                Box(Modifier.size(width = if (current) 18.dp else 6.dp, height = 6.dp).clip(CircleShape)
-                    .background(if (current) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.outline))
-            }
-        }
-        Text(stringResource(if (dynamicColor) R.string.appearance_palette_wallpaper_hint else R.string.appearance_palette_manual_hint),
-            style = RuntimeTheme.typography.bodySmall, color = RuntimeTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp))
-        // miuix ColorPalette / ColorPicker：选中色映射到最近预设色板 ID。
-        val seed = remember(palette.colorId) { themePaletteSeed(palette.colorId) }
-        var draft by remember(seed) { mutableStateOf(seed) }
-        fun applyNearest(color: Color) {
-            draft = color
-            onDynamicColor(false)
-            onColor(nearestThemePaletteId(color))
-        }
-        RuntimeSectionTitle("精细调色")
-        RuntimeColorPalette(
-            color = draft,
-            onColorChanged = ::applyNearest,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        RuntimeColorPicker(
-            color = draft,
-            onColorChanged = ::applyNearest,
-            modifier = Modifier.fillMaxWidth(),
-        )
-        RuntimeCard(modifier = Modifier.fillMaxWidth(), containerColor = runtimeCardColor(), contentPadding = PaddingValues(0.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        PreferenceSurface(first = true, last = false) {
             PersonalizationToggle(
                 icon = RuntimeIconName.Image,
                 title = stringResource(R.string.personal_wallpaper_color),
@@ -115,6 +68,8 @@ internal fun ThemePalettePicker(
                 checked = dynamicColor,
                 onCheckedChange = onDynamicColor,
             )
+        }
+        PreferenceSurface(first = false, last = false) {
             top.wkbin.taixu.ui.components.RuntimeWindowDropdownPreference(
                 items = styleNames.toList(),
                 selectedIndex = palette.style.ordinal,
@@ -122,6 +77,89 @@ internal fun ThemePalettePicker(
                 startAction = { SettingsRowIcon(RuntimeIconName.Palette) },
                 onSelectedIndexChange = { onStyle(ThemePaletteStyle.entries[it]) },
             )
+        }
+        PreferenceSurface(first = false, last = true) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HorizontalPager(state = pager, pageSpacing = 16.dp) { page ->
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        ThemePaletteColors.drop(page * 4).take(4).forEachIndexed { index, color ->
+                            val scheme = remember(color, isDark, palette.style) { themePaletteColorScheme(ThemePalette(color.id, palette.style), isDark) }
+                            val selected = !dynamicColor && color.id == palette.colorId
+                            val label = colorNames[page * 4 + index]
+                            Box(
+                                Modifier.weight(1f).aspectRatio(1f)
+                                    .border(2.dp, if (selected) scheme.primary else Color.Transparent, CircleShape)
+                                    .padding(4.dp).clip(CircleShape)
+                                    .selectable(selected, role = Role.RadioButton, onClick = { onColor(color.id) })
+                                    .semantics { contentDescription = label },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Canvas(Modifier.fillMaxSize().clearAndSetSemantics {}) {
+                                    drawArc(scheme.primary, 180f, 180f, useCenter = true)
+                                    drawArc(scheme.secondaryContainer, 90f, 90f, useCenter = true)
+                                    drawArc(scheme.tertiary, 0f, 90f, useCenter = true)
+                                }
+                                if (selected) RuntimeIcon(RuntimeIconName.Check, Modifier.size(20.dp), scheme.onPrimary)
+                            }
+                        }
+                    }
+                }
+                Row(Modifier.fillMaxWidth().clearAndSetSemantics {}, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                    repeat(pager.pageCount) { index ->
+                        val current = index == pager.currentPage
+                        Box(Modifier.size(width = if (current) 18.dp else 6.dp, height = 6.dp).clip(CircleShape)
+                            .background(if (current) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.outlineVariant))
+                    }
+                }
+                Text(
+                    stringResource(if (dynamicColor) R.string.appearance_palette_wallpaper_hint else R.string.appearance_palette_manual_hint),
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+
+                val seed = remember(palette.colorId) { themePaletteSeed(palette.colorId) }
+                var draft by remember(seed) { mutableStateOf(seed) }
+                var showFinePicker by remember { mutableStateOf(false) }
+                fun applyNearest(color: Color) {
+                    draft = color
+                    onDynamicColor(false)
+                    onColor(nearestThemePaletteId(color))
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showFinePicker = !showFinePicker }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("精细调色盘", style = RuntimeTheme.typography.labelLarge, color = RuntimeTheme.colorScheme.primary)
+                    RuntimeExpandChevron(
+                        expanded = showFinePicker,
+                        modifier = Modifier.size(16.dp),
+                        tint = RuntimeTheme.colorScheme.primary,
+                        vertical = true,
+                    )
+                }
+                AnimatedVisibility(
+                    visible = showFinePicker,
+                    enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                    exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        RuntimeColorPalette(
+                            color = draft,
+                            onColorChanged = ::applyNearest,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        RuntimeColorPicker(
+                            color = draft,
+                            onColorChanged = ::applyNearest,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
         }
     }
 }

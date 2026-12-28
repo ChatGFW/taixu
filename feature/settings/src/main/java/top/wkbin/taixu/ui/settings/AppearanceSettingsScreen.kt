@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.compose.viewmodel.koinViewModel
+import top.wkbin.taixu.core.model.ThemePalette
 import top.wkbin.taixu.feature.settings.R
 import top.wkbin.taixu.ui.components.*
 import kotlin.math.roundToInt
@@ -24,8 +25,11 @@ import kotlin.math.roundToInt
 fun AppearanceSettingsScreen(
     onBack: () -> Unit,
     viewModel: SettingsViewModel? = previewOrNull { koinViewModel() },
+    paletteViewModel: ThemePaletteViewModel? = previewOrNull { koinViewModel() },
 ) {
     val themeMode by viewModel?.themeMode?.collectAsStateWithLifecycle() ?: previewStateOf("system")
+    val dynamicColor by viewModel?.dynamicColorEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(true)
+    val themePalette by paletteViewModel?.palette?.collectAsStateWithLifecycle() ?: previewStateOf(ThemePalette())
     val fontSize by viewModel?.terminalFontSize?.collectAsStateWithLifecycle() ?: previewStateOf(14)
     val terminalScheme by viewModel?.terminalColorScheme?.collectAsStateWithLifecycle() ?: previewStateOf("obsidian")
     val haptics by viewModel?.terminalHapticsEnabled?.collectAsStateWithLifecycle() ?: previewStateOf(true)
@@ -56,6 +60,21 @@ fun AppearanceSettingsScreen(
                         }
                     }
                 }
+            }
+        }
+        item("palette") {
+            PersonalizationSection(stringResource(R.string.appearance_palette_style)) {
+                ThemePalettePicker(
+                    palette = themePalette,
+                    dynamicColor = dynamicColor,
+                    themeMode = themeMode,
+                    onColor = { colorId ->
+                        viewModel?.setDynamicColorEnabled(false)
+                        paletteViewModel?.selectColor(colorId)
+                    },
+                    onStyle = { style -> paletteViewModel?.selectStyle(style) },
+                    onDynamicColor = { enabled -> viewModel?.setDynamicColorEnabled(enabled) },
+                )
             }
         }
         item("chat_identity") { ChatIdentitySettingsCard() }

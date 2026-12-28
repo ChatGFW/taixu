@@ -37,6 +37,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import top.wkbin.taixu.ui.components.RuntimeButton as Button
 import top.wkbin.taixu.ui.miuix.*
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator as CircularProgressIndicator
 import top.wkbin.taixu.ui.components.RuntimeIconButton as IconButton
 import top.yukonga.miuix.kmp.basic.Text
@@ -134,12 +135,11 @@ internal fun UserBubble(
                 Box(
                     modifier = Modifier
                         .widthIn(max = 560.dp)
-                        .clipBubbleShape(RoundedCornerShape(16.dp, 4.dp, 16.dp, 16.dp))
-                        .background(RuntimeTheme.colorScheme.primaryContainer)
+                        .squircleSurface(RuntimeTheme.colorScheme.primaryContainer, 16.dp, 6.dp, 16.dp, 16.dp)
                         .clickable { showMenu = true },
                 ) {
                     val mentionColor = RuntimeTheme.colorScheme.primary
-                    val mentionBg = RuntimeTheme.colorScheme.primary.copy(alpha = 0.18f)
+                    val mentionBg = RuntimeTheme.colorScheme.primary.copy(alpha = 0.16f)
                     val annotatedText = remember(displayText, knownMentionNames, mentionColor, mentionBg) {
                         formatUserBubbleText(displayText, knownMentionNames, mentionColor, mentionBg)
                     }
@@ -537,19 +537,19 @@ internal fun ThinkingBlock(
                                 }
                             }
                         },
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(26.dp),
                         contentDescription = if (showTranslation) "查看英文原文" else "离线翻译思考",
                     ) {
                         if (isTranslating) {
                             CircularProgressIndicator(
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(15.dp),
                                 strokeWidth = 1.5.dp,
                                 color = RuntimeTheme.colorScheme.primary,
                             )
                         } else {
                             RuntimeIcon(
                                 RuntimeIconName.Globe,
-                                Modifier.size(18.dp),
+                                Modifier.size(15.dp),
                                 tint = if (showTranslation) RuntimeTheme.colorScheme.onSurface
                                        else chatProcessColor(),
                             )
@@ -559,12 +559,12 @@ internal fun ThinkingBlock(
 
                 IconButton(
                     onClick = copyToClipboard,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(26.dp),
                     contentDescription = stringResource(R.string.chat_copy_reasoning),
                 ) {
                     RuntimeIcon(
                         RuntimeIconName.Copy,
-                        Modifier.size(18.dp),
+                        Modifier.size(15.dp),
                         chatProcessColor(),
                     )
                 }
@@ -572,15 +572,15 @@ internal fun ThinkingBlock(
 
             RuntimeExpandChevron(
                 expanded = expanded,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(15.dp),
                 tint = chatProcessColor(),
             )
         }
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
+            enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+            exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
         ) {
             ChatProcessContent {
                 Box(
@@ -590,7 +590,7 @@ internal fun ThinkingBlock(
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             manualExpanded = tailWindow
                         }
-                        .padding(top = 12.dp, bottom = 4.dp),
+                        .padding(top = 6.dp, bottom = 4.dp),
                 ) {
                     if (showTranslation && translatedText != null) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

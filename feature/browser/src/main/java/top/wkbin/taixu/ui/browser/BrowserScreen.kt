@@ -25,9 +25,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import top.wkbin.taixu.ui.miuix.EmptyScaffoldTopBar
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Scaffold
@@ -36,6 +33,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -258,30 +256,32 @@ private fun BrowserTabChip(
     onClose: () -> Unit,
 ) {
     val tint = if (tab.active) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant
-    Surface(
-        onClick = onSelect,
-        shape = RuntimeTheme.shapes.tiny,
-        color = if (tab.active) tint.copy(alpha = 0.14f) else Color.Transparent,
+    val bg = if (tab.active) RuntimeTheme.colorScheme.surfaceContainerHigh else Color.Transparent
+    Row(
+        modifier = Modifier
+            .squircleSurface(bg, 7.dp)
+            .clickable(onClick = onSelect)
+            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(start = 4.dp, top = 1.dp, bottom = 1.dp, end = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        RuntimeIcon(RuntimeIconName.Globe, Modifier.size(12.dp), tint = tint)
+        Text(
+            text = tab.title.ifBlank { tab.url.ifBlank { tab.tabId } },
+            style = RuntimeTheme.typography.labelSmall,
+            fontWeight = if (tab.active) FontWeight.Medium else FontWeight.Normal,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 128.dp),
+        )
+        Box(
+            modifier = Modifier.size(18.dp).clickable(onClick = onClose),
+            contentAlignment = Alignment.Center,
         ) {
-            RuntimeIcon(RuntimeIconName.Globe, Modifier.size(11.dp), tint = tint)
-            Text(
-                text = tab.title.ifBlank { tab.url.ifBlank { tab.tabId } },
-                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = if (tab.active) tint else RuntimeTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 120.dp),
-            )
             RuntimeIcon(
                 RuntimeIconName.Close,
-                modifier = Modifier
-                    .size(14.dp)
-                    .clickable(onClick = onClose),
+                modifier = Modifier.size(12.dp),
                 tint = RuntimeTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -368,130 +368,23 @@ private fun BrowserStatusItem(
     onClick: () -> Unit,
     highlight: Boolean = false,
 ) {
-    Surface(
-        onClick = onClick,
-        shape = RuntimeTheme.shapes.tiny,
-        color = if (highlight) tint.copy(alpha = 0.14f) else Color.Transparent,
+    val bg = if (highlight) tint.copy(alpha = 0.14f) else Color.Transparent
+    Row(
+        modifier = Modifier
+            .squircleSurface(bg, 7.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            RuntimeIcon(
-                name = icon,
-                modifier = Modifier.size(11.dp),
-                tint = tint,
-            )
-            Text(
-                text = label,
-                style = RuntimeTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = if (highlight) FontWeight.Medium else FontWeight.Medium,
-                ),
-                color = if (highlight) tint else RuntimeTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-/**
- * 底部紧凑 URL 栏：后退/前进/刷新小图标钮 + 圆角输入胶囊 + 主色跳转圆钮。
- * 单行高度 ~44dp，只占浏览区很小一块。
- */
-@Composable
-private fun BrowserUrlBar(
-    urlInput: String,
-    onUrlChange: (String) -> Unit,
-    onNavigate: () -> Unit,
-    onBack: () -> Unit,
-    onForward: () -> Unit,
-    onRefresh: () -> Unit,
-    canGoBack: Boolean,
-    canGoForward: Boolean,
-) {
-    var input by remember(urlInput) { mutableStateOf(urlInput) }
-    Surface(
-        color = RuntimeTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.9f),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            RuntimeIconButton(onClick = onBack, enabled = canGoBack, contentDescription = "后退") {
-                RuntimeIcon(RuntimeIconName.Back, Modifier.size(17.dp))
-            }
-            RuntimeIconButton(onClick = onForward, enabled = canGoForward, contentDescription = "前进") {
-                RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(17.dp))
-            }
-            RuntimeIconButton(onClick = onRefresh, contentDescription = "刷新") {
-                RuntimeIcon(RuntimeIconName.Refresh, Modifier.size(17.dp))
-            }
-            // URL 输入胶囊：占满剩余宽度，右侧内嵌跳转圆钮
-            Surface(
-                shape = androidx.compose.foundation.shape.CircleShape,
-                color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-                modifier = Modifier.weight(1f),
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    BasicTextField(
-                        value = input,
-                        onValueChange = {
-                            input = it
-                            onUrlChange(it)
-                        },
-                        singleLine = true,
-                        textStyle = RuntimeTheme.typography.bodySmall.copy(
-                            color = RuntimeTheme.colorScheme.onSurface,
-                        ),
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = { onNavigate() }),
-                        cursorBrush = SolidColor(RuntimeTheme.colorScheme.primary),
-                        modifier = Modifier.weight(1f),
-                        decorationBox = { inner ->
-                            Box(
-                                modifier = Modifier.fillMaxWidth(),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                if (input.isEmpty()) {
-                                    Text(
-                                        "https://…",
-                                        style = RuntimeTheme.typography.bodySmall,
-                                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                inner()
-                            }
-                        },
-                    )
-                    // 跳转圆钮：主色填充，视觉锚点
-                    Surface(
-                        onClick = onNavigate,
-                        shape = CircleShape,
-                        color = RuntimeTheme.colorScheme.primary,
-                        modifier = Modifier.size(28.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            RuntimeIcon(
-                                RuntimeIconName.ArrowUp,
-                                Modifier.size(15.dp),
-                                tint = RuntimeTheme.colorScheme.onPrimary,
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        RuntimeIcon(name = icon, modifier = Modifier.size(12.dp), tint = tint)
+        Text(
+            text = label,
+            style = RuntimeTheme.typography.labelSmall,
+            fontWeight = if (highlight) FontWeight.Medium else FontWeight.Normal,
+            color = if (highlight) tint else RuntimeTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

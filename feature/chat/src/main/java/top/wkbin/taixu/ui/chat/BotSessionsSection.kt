@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
@@ -105,7 +106,7 @@ internal fun BotSessionsSection(
         )
         if (isExpanded) {
             Column(
-                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 buckets.forEach { bucket ->
@@ -113,7 +114,7 @@ internal fun BotSessionsSection(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RuntimeTheme.shapes.small)
+                            .squircleSurface(androidx.compose.ui.graphics.Color.Transparent, 10.dp)
                             .clickable {
                                 expandedBuckets = if (bucket.key in expandedBuckets) {
                                     expandedBuckets - bucket.key
@@ -121,24 +122,25 @@ internal fun BotSessionsSection(
                                     expandedBuckets + bucket.key
                                 }
                             }
-                            .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+                            .padding(start = 8.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
                         RuntimeIcon(
                             RuntimeIconName.Chat,
-                            Modifier.size(18.dp),
-                            RuntimeTheme.colorScheme.onSurface,
+                            Modifier.size(16.dp),
+                            RuntimeTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = bucket.name ?: stringResource(R.string.chat_drawer_bot_sessions_other),
-                            style = RuntimeTheme.typography.titleSmall,
+                            style = RuntimeTheme.typography.labelMedium,
+                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         if (bucket.busy) {
-                            Box(Modifier.size(8.dp).clip(CircleShape).background(semanticColors().warning))
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(semanticColors().warning))
                         }
                         Text(
                             text = "${bucket.sessions.size}",
@@ -147,13 +149,13 @@ internal fun BotSessionsSection(
                         )
                         RuntimeExpandChevron(
                             expanded = bucketExpanded,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(14.dp),
                             tint = RuntimeTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     if (bucketExpanded) {
                         Column(
-                            modifier = Modifier.fillMaxWidth().padding(start = 24.dp),
+                            modifier = Modifier.fillMaxWidth().padding(start = 18.dp, end = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
                             bucket.sessions.forEach { session ->

@@ -37,9 +37,15 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import top.wkbin.taixu.core.markdown.*
 import top.wkbin.taixu.ui.theme.chatReadingTypography
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun CodeBlock(block: MdCodeBlock) {
@@ -60,105 +66,96 @@ internal fun CodeBlock(block: MdCodeBlock) {
         SyntaxHighlighter.highlight(block.code, block.language, isDark = isDark)
     }
 
-    val containerBg = if (isDark) Color(0xFF0D1117) else Color(0xFFF6F8FA)
-    val headerBg = if (isDark) Color(0xFF161B22) else Color(0xFFEAEEF2)
-    val borderColor = if (isDark) Color(0xFF30363D) else Color(0xFFD0D7DE)
-    val headerTextColor = if (isDark) Color(0xFF8B949E) else Color(0xFF57606A)
+    val containerBg = if (isDark) Color(0xFF14171F) else RuntimeTheme.colorScheme.surfaceContainerLowest
+    val headerBg = if (isDark) Color(0xFF1C202B) else RuntimeTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f)
+    val headerTextColor = RuntimeTheme.colorScheme.onSurfaceVariant
 
-    Surface(
-        color = containerBg,
-        shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.foundation.BorderStroke(0.6.dp, borderColor),
-        modifier = Modifier.fillMaxWidth(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .squircleClip(12.dp)
+            .background(containerBg),
     ) {
-        Column {
-            // 代码块顶部信息栏：语言徽章 + 预览/复制按钮 (紧凑设计)
+        // 代码块顶部信息栏：语言徽章 + 预览/复制按钮
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(headerBg)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = if (block.language.isNotBlank()) block.language.uppercase() else stringResource(R.string.components_md_code_badge),
+                style = RuntimeTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = headerTextColor,
+            )
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(headerBg)
-                    .padding(horizontal = 10.dp, vertical = 3.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = if (block.language.isNotBlank()) block.language.uppercase() else stringResource(R.string.components_md_code_badge),
-                    style = RuntimeTheme.typography.labelSmall.copy(
-                        fontSize = 10.5.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = headerTextColor,
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    if (previewable) {
-                        Surface(
-                            color = Color.Transparent,
-                            shape = RoundedCornerShape(4.dp),
-                            modifier = Modifier.clickable { showHtmlPreview = true },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                            ) {
-                                RuntimeIcon(
-                                    RuntimeIconName.OpenInNew,
-                                    Modifier.size(11.dp),
-                                    tint = RuntimeTheme.colorScheme.primary,
-                                )
-                                Text(
-                                    text = "预览",
-                                    style = RuntimeTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                    color = RuntimeTheme.colorScheme.primary,
-                                )
-                            }
-                        }
-                    }
-                    Surface(
-                        color = Color.Transparent,
-                        shape = RoundedCornerShape(4.dp),
-                        modifier = Modifier.clickable(onClick = copyCode),
+                if (previewable) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .squircleSurface(Color.Transparent, 6.dp)
+                            .clickable { showHtmlPreview = true }
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                        ) {
-                            RuntimeIcon(
-                                RuntimeIconName.Copy,
-                                Modifier.size(11.dp),
-                                tint = headerTextColor,
-                            )
-                            Text(
-                                text = stringResource(R.string.components_md_copy),
-                                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                color = headerTextColor,
-                            )
-                        }
+                        RuntimeIcon(
+                            RuntimeIconName.OpenInNew,
+                            Modifier.size(12.dp),
+                            tint = RuntimeTheme.colorScheme.primary,
+                        )
+                        Text(
+                            text = "预览",
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = RuntimeTheme.colorScheme.primary,
+                        )
                     }
                 }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .squircleSurface(Color.Transparent, 6.dp)
+                        .clickable(onClick = copyCode)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                ) {
+                    RuntimeIcon(
+                        RuntimeIconName.Copy,
+                        Modifier.size(12.dp),
+                        tint = headerTextColor,
+                    )
+                    Text(
+                        text = stringResource(R.string.components_md_copy),
+                        style = RuntimeTheme.typography.labelSmall,
+                        color = headerTextColor,
+                    )
+                }
             }
+        }
 
-            // 代码高亮显示区 (紧凑字号与间距)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 10.dp, vertical = 7.dp),
-            ) {
-                Text(
-                    text = highlightedText,
-                    style = RuntimeTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.5.sp,
-                    ),
-                )
-            }
+        // 代码高亮显示区
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+        ) {
+            Text(
+                text = highlightedText,
+                style = RuntimeTheme.typography.bodySmall.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 12.sp,
+                    lineHeight = 17.5.sp,
+                ),
+            )
         }
     }
     if (showHtmlPreview) {
@@ -193,15 +190,15 @@ internal fun TableBlock(table: MdTable) {
     Box(
         Modifier
             .fillMaxWidth()
-            .squircleBackground(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f), 8.dp),
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 12.dp),
     ) {
         Column(
             Modifier
                 .horizontalScroll(rememberScrollState())
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row {
+            Row(Modifier.padding(bottom = 2.dp)) {
                 (0 until colCount).forEach { c ->
                     InlineText(
                         table.headers.getOrNull(c) ?: "",
@@ -214,9 +211,9 @@ internal fun TableBlock(table: MdTable) {
                     )
                 }
             }
-            HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant)
+            HorizontalDivider(thickness = 0.5.dp, color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             table.rows.forEachIndexed { rowIndex, row ->
-                Row {
+                Row(Modifier.padding(vertical = 2.dp)) {
                     (0 until colCount).forEach { c ->
                         InlineText(
                             row.getOrNull(c) ?: "",
@@ -282,12 +279,21 @@ internal fun ListBlock(block: MdList) {
 @Composable
 internal fun QuoteBlock(block: MdQuote) {
     val body = LocalMarkdownReadingTypography.current?.body ?: chatReadingTypography().body
+    val barColor = RuntimeTheme.colorScheme.primary.copy(alpha = 0.55f)
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .squircleBackground(RuntimeTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f), 6.dp)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .drawBehind {
+                val barWidth = 3.dp.toPx()
+                drawRoundRect(
+                    color = barColor,
+                    topLeft = Offset.Zero,
+                    size = Size(barWidth, size.height),
+                    cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                )
+            }
+            .padding(start = 12.dp, top = 2.dp, bottom = 2.dp),
     ) {
         block.lines.forEachIndexed { lineIndex, line ->
             InlineText(line, body, color = RuntimeTheme.colorScheme.onSurfaceVariant, subIndex = lineIndex)

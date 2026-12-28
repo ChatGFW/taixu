@@ -419,7 +419,7 @@ private fun RepoHeaderCard(
     onPush: () -> Unit,
 ) {
     RuntimeCard(
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
+        containerColor = RuntimeTheme.colorScheme.surfaceContainer,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (compact) 8.dp else 14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -511,8 +511,7 @@ private fun ShallowRepoCard(
     val inProgress = busy && operation == GitOperation.UNSHALLOW
     val warningColor = gitWarningColor()
     RuntimeCard(
-        containerColor = semanticColors().warningContainer.copy(alpha = 0.45f),
-        borderColor = warningColor,
+        containerColor = semanticColors().warningContainer.copy(alpha = 0.40f),
         contentPadding = PaddingValues(14.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
