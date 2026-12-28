@@ -25,9 +25,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
 import top.wkbin.taixu.ui.components.RuntimeArrowPreference
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +119,7 @@ internal fun OnboardingPermissionPage(
         }
         item {
             RuntimeCard(contentPadding = PaddingValues(0.dp)) {
-                permissions.forEach { permission ->
+                permissions.forEachIndexed { index, permission ->
                     val granted = statuses[permission] == true
                     val legacyFiles = permission == SetupPermission.FILES && Build.VERSION.SDK_INT < Build.VERSION_CODES.R
                     val status = stringResource(when {
@@ -131,17 +133,39 @@ internal fun OnboardingPermissionPage(
                         title = stringResource(permission.title),
                         summary = stringResource(permission.description),
                         startAction = {
-                            RuntimeIcon(permission.icon, Modifier.padding(end = 16.dp).size(24.dp),
-                                tint = RuntimeTheme.colorScheme.onSurfaceVariant)
+                            val iconColor = if (granted) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant
+                            val tileBg = if (granted) RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f)
+                            else RuntimeTheme.colorScheme.surfaceContainerHigh
+                            Box(
+                                modifier = Modifier
+                                    .padding(end = 14.dp)
+                                    .size(36.dp)
+                                    .squircleBackground(tileBg, 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RuntimeIcon(permission.icon, Modifier.size(19.dp), tint = iconColor)
+                            }
                         },
                         endActions = {
-                            Text(status, Modifier.widthIn(max = 96.dp), style = MiuixTheme.textStyles.body2,
+                            Text(
+                                status,
+                                Modifier.widthIn(max = 96.dp),
+                                style = MiuixTheme.textStyles.footnote1,
                                 color = if (granted) RuntimeTheme.colorScheme.primary else MiuixTheme.colorScheme.onSurfaceVariantActions,
-                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         },
                         onClick = { request(permission) },
                         enabled = !legacyFiles,
                     )
+                    if (index < permissions.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                        )
+                    }
                 }
             }
         }

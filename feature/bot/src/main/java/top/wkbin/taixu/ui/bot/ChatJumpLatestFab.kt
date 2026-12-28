@@ -15,6 +15,7 @@ import top.wkbin.taixu.ui.components.RuntimeIconButton
 import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
+import top.wkbin.taixu.ui.theme.chatSoftDropShadow
 import top.yukonga.miuix.kmp.basic.Text
 
 @Composable
@@ -27,9 +28,9 @@ internal fun ChatJumpLatestFab(
     if (!visible) return
     Box(modifier = modifier) {
         Surface(
-            color = RuntimeTheme.colorScheme.surfaceContainerHigh,
+            color = RuntimeTheme.colorScheme.surfaceContainer,
             shape = CircleShape,
-            shadowElevation = 2.dp,
+            modifier = Modifier.chatSoftDropShadow(CircleShape),
         ) {
             RuntimeIconButton(
                 onClick = onClick,

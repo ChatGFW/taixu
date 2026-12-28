@@ -23,14 +23,14 @@ fun chatBackdropChrome(): Color =
     if (LocalChatBackgroundActive.current) RuntimeTheme.colorScheme.surface.copy(alpha = 0.86f)
     else RuntimeTheme.colorScheme.surface
 
-/** 大半径、低透明度的柔和投影，比 elevation 阴影更散、更轻。 */
+/** 轻盈克制的微悬浮阴影，零外扩泛灰，保持底栏与浮层通透干净。 */
 fun Modifier.chatSoftDropShadow(shape: Shape): Modifier = dropShadow(
     shape = shape,
     shadow = Shadow(
-        radius = 28.dp,
-        spread = 4.dp,
+        radius = 14.dp,
+        spread = 0.dp,
         color = Color.Black,
-        alpha = 0.10f,
-        offset = DpOffset(0.dp, 6.dp),
+        alpha = 0.05f,
+        offset = DpOffset(0.dp, 3.dp),
     ),
 )

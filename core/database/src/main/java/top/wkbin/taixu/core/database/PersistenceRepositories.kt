@@ -175,6 +175,7 @@ interface AgentContextRepository {
     suspend fun savePlan(plan: AgentPlanEntity)
     suspend fun getPlanBySession(sessionId: String): AgentPlanEntity?
     suspend fun getActivePlan(sessionId: String): AgentPlanEntity?
+    fun observeActivePlan(sessionId: String): Flow<AgentPlanEntity?>
     suspend fun deletePlanBySession(sessionId: String)
     suspend fun saveScratchpad(scratchpad: AgentScratchpadEntity)
     suspend fun getScratchpad(sessionId: String, key: String): AgentScratchpadEntity?
@@ -195,24 +196,20 @@ class RoomAgentContextRepository(private val dao: AgentContextDao) : AgentContex
     override suspend fun saveMemory(memory: AgentMemoryEntity) = dao.saveMemory(memory)
     override suspend fun getMemoryById(id: String) = dao.getMemoryById(id)
     override suspend fun getMemoryByKey(key: String, scope: String, ownerId: String) = dao.getMemoryByKey(key, scope, ownerId)
-    override suspend fun getMemoryBySubjectKey(subjectKey: String, scope: String, ownerId: String) =
-        dao.getMemoryBySubjectKey(subjectKey, scope, ownerId)
-    override suspend fun getMemoriesForContext(projectOwnerId: String, sessionId: String, limit: Int) =
-        dao.getMemoriesForContext(projectOwnerId, sessionId, limit)
+    override suspend fun getMemoryBySubjectKey(subjectKey: String, scope: String, ownerId: String) = dao.getMemoryBySubjectKey(subjectKey, scope, ownerId)
+    override suspend fun getMemoriesForContext(projectOwnerId: String, sessionId: String, limit: Int) = dao.getMemoriesForContext(projectOwnerId, sessionId, limit)
     override suspend fun countMemories(scope: String, ownerId: String) = dao.countMemories(scope, ownerId)
     override fun observeAllMemories() = dao.observeAllMemories()
-    override suspend fun searchMemories(query: String, projectOwnerId: String, sessionId: String, limit: Int) =
-        dao.searchMemories(likePattern(query), projectOwnerId, sessionId, limit)
-    override suspend fun getPinnedMemories(projectOwnerId: String, sessionId: String) =
-        dao.getPinnedMemories(projectOwnerId, sessionId)
-    override suspend fun getFreshMemories(projectOwnerId: String, sessionId: String, pinned: Boolean, now: Long, limit: Int) =
-        dao.getFreshMemories(projectOwnerId, sessionId, pinned, now, limit)
+    override suspend fun searchMemories(query: String, projectOwnerId: String, sessionId: String, limit: Int) = dao.searchMemories(likePattern(query), projectOwnerId, sessionId, limit)
+    override suspend fun getPinnedMemories(projectOwnerId: String, sessionId: String) = dao.getPinnedMemories(projectOwnerId, sessionId)
+    override suspend fun getFreshMemories(projectOwnerId: String, sessionId: String, pinned: Boolean, now: Long, limit: Int) = dao.getFreshMemories(projectOwnerId, sessionId, pinned, now, limit)
     override suspend fun touchMemory(id: String, now: Long) = dao.touchMemory(id, now)
     override suspend fun deleteMemoryById(id: String) = dao.deleteMemoryById(id)
     override suspend fun deleteMemoryByKey(key: String, scope: String, ownerId: String) = dao.deleteMemoryByKey(key, scope, ownerId)
     override suspend fun savePlan(plan: AgentPlanEntity) = dao.savePlan(plan)
     override suspend fun getPlanBySession(sessionId: String) = dao.getPlanBySession(sessionId)
     override suspend fun getActivePlan(sessionId: String) = dao.getActivePlan(sessionId)
+    override fun observeActivePlan(sessionId: String) = dao.observeActivePlan(sessionId)
     override suspend fun deletePlanBySession(sessionId: String) = dao.deletePlanBySession(sessionId)
     override suspend fun saveScratchpad(scratchpad: AgentScratchpadEntity) = dao.saveScratchpad(scratchpad)
     override suspend fun getScratchpad(sessionId: String, key: String) = dao.getScratchpad(sessionId, key)

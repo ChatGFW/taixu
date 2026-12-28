@@ -17,24 +17,46 @@ internal fun PluginCenterActions(
     onDownload: () -> Unit, onImport: () -> Unit, onBuiltinFeatures: () -> Unit, onWebPlugins: () -> Unit,
     enabled: Boolean = true,
 ) {
-    RuntimeCard(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.plugin_center_intro), style = RuntimeTheme.typography.bodyMedium)
-            RuntimeActionRow() {
-                RuntimeButton(onClick = onDownload, enabled = enabled) {
-                    RuntimeIcon(RuntimeIconName.Download, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.plugin_center_download), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                RuntimeFilledTonalButton(onClick = onImport, enabled = enabled) {
-                    RuntimeIcon(RuntimeIconName.FolderOpen, Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.plugin_center_import), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        RuntimeCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(14.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    stringResource(R.string.plugin_center_intro),
+                    style = RuntimeTheme.typography.bodySmall,
+                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                )
+                RuntimeActionRow {
+                    RuntimeButton(onClick = onDownload, enabled = enabled) {
+                        RuntimeIcon(RuntimeIconName.Download, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.plugin_center_download), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    RuntimeFilledTonalButton(onClick = onImport, enabled = enabled) {
+                        RuntimeIcon(RuntimeIconName.FolderOpen, Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.plugin_center_import), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
-            RuntimeActionRow() {
-                RuntimeTextButton(onClick = onBuiltinFeatures) { Text(stringResource(R.string.plugin_center_builtin)) }
-                RuntimeTextButton(onClick = onWebPlugins, enabled = enabled) { Text(stringResource(R.string.plugin_center_web)) }
+        }
+        Column(Modifier.fillMaxWidth()) {
+            PreferenceSurface(first = true, last = false) {
+                SettingsRow(
+                    icon = RuntimeIconName.Extension,
+                    title = stringResource(R.string.plugin_center_builtin),
+                    subtitle = "管理内置可选能力模块开关",
+                    onClick = onBuiltinFeatures,
+                    tonalIcon = true,
+                )
+            }
+            PreferenceSurface(first = false, last = true) {
+                SettingsRow(
+                    icon = RuntimeIconName.Globe,
+                    title = stringResource(R.string.plugin_center_web),
+                    subtitle = "管理已安装的交互式 Web 扩展页面",
+                    onClick = { if (enabled) onWebPlugins() },
+                    tonalIcon = true,
+                )
             }
         }
     }

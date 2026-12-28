@@ -114,6 +114,7 @@ val harnessModule = module {
     single<BrowserMcpTools> { provideBrowserMcpTools(registry = get(), browserPrefs = get()) }
 
     single<AgentContextExecutor> { AgentContextExecutor(agentContextDao = get(), json = get()) }
+    single { top.wkbin.taixu.harness.plan.ActivePlanSteward(agentContextDao = get(), approvalRepository = get()) }
 
     single<ApprovalPolicyEngine> { ApprovalPolicyEngine(pathResolver = get()) }
 
@@ -159,7 +160,7 @@ val harnessModule = module {
             executionEnvironments = get(),
             approvalAuditor = get(),
             feedbackService = get(),
-            backgroundSubagents = get(), modelGroupRepository = getOrNull(), steerHub = get(),
+            backgroundSubagents = get(), modelGroupRepository = getOrNull(), steerHub = get(), planSteward = get(),
         )
     }
     single<SessionControl> { get<HarnessLoop>() }

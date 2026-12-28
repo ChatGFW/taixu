@@ -157,7 +157,7 @@ internal fun LocalWorkspaceScreen(
     // 引导遮罩与 Scaffold 放在同一 Box 下（同层兄弟节点），保证聚光灯坐标与按钮 boundsInRoot 同一参照系
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
-            containerColor = RuntimeTheme.colorScheme.background,
+            containerColor = RuntimeTheme.colorScheme.surface,
             topBar = {
                 RuntimeTopBar(
                     title = stringResource(R.string.workspace_title), onBack = onBack,

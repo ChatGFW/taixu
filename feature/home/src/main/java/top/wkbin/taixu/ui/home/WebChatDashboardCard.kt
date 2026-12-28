@@ -6,17 +6,25 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,14 +63,12 @@ internal fun WebChatDashboardCard(
     val directUrl = "${status.accessUrl}?token=${status.pinCode}"
 
     RuntimeCard(
-        modifier = Modifier.fillMaxWidth(), shape = RuntimeTheme.shapes.extraLarge,
-        // 减强调：运行态仅保留容器色强调，不再叠加主色描边
-        containerColor = if (status.isRunning) RuntimeTheme.colorScheme.primaryContainer.copy(alpha = 0.40f) else RuntimeTheme.colorScheme.surfaceContainer,
-        contentPadding = PaddingValues(if (status.isRunning) 16.dp else 12.dp),
+        modifier = Modifier.fillMaxWidth(),
+        shape = RuntimeTheme.shapes.extraLarge,
+        containerColor = RuntimeTheme.colorScheme.surfaceContainer,
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -70,24 +76,27 @@ internal fun WebChatDashboardCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     IconTile(
                         icon = RuntimeIconName.Globe,
-                        size = 36.dp,
-                        color = if (status.isRunning) RuntimeTheme.colorScheme.onSurface else RuntimeTheme.colorScheme.onSurfaceVariant,
+                        size = 38.dp,
+                        color = if (status.isRunning) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
                     )
-                    Column {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = stringResource(R.string.home_webchat_title),
-                            style = RuntimeTheme.typography.titleSmall,
+                            style = RuntimeTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
                             color = RuntimeTheme.colorScheme.onSurface,
                         )
-                        if (status.isRunning) Text(
-                            text = stringResource(R.string.home_webchat_running),
+                        Text(
+                            text = if (status.isRunning) stringResource(R.string.home_webchat_running)
+                            else stringResource(R.string.home_webchat_hint, status.activeConnections),
                             style = RuntimeTheme.typography.bodySmall,
                             color = if (status.isRunning) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -102,65 +111,89 @@ internal fun WebChatDashboardCard(
                 )
             }
 
-            if (status.isRunning) {
-                HorizontalDivider(color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                // 访问地址独立成行：统一 Monospace 等宽字体、颜色与大小
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.home_webchat_url_label),
-                        style = RuntimeTheme.typography.labelSmall,
-                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = status.accessUrl,
-                        style = RuntimeTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.Monospace,
-                        ),
-                        color = RuntimeTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                // 配对码独立成行显示
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.home_webchat_pin_label),
-                        style = RuntimeTheme.typography.labelSmall,
-                        color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = status.pinCode,
-                        style = RuntimeTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Medium,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 2.sp,
-                        ),
-                        color = RuntimeTheme.colorScheme.secondary,
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        clipboard.setPrimaryClip(ClipData.newPlainText("WebChat Direct URL", directUrl))
-                        Toast.makeText(context, context.getString(R.string.home_webchat_copied), Toast.LENGTH_SHORT).show()
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 10.dp),
+            AnimatedVisibility(
+                visible = status.isRunning,
+                enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 12.dp)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    RuntimeIcon(RuntimeIconName.Copy, Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.home_webchat_copy))
-                }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.home_webchat_url_label),
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = status.accessUrl,
+                                style = RuntimeTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Medium,
+                                    fontFamily = FontFamily.Monospace,
+                                ),
+                                color = RuntimeTheme.colorScheme.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .squircleSurface(RuntimeTheme.colorScheme.primaryContainer, 8.dp)
+                                .clickable {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    clipboard.setPrimaryClip(ClipData.newPlainText("WebChat Direct URL", directUrl))
+                                    Toast.makeText(context, context.getString(R.string.home_webchat_copied), Toast.LENGTH_SHORT).show()
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            RuntimeIcon(RuntimeIconName.Copy, Modifier.size(14.dp), RuntimeTheme.colorScheme.primary)
+                            Text(
+                                stringResource(R.string.home_webchat_copy),
+                                style = RuntimeTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = RuntimeTheme.colorScheme.primary,
+                            )
+                        }
+                    }
 
-                Text(
-                    text = stringResource(R.string.home_webchat_hint, status.activeConnections),
-                    style = RuntimeTheme.typography.labelSmall,
-                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.home_webchat_pin_label),
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = status.pinCode,
+                                style = RuntimeTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontFamily = FontFamily.Monospace,
+                                    letterSpacing = 2.sp,
+                                ),
+                                color = RuntimeTheme.colorScheme.onSurface,
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.home_webchat_hint, status.activeConnections),
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
         }
     }

@@ -160,4 +160,83 @@ class PhoneSelfCheckRunnerTest {
         first.await()
         Unit
     }
+
+    @Test
+    fun `ScreenshotFrameValidator accepts PNG, JPEG, and WebP and rejects invalid bytes with hex head`() {
+        val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(64) { 2 }
+        val webpBytes = byteArrayOf(0x52, 0x49, 0x46, 0x46, 0x40, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50) + ByteArray(64) { 3 }
+
+        val (pngOk, pngMsg) = ScreenshotFrameValidator.validate(validPngHeader)
+        assertTrue(pngOk)
+        assertTrue(pngMsg.contains("PNG"))
+
+        val (jpegOk, jpegMsg) = ScreenshotFrameValidator.validate(jpegBytes)
+        assertTrue(jpegOk)
+        assertTrue(jpegMsg.contains("JPEG"))
+
+        val (_, webpMsg) = ScreenshotFrameValidator.validate(webpBytes)
+        assertEquals("WebP", ScreenshotFrameValidator.detectImageFormat(webpBytes))
+        assertTrue(ScreenshotFrameValidator.hasValidImageHeader(webpBytes))
+        assertFalse("Unexpected webp header rejection: $webpMsg", webpMsg.contains("非有效图片数据"))
+
+        val (emptyOk, emptyMsg) = ScreenshotFrameValidator.validate(ByteArray(0))
+        assertFalse(emptyOk)
+        assertTrue(emptyMsg.contains("0 bytes"))
+
+        val (badOk, badMsg) = ScreenshotFrameValidator.validate(byteArrayOf(0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte()) + ByteArray(40))
+        assertFalse(badOk)
+        assertTrue(badMsg.contains("head=DEADBEEF"))
+    }
+
+    @Test
+    fun `virtual display selfcheck passes SCREENSHOT_CAPTURE with JPEG bytes from ShowerService`(): Unit = runBlocking {
+        val jpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte()) + ByteArray(64) { 2 }
+        var controller: ActivityController<PhoneSelfCheckTargetActivity>? = null
+        var activeRunId = ""
+
+        val virtualDriver = object : PhoneSelfCheckDriver {
+            override val mode: PhoneSelfCheckMode = PhoneSelfCheckMode.VIRTUAL_DISPLAY
+            override suspend fun checkPrerequisites() = StageStatus.PASS to "displayId=19"
+            override suspend fun launchTarget(runId: String, fullMode: Boolean): Result<String> {
+                activeRunId = runId
+                val intent = Intent(RuntimeEnvironment.getApplication(), PhoneSelfCheckTargetActivity::class.java).apply {
+                    putExtra(PhoneSelfCheckContract.EXTRA_RUN_ID, runId)
+                    putExtra(PhoneSelfCheckContract.EXTRA_FULL_MODE, fullMode)
+                }
+                controller = Robolectric.buildActivity(PhoneSelfCheckTargetActivity::class.java, intent).create().start().resume()
+                return Result.success("launched")
+            }
+            override suspend fun captureScreenshotPng(): Result<ByteArray> = Result.success(jpegBytes)
+            override suspend fun observeTree(): Result<ScreenObservation> {
+                val act = controller!!.get()
+                val counterText = act.findViewById<TextView>(R.id.taixu_selfcheck_counter).text.toString()
+                return Result.success(
+                    ScreenObservation(
+                        packageName = pkg,
+                        activityName = PhoneSelfCheckContract.TARGET_ACTIVITY_CLASS,
+                        nodes = listOf(
+                            GuiNode(0, "", PhoneSelfCheckContract.markerToken(activeRunId), PhoneSelfCheckContract.viewId(pkg, PhoneSelfCheckContract.MARKER_ID_NAME), "android.view.View", pkg, false, false, false, Rect(10, 10, 80, 40)),
+                            GuiNode(1, counterText, "", PhoneSelfCheckContract.viewId(pkg, PhoneSelfCheckContract.COUNTER_ID_NAME), "android.widget.TextView", pkg, false, false, false, Rect(10, 50, 80, 90)),
+                            GuiNode(2, "点击自检按钮", "", PhoneSelfCheckContract.viewId(pkg, PhoneSelfCheckContract.BUTTON_ID_NAME), "android.widget.Button", pkg, true, false, false, Rect(10, 100, 300, 180)),
+                        ),
+                    ),
+                )
+            }
+            override suspend fun tap(x: Int, y: Int): Result<String> {
+                controller!!.get().findViewById<Button>(R.id.taixu_selfcheck_button).performClick()
+                return Result.success("tapped")
+            }
+            override suspend fun setText(text: String) = Result.success("ok")
+            override suspend fun runLocalOcr(pngBytes: ByteArray) = GuiLocalOcrResult.Unavailable(GuiLocalOcrResult.Reason.DISABLED)
+            override suspend fun cleanup() = Unit
+        }
+
+        val runner = PhoneSelfCheckRunner({ virtualDriver }, { virtualDriver }, clockMs = { 100L }, sleepMs = {})
+        val report = runner.run(PhoneSelfCheckMode.VIRTUAL_DISPLAY, PhoneSelfCheckProfile.QUICK)
+
+        assertTrue(report.overallPassed)
+        val shotItem = report.items.first { it.stage == PhoneSelfCheckStage.SCREENSHOT_CAPTURE }
+        assertEquals(StageStatus.PASS, shotItem.status)
+        assertTrue(shotItem.detail.contains("JPEG"))
+    }
 }

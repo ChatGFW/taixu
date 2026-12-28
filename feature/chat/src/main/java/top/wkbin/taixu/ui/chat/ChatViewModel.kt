@@ -380,22 +380,17 @@ class ChatViewModel(
         if (sessionId.isBlank()) flowOf(emptyList()) else approvalRepository.pendingForSession(sessionId)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    /** 当前会话的活跃结构化任务规划（模型通过 plan 工具写入的 AgentPlanEntity）。以 currentSessionId + 运行状态为键重新读取：一轮执行内状态多次变化，借此近似实时刷新看板进度；无规划或非活跃时为 null。 */
+    /** 当前会话的活跃结构化任务规划（直连 Room Flow 实时刷新，无规划或非活跃时为 null）。 */
     @OptIn(ExperimentalCoroutinesApi::class)
     val activePlan: StateFlow<AgentPlanEntity?> =
-        combine(harnessLoop.currentSessionId, harnessLoop.status) { sessionId, status ->
-            // 原写法 lambda 输出恒等于 sessionId，配合下游 distinctUntilChanged 去重后，
-            // status 的变化被完全吞掉；而一轮执行内状态多次变化（工具往返、压缩、等待审批），
-            // 看板进度因此无法实时刷新。这里让 status 真正参与，状态每变一次即重读。
-            sessionId to status
-        }
-            .distinctUntilChanged()
-            .flatMapLatest { (sessionId, _) ->
-                flow {
-                    emit(if (sessionId.isBlank()) null else agentContextDao.getActivePlan(sessionId)?.takeIf { it.status == "active" })
-                }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        harnessLoop.currentSessionId.flatMapLatest { sessionId ->
+            if (sessionId.isBlank()) flowOf(null) else agentContextDao.observeActivePlan(sessionId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun dismissActivePlan(sessionId: String = currentSessionId.value) {
+        if (sessionId.isBlank()) return
+        viewModelScope.launch { runCatching { agentContextDao.deletePlanBySession(sessionId) } }
+    }
 
     /** 当前会话最近一次上下文压缩的快照（折叠条数 + 摘要预览）；会话从未压缩时为 null——UI 据此隐藏提示横幅。 */
     @OptIn(ExperimentalCoroutinesApi::class)

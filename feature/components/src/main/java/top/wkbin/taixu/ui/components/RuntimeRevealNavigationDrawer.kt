@@ -150,10 +150,22 @@ fun RuntimeRevealNavigationDrawer(
             ) { drawerContent() }
 
             // The foreground keeps its size and straight edge while covering the sidebar.
+            val edgeDividerColor = RuntimeTheme.colorScheme.outlineVariant
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     translationX = state.offset.takeIf { it.isFinite() }?.times(direction) ?: 0f
-                }.background(RuntimeTheme.colorScheme.background),
+                }.background(RuntimeTheme.colorScheme.background).drawBehind {
+                    val p = progress()
+                    if (p > 0.01f) {
+                        val strokePx = 1.dp.toPx()
+                        val edgeX = if (direction >= 0f) 0f else size.width - strokePx
+                        drawRect(
+                            color = edgeDividerColor.copy(alpha = 0.55f * p),
+                            topLeft = androidx.compose.ui.geometry.Offset(edgeX, 0f),
+                            size = androidx.compose.ui.geometry.Size(strokePx, size.height),
+                        )
+                    }
+                },
             ) {
                 Box(
                     Modifier.fillMaxSize()

@@ -1,6 +1,5 @@
 package top.wkbin.taixu.ui.chat
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,10 +35,9 @@ import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.attachmentIndexLabel
 import top.wkbin.taixu.ui.components.horizontalEdgeFade
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
-import top.wkbin.taixu.ui.miuix.minimumInteractiveComponentSize
 import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 
 /**
  * 待发送附件预览栏。
@@ -106,60 +104,57 @@ private fun DocumentAttachmentChip(
     item: ChatAttachment,
     onRemove: () -> Unit,
 ) {
-    Surface(
-        shape = RuntimeTheme.shapes.small,
-        color = RuntimeTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(0.8.dp, RuntimeTheme.colorScheme.primary.copy(alpha = 0.35f)),
+    Row(
+        modifier = Modifier
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 10.dp)
+            .padding(start = 8.dp, end = 4.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .clip(CircleShape)
+                .background(semanticColors().success.copy(alpha = 0.14f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            RuntimeIcon(
+                name = RuntimeIconName.Attach,
+                modifier = Modifier.size(12.dp),
+                tint = semanticColors().success,
+            )
+        }
+
+        Text(
+            text = listOfNotNull(item.name, item.documentNotice).joinToString(" · "),
+            style = RuntimeTheme.typography.labelMedium,
+            color = RuntimeTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp),
+        )
+
+        val removeLabel = stringResource(R.string.chat_remove_attachment)
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRemove)
+                .semantics { contentDescription = removeLabel },
+            contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(18.dp)
                     .clip(CircleShape)
-                    .background(semanticColors().success.copy(alpha = 0.15f)),
+                    .background(RuntimeTheme.colorScheme.surfaceContainerHighest),
                 contentAlignment = Alignment.Center,
             ) {
                 RuntimeIcon(
-                    name = RuntimeIconName.Attach,
-                    modifier = Modifier.size(13.dp),
-                    tint = semanticColors().success,
+                    name = RuntimeIconName.Close,
+                    modifier = Modifier.size(10.dp),
+                    tint = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-
-            Text(
-                text = listOfNotNull(item.name, item.documentNotice).joinToString(" · "),
-                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp),
-                color = RuntimeTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 180.dp),
-            )
-
-            val removeLabel = stringResource(R.string.chat_remove_attachment)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .clickable(onClick = onRemove)
-                    .semantics { contentDescription = removeLabel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(RuntimeTheme.colorScheme.surfaceContainerHighest),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    RuntimeIcon(
-                        name = RuntimeIconName.Close,
-                        modifier = Modifier.size(10.dp),
-                        tint = RuntimeTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
             }
         }
     }

@@ -42,9 +42,8 @@ fun McpServerRow(
     bottomActions: (@Composable () -> Unit)? = null,
 ) {
     val stateLabel = mcpStateLabel(enabled, connectionState)
-    RuntimeCard(modifier = modifier.fillMaxWidth(), onClick = onClick,
-        containerColor = RuntimeTheme.colorScheme.surfaceContainerLow,
-        shape = RuntimeTheme.shapes.medium, contentPadding = PaddingValues(0.dp)) {
+    RuntimeSheetCard(modifier = modifier.fillMaxWidth(), onClick = onClick,
+        contentPadding = PaddingValues(0.dp)) {
         BasicComponent(
             startAction = {
                 RuntimeIcon(RuntimeIconName.Network, Modifier.padding(end = 6.dp).size(24.dp), MiuixTheme.colorScheme.onSurface)

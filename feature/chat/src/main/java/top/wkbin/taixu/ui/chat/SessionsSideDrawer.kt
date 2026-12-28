@@ -130,7 +130,7 @@ internal fun SessionsSideDrawer(
 
     Surface(
         modifier = modifier.fillMaxHeight().fillMaxWidth(),
-        color = RuntimeTheme.colorScheme.surfaceContainerLow,
+        color = RuntimeTheme.colorScheme.surface,
         tonalElevation = 0.dp,
     ) {
         Column(

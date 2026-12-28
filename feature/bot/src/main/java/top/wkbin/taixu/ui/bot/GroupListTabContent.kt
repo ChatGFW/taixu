@@ -108,73 +108,76 @@ internal fun GroupList(
         items(filtered, key = { it.id }) { group ->
             val admin = adminName(group.adminBotId).ifBlank { "—" }
             RuntimeCard(onClick = { onOpenGroup(group.id) }, modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    BotGroupBadge(group.name)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            group.name,
-                            style = RuntimeTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        BotGroupBadge(group.name)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
-                                text = stringResource(R.string.fbot_group_admin, admin),
-                                style = RuntimeTheme.typography.labelSmall,
-                                color = RuntimeTheme.colorScheme.primary,
+                                group.name,
+                                style = RuntimeTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .squircleBackground(
-                                        RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f),
-                                        cornerRadius = 6.dp,
-                                    )
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
                             )
+                            if (group.description.isNotBlank()) {
+                                Text(
+                                    group.description,
+                                    style = RuntimeTheme.typography.bodySmall,
+                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
                         }
-                        if (group.description.isNotBlank()) {
-                            Text(
-                                group.description,
-                                style = RuntimeTheme.typography.bodySmall,
-                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                    BotCompactPill(
-                        text = "工作室",
-                        leadingIcon = RuntimeIconName.Workspace,
-                        onClick = { onOpenStudio(group.id) },
-                    )
-                    RuntimeIconMenu(
-                        entries = listOf(
-                            DropdownEntry(
-                                items = listOf(
-                                    DropdownItem(
-                                        text = "进入群聊对话",
-                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Chat, mod.size(20.dp)) },
-                                        onClick = { onOpenGroup(group.id) },
-                                    ),
-                                    DropdownItem(
-                                        text = stringResource(R.string.fbot_delete),
-                                        icon = { mod -> RuntimeIcon(RuntimeIconName.Trash, mod.size(20.dp)) },
-                                        onClick = { onDeleteGroup(group) },
+                        RuntimeIconMenu(
+                            entries = listOf(
+                                DropdownEntry(
+                                    items = listOf(
+                                        DropdownItem(
+                                            text = "进入群聊对话",
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Chat, mod.size(20.dp)) },
+                                            onClick = { onOpenGroup(group.id) },
+                                        ),
+                                        DropdownItem(
+                                            text = stringResource(R.string.fbot_delete),
+                                            icon = { mod -> RuntimeIcon(RuntimeIconName.Trash, mod.size(20.dp), RuntimeTheme.colorScheme.error) },
+                                            onClick = { onDeleteGroup(group) },
+                                        ),
                                     ),
                                 ),
                             ),
-                        ),
+                        ) {
+                            RuntimeIcon(
+                                RuntimeIconName.More,
+                                Modifier.size(20.dp),
+                                tint = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        RuntimeIcon(
-                            RuntimeIconName.More,
-                            Modifier.size(20.dp),
-                            tint = RuntimeTheme.colorScheme.onSurfaceVariant,
+                        Text(
+                            text = stringResource(R.string.fbot_group_admin, admin),
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = RuntimeTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .squircleBackground(
+                                    RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f),
+                                    cornerRadius = 6.dp,
+                                )
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                        BotCompactPill(
+                            text = "工作室",
+                            leadingIcon = RuntimeIconName.Workspace,
+                            onClick = { onOpenStudio(group.id) },
                         )
                     }
                 }

@@ -4,10 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -26,8 +29,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.wkbin.taixu.ui.components.RuntimeExpandChevron
 import top.wkbin.taixu.ui.components.RuntimeTextButton as TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +72,6 @@ fun SubagentCard(
     onViewDetails: (() -> Unit)? = null,
 ) {
     var expanded by remember { mutableStateOf(result != null) }
-    val rotationState by animateFloatAsState(targetValue = if (expanded) 180f else 0f, label = "arrow_anim")
 
     val defaultTaskName = stringResource(R.string.chat_subtask)
     val tasks = remember(call.args, defaultTaskName) {
@@ -86,22 +91,19 @@ fun SubagentCard(
     val failedCount = taskBranches.count { it?.faulted == true }
     val hasProgress = taskBranches.any { it != null }
 
-    Surface(
-        shape = RuntimeTheme.shapes.small,
-        color = RuntimeTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.5f),
-        border = when {
-            !isFinished -> androidx.compose.foundation.BorderStroke(1.dp, semanticColors().warning)
-            !isSuccess -> androidx.compose.foundation.BorderStroke(1.dp, RuntimeTheme.colorScheme.error)
-            else -> null
-        },
-        modifier = modifier.fillMaxWidth(),
+    val borderColor = when {
+        !isFinished -> semanticColors().warning.copy(alpha = 0.7f)
+        !isSuccess -> RuntimeTheme.colorScheme.error.copy(alpha = 0.7f)
+        else -> null
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 14.dp)
+            .then(if (borderColor != null) Modifier.squircleBorder(1.dp, borderColor, 14.dp) else Modifier)
+            .padding(12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
             // Header Row
             Row(
                 modifier = Modifier
@@ -112,46 +114,44 @@ fun SubagentCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(20.dp)
+                            .size(22.dp)
                             .clip(CircleShape)
                             .background(RuntimeTheme.colorScheme.primary.copy(alpha = 0.12f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         RuntimeIcon(
                             name = RuntimeIconName.Brain,
-                            modifier = Modifier.size(12.dp),
-                            tint = RuntimeTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(13.dp),
+                            tint = RuntimeTheme.colorScheme.primary,
                         )
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
                                 stringResource(R.string.chat_subagent_delegation),
-                                style = RuntimeTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium, fontSize = 12.sp),
+                                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
                                 color = RuntimeTheme.colorScheme.onSurface,
                             )
-                            Surface(
-                                color = if (isFinished) {
-                                    if (isSuccess) semanticColors().success.copy(alpha = 0.15f) else RuntimeTheme.colorScheme.error.copy(alpha = 0.15f)
-                                } else semanticColors().warning.copy(alpha = 0.15f),
-                                shape = RuntimeTheme.shapes.tiny,
-                            ) {
-                                Text(
-                                    text = stringResource(if (isFinished) (if (isSuccess) R.string.chat_completed else R.string.chat_interrupted) else R.string.chat_parallel_running),
-                                    style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                    color = if (isFinished) (if (isSuccess) semanticColors().success else RuntimeTheme.colorScheme.error) else semanticColors().warning,
-                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                )
-                            }
+                            val badgeBg = if (isFinished) {
+                                if (isSuccess) semanticColors().success.copy(alpha = 0.14f) else RuntimeTheme.colorScheme.error.copy(alpha = 0.14f)
+                            } else semanticColors().warning.copy(alpha = 0.14f)
+                            Text(
+                                text = stringResource(if (isFinished) (if (isSuccess) R.string.chat_completed else R.string.chat_interrupted) else R.string.chat_parallel_running),
+                                style = RuntimeTheme.typography.labelSmall,
+                                color = if (isFinished) (if (isSuccess) semanticColors().success else RuntimeTheme.colorScheme.error) else semanticColors().warning,
+                                modifier = Modifier
+                                    .squircleBackground(badgeBg, 5.dp)
+                                    .padding(horizontal = 6.dp, vertical = 1.5.dp),
+                            )
                         }
 
                         Text(
@@ -175,12 +175,11 @@ fun SubagentCard(
                     }
                 }
 
-                RuntimeIcon(
-                    name = RuntimeIconName.ChevronDown,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(rotationState),
+                RuntimeExpandChevron(
+                    expanded = expanded,
+                    modifier = Modifier.size(16.dp),
                     tint = RuntimeTheme.colorScheme.onSurfaceVariant,
+                    vertical = true,
                 )
             }
 
@@ -188,6 +187,7 @@ fun SubagentCard(
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 tasks.forEachIndexed { index, (taskName, role, _) ->
                     val roleKey = role.lowercase()
@@ -228,71 +228,72 @@ fun SubagentCard(
                         ).value
                     } else 1f
 
-                    Surface(
-                        shape = RuntimeTheme.shapes.extraSmall,
-                        color = roleColor.copy(alpha = 0.1f),
-                        modifier = Modifier.clickable(enabled = clickable) {
-                            targetBranch?.let { onOpenSubagent?.invoke(it) }
-                        },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            RuntimeIcon(name = roleIcon, modifier = Modifier.size(12.dp), tint = roleColor)
-                            Text(
-                                text = "$roleLabel: $taskName",
-                                style = RuntimeTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Medium),
-                                color = roleColor,
-                                modifier = Modifier.weight(1f, fill = false),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(statusColor.copy(alpha = pulseAlpha)),
-                            )
-                            if (clickable) {
-                                RuntimeIcon(
-                                    name = RuntimeIconName.ChevronRight,
-                                    modifier = Modifier.size(11.dp),
-                                    tint = roleColor,
-                                )
+                    Row(
+                        modifier = Modifier
+                            .squircleSurface(roleColor.copy(alpha = 0.10f), 8.dp)
+                            .clickable(enabled = clickable) {
+                                targetBranch?.let { onOpenSubagent?.invoke(it) }
                             }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        RuntimeIcon(name = roleIcon, modifier = Modifier.size(12.dp), tint = roleColor)
+                        Text(
+                            text = "$roleLabel: $taskName",
+                            style = RuntimeTheme.typography.labelSmall,
+                            color = roleColor,
+                            modifier = Modifier.weight(1f, fill = false),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(6.5.dp)
+                                .clip(CircleShape)
+                                .background(statusColor.copy(alpha = pulseAlpha)),
+                        )
+                        if (clickable) {
+                            RuntimeIcon(
+                                name = RuntimeIconName.ChevronRight,
+                                modifier = Modifier.size(11.dp),
+                                tint = roleColor,
+                            )
                         }
                     }
                 }
             }
 
             // Expandable Content
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
+                exit = shrinkVertically(RuntimeTheme.motionScheme.defaultSpatialSpec()) + fadeOut(),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (result != null) {
-                        Surface(
-                            shape = RuntimeTheme.shapes.chip,
-                            color = RuntimeTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.5f),
-                            modifier = Modifier.fillMaxWidth(),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .squircleBackground(RuntimeTheme.colorScheme.surfaceContainer, 10.dp)
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    stringResource(R.string.chat_execution_summary),
-                                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = RuntimeTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = result.output,
-                                    style = RuntimeTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                                    color = RuntimeTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            Text(
+                                stringResource(R.string.chat_execution_summary),
+                                style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                color = RuntimeTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = result.output,
+                                style = RuntimeTheme.typography.bodySmall.copy(lineHeight = 18.sp),
+                                color = RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     } else {
                         Text(
@@ -321,7 +322,6 @@ fun SubagentCard(
                     }
                 }
             }
-        }
     }
 }
 

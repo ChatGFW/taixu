@@ -26,12 +26,12 @@
                ▼
 [执行] ──► 调用具体工具 (read/write/base/mcp/host/subagent)
                │
-               ├─► 当前步骤完成 ──► plan(advance, steps=[...])
+               ├─► 当前步骤完成 ──► plan(advance) 或 plan(advance, completed_steps=["1","2"])
                ├─► 路线调整/新增步骤 ──► plan(replace_active, steps=[...])
                └─► 遇到阻碍 ──► 停下反思，更新 plan 探索分支
                │
                ▼
-[收尾] ──► 实际验证结果 ──► plan(clear_active) ──► 总结交付
+[收尾] ──► 实际验证结果 ──► 确认所有已完成步骤已勾选（plan(advance)）──► plan(clear_active) ──► 总结交付
 ```
 
 ## 宿主能力提示（Shizuku / Root）

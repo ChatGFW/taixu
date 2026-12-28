@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import top.wkbin.taixu.core.database.AiModelEntity
@@ -191,7 +192,7 @@ internal fun BotList(
                         ) {
                             Text(
                                 bot.name,
-                                style = RuntimeTheme.typography.titleMedium,
+                                style = RuntimeTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false),
@@ -261,7 +262,7 @@ private fun ChiefHeroCard(
                     ) {
                         Text(
                             chief.name,
-                            style = RuntimeTheme.typography.titleMedium,
+                            style = RuntimeTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -297,7 +298,7 @@ private fun ChiefHeroCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .squircleBackground(
-                        RuntimeTheme.colorScheme.surfaceContainerLow,
+                        RuntimeTheme.colorScheme.surfaceContainerHigh,
                         cornerRadius = 12.dp,
                     )
                     .padding(horizontal = 12.dp, vertical = 9.dp),

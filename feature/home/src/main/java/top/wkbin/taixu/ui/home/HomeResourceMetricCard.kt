@@ -1,8 +1,10 @@
 package top.wkbin.taixu.ui.home
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +42,7 @@ internal fun ResourceMetricCard(
     ) {
         Column(
             modifier = Modifier.fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -49,20 +51,27 @@ internal fun ResourceMetricCard(
             ) {
                 Text(
                     text = title,
-                    style = RuntimeTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                    style = RuntimeTheme.typography.labelMedium,
                     color = RuntimeTheme.colorScheme.onSurfaceVariant,
                 )
-                RuntimeIcon(
-                    name = icon,
-                    modifier = Modifier.size(16.dp),
-                    tint = effectiveAccent,
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .squircleBackground(effectiveAccent.copy(alpha = 0.12f), 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    RuntimeIcon(
+                        name = icon,
+                        modifier = Modifier.size(15.dp),
+                        tint = effectiveAccent,
+                    )
+                }
             }
 
             Text(
                 text = primaryValue,
                 style = RuntimeTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                 ),
                 color = RuntimeTheme.colorScheme.onSurface,
             )
@@ -71,11 +80,11 @@ internal fun ResourceMetricCard(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
-                    .clip(RuntimeTheme.shapes.tiny),
+                    .height(6.dp)
+                    .clip(CircleShape),
                 color = effectiveAccent,
                 trackColor = RuntimeTheme.colorScheme.surfaceContainerHighest,
-                wavy = true,
+                wavy = false,
             )
 
             Text(

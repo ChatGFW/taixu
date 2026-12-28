@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.LocalContentColor
@@ -43,18 +42,18 @@ class Typography {
     val displayLarge = native.title1
     val displayMedium = native.title2
     val displaySmall = native.title3
-    val headlineLarge = native.title2.copy(fontWeight = FontWeight.Medium)
-    val headlineMedium = native.title3.copy(fontWeight = FontWeight.Medium)
-    val headlineSmall = native.title4.copy(fontWeight = FontWeight.Medium)
-    val titleLarge = native.title4.copy(fontWeight = FontWeight.Medium)
-    val titleMedium = native.headline1.copy(fontWeight = FontWeight.Medium)
-    val titleSmall = native.headline2.copy(fontWeight = FontWeight.Medium)
+    val headlineLarge = native.title2
+    val headlineMedium = native.title3
+    val headlineSmall = native.title4
+    val titleLarge = native.title4
+    val titleMedium = native.headline1
+    val titleSmall = native.headline2
     val bodyLarge = native.main
     val bodyMedium = native.body1
     val bodySmall = native.body2
-    val labelLarge = native.body2.copy(fontWeight = FontWeight.Medium)
-    val labelMedium = native.footnote1.copy(fontWeight = FontWeight.Medium)
-    val labelSmall = native.footnote2.copy(fontWeight = FontWeight.Medium)
+    val labelLarge = native.body2
+    val labelMedium = native.footnote1
+    val labelSmall = native.footnote2
 }
 
 object RuntimeMotion {

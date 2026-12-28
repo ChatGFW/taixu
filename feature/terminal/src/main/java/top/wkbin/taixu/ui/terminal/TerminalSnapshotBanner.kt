@@ -1,10 +1,12 @@
 package top.wkbin.taixu.ui.terminal
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -24,12 +26,15 @@ import top.wkbin.taixu.runtime.terminal.TerminalTranscriptSnapshot
 import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeAlertDialog
 import top.wkbin.taixu.ui.components.RuntimeButton
+import top.wkbin.taixu.ui.components.RuntimeIcon
+import top.wkbin.taixu.ui.components.RuntimeIconName
 import top.wkbin.taixu.ui.components.RuntimeOutlinedButton
 import top.wkbin.taixu.ui.components.RuntimeTextButton
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.theme.semanticColors
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 @Composable
 internal fun TerminalSnapshotBanner(viewModel: TerminalViewModel?) {
@@ -43,16 +48,24 @@ internal fun TerminalSnapshotBanner(viewModel: TerminalViewModel?) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .squircleSurface(RuntimeTheme.colorScheme.surfaceContainerHigh, 10.dp)
+            .clickable {
+                inspecting = snapshots.firstOrNull()
+                showDialog = true
+            }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RuntimeTextButton(onClick = {
-            inspecting = snapshots.firstOrNull()
-            showDialog = true
-        }) {
-            Text("上次终端输出快照 (${snapshots.size}) · 回顾/恢复现场")
-        }
+        RuntimeIcon(RuntimeIconName.History, Modifier.size(15.dp), RuntimeTheme.colorScheme.primary)
+        Text(
+            "上次终端输出快照 (${snapshots.size}) · 回顾/恢复现场",
+            style = RuntimeTheme.typography.labelMedium,
+            color = RuntimeTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        RuntimeIcon(RuntimeIconName.ChevronRight, Modifier.size(14.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
     }
 
     if (showDialog) {

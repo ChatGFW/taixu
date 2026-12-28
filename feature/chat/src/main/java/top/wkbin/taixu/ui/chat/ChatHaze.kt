@@ -15,9 +15,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 对齐 FloatingHeader：工具栏高度 + 底沿 overhang，再叠状态栏。 */
-private val ChatTopToolbarHeight = 56.dp
-private val ChatTopFadeOverhang = 20.dp
+/** 对齐 FloatingHeader：工具栏高度 + 极短底沿柔和过渡，避免下方正文大面积发灰发虚。 */
+private val ChatTopToolbarHeight = 52.dp
+private val ChatTopFadeOverhang = 6.dp
 
 /** 顶边软渐隐带：状态栏 + 工具栏溶开 + overhang 尾巴。 */
 @Composable
@@ -45,13 +45,11 @@ internal fun Modifier.chatTopContentFade(fadeHeight: Dp): Modifier {
             if (fadePx <= 0f) {
                 return@drawWithCache onDrawWithContent { drawContent() }
             }
-            // 与底边 stops 同构，方向反过来：带内从上到下 0 → 1。
             val brush = Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.00f to Color.Transparent,
-                    0.12f to Color.White.copy(alpha = 0.04f),
-                    0.55f to Color.White.copy(alpha = 0.28f),
-                    0.88f to Color.White.copy(alpha = 0.85f),
+                    0.35f to Color.White.copy(alpha = 0.18f),
+                    0.75f to Color.White.copy(alpha = 0.78f),
                     1.00f to Color.White,
                 ),
                 startY = 0f,
@@ -80,9 +78,8 @@ internal fun Modifier.chatBottomContentFade(fadeHeight: Dp): Modifier {
             val brush = Brush.verticalGradient(
                 colorStops = arrayOf(
                     0.00f to Color.White,
-                    0.12f to Color.White.copy(alpha = 0.85f),
-                    0.45f to Color.White.copy(alpha = 0.28f),
-                    0.88f to Color.White.copy(alpha = 0.04f),
+                    0.25f to Color.White.copy(alpha = 0.82f),
+                    0.65f to Color.White.copy(alpha = 0.20f),
                     1.00f to Color.Transparent,
                 ),
                 startY = size.height - fadePx,

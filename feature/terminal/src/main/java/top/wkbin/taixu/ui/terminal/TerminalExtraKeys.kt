@@ -3,7 +3,7 @@ package top.wkbin.taixu.ui.terminal
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,8 +12,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
-import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -134,26 +136,29 @@ private fun ExtraKey(
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    Surface(
-        onClick = {
-            if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onClick()
-        },
-        modifier = modifier.then(
-            if (label == "CTRL" || label == "ALT") Modifier.semantics { selected = isActive } else Modifier,
-        ),
-        shape = RuntimeTheme.shapes.extraSmall,
-        color = Color.Transparent,
-        border = if (isActive) BorderStroke(1.dp, contentColor.copy(alpha = 0.45f)) else null,
+    val keyBg = if (isActive) RuntimeTheme.colorScheme.primary.copy(alpha = 0.28f) else contentColor.copy(alpha = 0.07f)
+    val fontSize = if (label.length <= 2) 13.sp else 11.5.sp
+    Box(
+        modifier = modifier
+            .height(34.dp)
+            .squircleSurface(keyBg, 7.dp)
+            .then(if (label == "CTRL" || label == "ALT") Modifier.semantics { selected = isActive } else Modifier)
+            .clickable {
+                if (hapticsEnabled) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.fillMaxWidth().height(36.dp), contentAlignment = Alignment.Center) {
-            Text(
-                label,
-                style = RuntimeTheme.typography.labelLarge.copy(fontSize = 14.sp),
-                color = contentColor.copy(alpha = if (isActive) 1f else 0.90f),
-                maxLines = 1,
-                overflow = TextOverflow.Clip,
-            )
-        }
+        Text(
+            label,
+            style = RuntimeTheme.typography.labelMedium.copy(
+                fontSize = fontSize,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+            ),
+            color = contentColor.copy(alpha = if (isActive) 1f else 0.90f),
+            maxLines = 1,
+            overflow = TextOverflow.Clip,
+        )
     }
 }

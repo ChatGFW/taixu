@@ -51,8 +51,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleSurface
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -81,6 +82,7 @@ import top.wkbin.taixu.ui.components.RuntimeActionRow
 import top.wkbin.taixu.ui.components.RuntimeButton
 import top.wkbin.taixu.ui.components.RuntimeCard
 import top.wkbin.taixu.ui.components.RuntimeCircularProgressIndicator
+import top.wkbin.taixu.ui.components.RuntimeExpandChevron
 import top.wkbin.taixu.ui.components.RuntimeFilledTonalButton as FilledTonalButton
 import top.wkbin.taixu.ui.components.RuntimeIcon
 import top.wkbin.taixu.ui.components.RuntimeIconButton as IconButton
@@ -384,12 +386,11 @@ private fun EnvironmentDoctorCard(
                         )
                     }
 
-                    RuntimeIcon(
-                        name = RuntimeIconName.ChevronDown,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(if (isCardExpanded) 180f else 0f),
+                    RuntimeExpandChevron(
+                        expanded = isCardExpanded,
+                        modifier = Modifier.size(18.dp),
                         tint = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        vertical = true,
                     )
                 }
             }
@@ -438,9 +439,9 @@ private fun EnvironmentDoctorCard(
 
                                 RuntimeLinearProgressIndicator(
                                     progress = { repairProgress.progress },
-                                    modifier = Modifier.fillMaxWidth().height(10.dp).clip(RuntimeTheme.shapes.tiny),
+                                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                                     color = RuntimeTheme.colorScheme.primary,
-                                    wavy = true,
+                                    wavy = false,
                                 )
 
                                 RuntimeActionRow(modifier = Modifier.fillMaxWidth()) {
@@ -847,8 +848,7 @@ private fun RuntimeEngineStatusCard(
                 Box(
                     modifier = Modifier
                         .size(40.dp)
-                        .clip(RuntimeTheme.shapes.small)
-                        .background(RuntimeTheme.colorScheme.surfaceContainerHigh),
+                        .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerHigh, 12.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     RuntimeIcon(
@@ -910,26 +910,25 @@ private fun RuntimeEngineStatusCard(
                     }
                     installedDistros.forEach { d ->
                         val isSelected = d.id.equals(activeDistroId, ignoreCase = true)
-                        Surface(
-                            shape = RuntimeTheme.shapes.extraSmall,
-                            color = if (isSelected) RuntimeTheme.colorScheme.primaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh,
-                            border = if (isSelected) BorderStroke(1.dp, RuntimeTheme.colorScheme.primary) else null,
-                            modifier = Modifier.clickable(enabled = !switchingDistro) {
-                                if (!isSelected) onSwitchDistro(d.id)
-                            },
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                            ) {
-                                RuntimeIcon(distroIconFor(d.id), Modifier.size(13.dp))
-                                Text(
-                                    text = if (isSelected && switchingDistro) stringResource(R.string.home_switching) else d.displayName,
-                                    style = RuntimeTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal),
-                                    color = if (isSelected) RuntimeTheme.colorScheme.onPrimaryContainer else RuntimeTheme.colorScheme.onSurfaceVariant,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier
+                                .squircleSurface(
+                                    if (isSelected) RuntimeTheme.colorScheme.primaryContainer else RuntimeTheme.colorScheme.surfaceContainerHigh,
+                                    8.dp,
                                 )
-                            }
+                                .clickable(enabled = !switchingDistro) {
+                                    if (!isSelected) onSwitchDistro(d.id)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            RuntimeIcon(distroIconFor(d.id), Modifier.size(13.dp))
+                            Text(
+                                text = if (isSelected && switchingDistro) stringResource(R.string.home_switching) else d.displayName,
+                                style = RuntimeTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal),
+                                color = if (isSelected) RuntimeTheme.colorScheme.primary else RuntimeTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                     }
                 }
@@ -939,9 +938,9 @@ private fun RuntimeEngineStatusCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     RuntimeLinearProgressIndicator(
                         progress = { initializing.progress },
-                        modifier = Modifier.fillMaxWidth().height(10.dp).clip(RuntimeTheme.shapes.tiny),
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(CircleShape),
                         color = RuntimeTheme.colorScheme.primary,
-                        wavy = true,
+                        wavy = false,
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1026,26 +1025,21 @@ private fun ExecutionModeBadge(
         else -> stringResource(R.string.home_mode_inactive)
     }
 
-    Surface(
-        shape = RuntimeTheme.shapes.small,
-        color = RuntimeTheme.colorScheme.surfaceContainerLow,
+    Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RuntimeTheme.shapes.small)
-            .clickable(onClick = onClick),
+            .squircleSurface(RuntimeTheme.colorScheme.surfaceContainerHigh, 12.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .squircleBackground(statusColor.copy(alpha = 0.14f), 8.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RuntimeTheme.shapes.chip)
-                    .background(statusColor.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
                 RuntimeIcon(
                     name = RuntimeIconName.Shield,
                     modifier = Modifier.size(16.dp),
@@ -1089,8 +1083,12 @@ private fun ExecutionModeBadge(
                 style = RuntimeTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                 color = statusColor,
             )
+            RuntimeIcon(
+                name = RuntimeIconName.ChevronRight,
+                modifier = Modifier.size(14.dp),
+                tint = RuntimeTheme.colorScheme.onSurfaceVariant,
+            )
         }
-    }
 }
 
 /** 资源监控指标卡片 */
@@ -1119,12 +1117,11 @@ private fun SystemSpecsCard(metrics: SystemResourceMetrics, modeStatus: Executio
                     style = RuntimeTheme.typography.titleSmall,
                     color = RuntimeTheme.colorScheme.onSurface,
                 )
-                RuntimeIcon(
-                    name = RuntimeIconName.ChevronDown,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(if (expanded) 180f else 0f),
+                RuntimeExpandChevron(
+                    expanded = expanded,
+                    modifier = Modifier.size(18.dp),
                     tint = RuntimeTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                    vertical = true,
                 )
             }
 

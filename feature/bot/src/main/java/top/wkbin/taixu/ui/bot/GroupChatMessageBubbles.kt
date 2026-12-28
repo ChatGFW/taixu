@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.wkbin.taixu.ui.miuix.Surface
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -209,11 +210,12 @@ private fun UserMessageBubble(
         verticalArrangement = Arrangement.spacedBy(GroupGap),
     ) {
         BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Surface(
-                color = RuntimeTheme.colorScheme.primaryContainer,
-                shape = userShape(firstInGroup, lastInGroup),
+            val topRight = if (firstInGroup) 16.dp else 6.dp
+            val bottomRight = if (lastInGroup) 16.dp else 6.dp
+            Column(
                 modifier = Modifier
-                    .widthIn(max = maxWidth * 0.86f)
+                    .widthIn(max = minOf(maxWidth * 0.86f, 560.dp))
+                    .squircleBackground(RuntimeTheme.colorScheme.primaryContainer, 16.dp, topRight, bottomRight, 16.dp)
                     .pointerInput(message.content) {
                         detectTapGestures(
                             onLongPress = {
@@ -225,25 +227,22 @@ private fun UserMessageBubble(
                                 }
                             },
                         )
-                    },
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (message.content.isNotBlank()) {
-                        Text(
-                            text = message.content,
-                            style = RuntimeTheme.typography.bodyMedium,
-                            color = RuntimeTheme.colorScheme.onPrimaryContainer,
-                        )
                     }
-                    UserAttachmentImages(message.id, message.attachments)
-                    AttachmentChips(
-                        attachments = message.attachments.filterNot { it.isImageAttachment() },
-                        tint = RuntimeTheme.colorScheme.onPrimaryContainer,
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                if (message.content.isNotBlank()) {
+                    Text(
+                        text = message.content,
+                        style = RuntimeTheme.typography.bodyMedium,
+                        color = RuntimeTheme.colorScheme.onPrimaryContainer,
                     )
                 }
+                UserAttachmentImages(message.id, message.attachments)
+                AttachmentChips(
+                    attachments = message.attachments.filterNot { it.isImageAttachment() },
+                    tint = RuntimeTheme.colorScheme.onPrimaryContainer,
+                )
             }
         }
     }
@@ -255,23 +254,20 @@ private fun SystemNotice(message: GroupMessage) {
     val warning = content.startsWith("⚠️") || content.startsWith("❌")
     val icon = if (warning) RuntimeIconName.Alert else RuntimeIconName.Info
     val tint = if (warning) RuntimeTheme.colorScheme.error else RuntimeTheme.colorScheme.onSurface
-    Surface(
-        color = RuntimeTheme.colorScheme.surfaceContainerLow,
-        shape = RuntimeTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth(),
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .squircleBackground(RuntimeTheme.colorScheme.surfaceContainerLow, 12.dp)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            RuntimeIcon(icon, Modifier.size(16.dp), tint)
-            ExpandableGroupText(
-                messageId = message.id,
-                text = content.removePrefix("⚠️").removePrefix("❌").trimStart(),
-                streaming = message.isStreaming,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        RuntimeIcon(icon, Modifier.size(16.dp), tint)
+        ExpandableGroupText(
+            messageId = message.id,
+            text = content.removePrefix("⚠️").removePrefix("❌").trimStart(),
+            streaming = message.isStreaming,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 

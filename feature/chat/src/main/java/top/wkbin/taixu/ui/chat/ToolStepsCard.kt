@@ -59,11 +59,11 @@ internal fun ToolStepsCard(item: ToolStepsItem, results: Map<String, ToolResult>
             if (attention > 0) Text(stringResource(R.string.chat_tool_chain_attention, attention),
                 style = RuntimeTheme.typography.labelSmall, color = semanticColors().warning, maxLines = 1)
             RuntimeExpandChevron(expanded,
-                Modifier.size(12.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
+                Modifier.size(15.dp), RuntimeTheme.colorScheme.onSurfaceVariant)
         }
-        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 8.dp).drawBehind {
-            drawLine(lineColor, Offset.Zero, Offset(0f, size.height), strokeWidth = 1.dp.toPx())
-        }.padding(start = 12.dp)) {
+        if (expanded) Column(Modifier.fillMaxWidth().padding(start = 10.5.dp).drawBehind {
+            drawLine(lineColor.copy(alpha = 0.65f), Offset.Zero, Offset(0f, size.height), strokeWidth = 1.dp.toPx())
+        }.padding(start = 11.5.dp)) {
             if (hidden > 0) RuntimeTextButton(onClick = { visibleCount += 8 }, modifier = Modifier,
                 contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)) {
                 Text(stringResource(R.string.chat_steps_show_more, hidden), style = RuntimeTheme.typography.labelSmall,

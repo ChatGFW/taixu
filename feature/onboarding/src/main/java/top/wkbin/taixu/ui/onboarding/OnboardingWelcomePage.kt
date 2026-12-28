@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import top.wkbin.taixu.ui.miuix.HorizontalDivider
 import top.wkbin.taixu.ui.miuix.RuntimeTheme
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -46,8 +48,10 @@ internal fun OnboardingWelcomePage(modifier: Modifier = Modifier) {
             RuntimeCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(0.dp)) {
                 WelcomeFeature(RuntimeIconName.Terminal, stringResource(R.string.onboarding_feature_linux),
                     stringResource(R.string.onboarding_feature_linux_description))
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 WelcomeFeature(RuntimeIconName.Sparkles, stringResource(R.string.onboarding_feature_agent),
                     stringResource(R.string.onboarding_feature_agent_description))
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), thickness = 0.5.dp, color = RuntimeTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
                 WelcomeFeature(RuntimeIconName.Folder, stringResource(R.string.onboarding_feature_workspace),
                     stringResource(R.string.onboarding_feature_workspace_description))
             }
@@ -59,7 +63,15 @@ internal fun OnboardingWelcomePage(modifier: Modifier = Modifier) {
 private fun WelcomeFeature(icon: RuntimeIconName, title: String, description: String) {
     BasicComponent(
         startAction = {
-            RuntimeIcon(icon, Modifier.padding(end = 16.dp).size(26.dp), tint = RuntimeTheme.colorScheme.onSurface)
+            Box(
+                modifier = Modifier
+                    .padding(end = 14.dp)
+                    .size(38.dp)
+                    .squircleBackground(RuntimeTheme.colorScheme.primary.copy(alpha = 0.10f), 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RuntimeIcon(icon, Modifier.size(20.dp), tint = RuntimeTheme.colorScheme.primary)
+            }
         },
     ) {
         Text(

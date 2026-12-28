@@ -49,6 +49,7 @@ import top.wkbin.taixu.harness.effects.RetryPolicy
 import top.wkbin.taixu.harness.environment.SessionExecutionEnvironments
 import top.wkbin.taixu.harness.events.AgentEventLogger
 import top.wkbin.taixu.harness.metrics.RunMetrics
+import top.wkbin.taixu.harness.plan.ActivePlanSteward
 import top.wkbin.taixu.harness.operation.OperationCoordinator
 import top.wkbin.taixu.harness.operation.OperationStatus
 import top.wkbin.taixu.harness.projection.CurrentSessionTracker
@@ -119,7 +120,7 @@ class HarnessLoop(
     private val executionEnvironments: SessionExecutionEnvironments? = null,
     private val approvalAuditor: ApprovalAuditRecorder? = null,
     private val feedbackService: MessageFeedbackService? = null,
-    private val backgroundSubagents: BackgroundSubagentRegistry? = null, private val modelGroupRepository: top.wkbin.taixu.core.database.repository.ModelGroupRepository? = null, private val steerHub: SessionSteerHub? = null,
+    private val backgroundSubagents: BackgroundSubagentRegistry? = null, private val modelGroupRepository: top.wkbin.taixu.core.database.repository.ModelGroupRepository? = null, private val steerHub: SessionSteerHub? = null, private val planSteward: ActivePlanSteward? = null,
 ) : InteractiveSessionControl {
     private val loopScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val cancelSupport by lazy { HarnessCancelSupport(loopScope, sessionDao, providerClient, messageStore, messageProjector, operationCoordinator, agentTaskStateMachine, stateMirrors, logger, tombstonedSessions) }
@@ -1088,7 +1089,7 @@ class HarnessLoop(
 
     private suspend fun acceptUserInput(sessId: String, userText: String, imageUrls: List<String>, taskId: String?, claimTask: Boolean = false): String {
         // 拦截器重置已移至 runLoopInternal 入口（覆盖 regenerate/retry/branch 等直达路径）。
-        agentEventLogger.log(sessId, "UserPrompt", userText)
+        agentEventLogger.log(sessId, "UserPrompt", userText); planSteward?.archiveCompletedPlanOnNewTurn(sessId)
         val userMessage = UserMessage(id = newId(), createdAt = now(), text = userText, imageUrls = imageUrls)
         // 上一轮在此关闭：补发其文件改动卡片（完成路径已发过则跳过，见 TurnChangeCards）。
         TurnChangeCards.publishClosedTurn(sessId, rewindController.beginTurn(sessId, userText, userMessage.id), messageStore, messageProjector)
@@ -1171,7 +1172,7 @@ class HarnessLoop(
         val maxConsecutiveFailures = runCatching { settingsDataStore.maxConsecutiveFailures.first() }.getOrDefault(8)
         val retryPolicy = RetryPolicy.NETWORK_DEFAULT
         var consecutiveFailures = 0
-        var stormHintInjected = false
+        var stormHintInjected = false; val planMonitor = planSteward?.beginRun(sessId, startedAt)
 
         while (true) {
             val round = budget.totalRounds
@@ -1205,12 +1206,7 @@ class HarnessLoop(
                 remainingRounds = budget.remainingInSegment,
                 toolsEnabled = !effectiveModel.pureChatMode &&
                     effectiveModel.toolCallMode != ToolCallMode.DISABLED,
-                callProvider = {
-                    providerRunner.callProviderWithRetry(
-                        sessId, effectiveModel, sessionEntity, sessionWorkspace, activeOperationId,
-                        activeAssistantId, activeAssistantAt, round, startedAt, retryPolicy, metrics,
-                    )
-                },
+                callProvider = { providerRunner.callProviderWithRetry(sessId, effectiveModel, sessionEntity, sessionWorkspace, activeOperationId, activeAssistantId, activeAssistantAt, round, startedAt, retryPolicy, metrics, ephemeralTailMessages = planMonitor?.ephemeralReminder().orEmpty()) },
                 observeResponse = { normalized ->
                     agentEventLogger.log(
                         sessId,
@@ -1326,13 +1322,16 @@ class HarnessLoop(
 
             when (turn) {
                 is TurnOutcome.Failed -> return RunResult.Failed(turn.message)
-                TurnOutcome.Complete -> return RunResult.Completed
+                TurnOutcome.Complete -> {
+                    planMonitor?.settleOnRunCompleted(sessionEntity?.runMode, (messageProjector.messagesFlow(sessId).value.lastOrNull() as? AssistantText)?.text)
+                    return RunResult.Completed
+                }
                 is TurnOutcome.Continue -> {
-                    tripCircuitBreaker(turn.effectiveToolCallCount, turn.toolsHadSuccess)?.let { return it }
+                    planMonitor?.onToolRoundCompleted(turn.effectiveToolCallCount); tripCircuitBreaker(turn.effectiveToolCallCount, turn.toolsHadSuccess)?.let { return it }
                     budget.advance()
                 }
                 is TurnOutcome.RoundLimit -> {
-                    tripCircuitBreaker(turn.effectiveToolCallCount, turn.toolsHadSuccess)?.let { return it }
+                    planMonitor?.onToolRoundCompleted(turn.effectiveToolCallCount); tripCircuitBreaker(turn.effectiveToolCallCount, turn.toolsHadSuccess)?.let { return it }
                     budget.advance()
                     if (!budget.canContinue()) return roundBudgetExhausted(sessId, startedAt, budget)
                     val attempt = budget.beginNextSegment()

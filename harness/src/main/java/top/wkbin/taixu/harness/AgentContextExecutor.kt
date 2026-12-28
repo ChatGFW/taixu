@@ -4,6 +4,7 @@ import top.wkbin.taixu.core.database.AgentContextRepository
 import top.wkbin.taixu.core.database.AgentMemoryEntity
 import top.wkbin.taixu.core.database.AgentPlanEntity
 import top.wkbin.taixu.core.database.AgentScratchpadEntity
+import top.wkbin.taixu.harness.plan.ActivePlanMutator
 import java.util.UUID
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -239,8 +240,7 @@ class AgentContextExecutor(
             "replace_active", "set_active", "create" -> {
                 val goal = args["goal"]?.jsonPrimitive?.contentOrNull?.trim()
                     ?: return false to "plan replace_active 必须提供 goal 目标描述"
-                val stepsElement = args["steps"]
-                val stepsJson = stepsElement?.toString() ?: "[]"
+                val stepsJson = ActivePlanMutator.normalizeStepsJson(args["steps"])
                 agentContextDao.savePlan(
                     AgentPlanEntity(
                         sessionId = sessionId,
@@ -250,7 +250,7 @@ class AgentContextExecutor(
                         updatedAt = System.currentTimeMillis(),
                     )
                 )
-                true to "已成功创建/更新任务执行规划：\n目标：$goal\n步骤：$stepsJson\n\n提示：请按规划推进执行。每个步骤完成时调用 plan(action=\"advance\", ...) 更新步骤状态；遇到阻碍时调用 replace_active 调整方案；全部完成时调用 clear_active。"
+                true to "已成功创建/更新任务执行规划：\n目标：$goal\n步骤：$stepsJson\n\n提示：请按规划推进执行。每个步骤完成时调用 plan(action=\"advance\") 自动勾选当前步骤并推进下一步（也可传 step_id / completed_steps / steps）；遇到阻碍时调用 replace_active 调整方案；全部完成时调用 clear_active。"
             }
             "get_active", "get" -> {
                 val plan = agentContextDao.getActivePlan(sessionId)
@@ -263,8 +263,6 @@ class AgentContextExecutor(
             "advance", "update_steps" -> {
                 val plan = agentContextDao.getActivePlan(sessionId)
                     ?: return false to "当前会话没有可推进的活跃计划，请先用 replace_active 创建"
-                val stepsElement = args["steps"]
-                val newStepsJson = stepsElement?.toString() ?: plan.stepsJson
                 // status 是计划生命周期枚举（active/completed/cancelled），不是自然语言进度描述。
                 // 模型常把阶段说明塞进 status，直接写入会导致 getActivePlan 永久找不到记录。
                 val requestedStatus = args["status"]?.jsonPrimitive?.contentOrNull?.lowercase()
@@ -272,6 +270,7 @@ class AgentContextExecutor(
                     "completed", "cancelled", "active" -> requestedStatus
                     else -> plan.status
                 }
+                val newStepsJson = ActivePlanMutator.advance(plan.stepsJson, args, requestedStatus)
                 agentContextDao.savePlan(
                     plan.copy(
                         stepsJson = newStepsJson,
@@ -279,7 +278,14 @@ class AgentContextExecutor(
                         updatedAt = System.currentTimeMillis(),
                     )
                 )
-                true to "【规划进度已同步更新】\n状态：$newStatus\n当前步骤：$newStepsJson\n请继续推进后续任务。"
+                val summary = ActivePlanMutator.summarize(newStepsJson)
+                val header = if (summary.total > 0) "【规划进度已同步更新（${summary.completed}/${summary.total}）】" else "【规划进度已同步更新】"
+                val guidance = when {
+                    summary.total > 0 && summary.completed == summary.total -> "所有步骤已勾选完成！任务全部交付后可调用 plan(action=\"clear_active\") 清空看板。"
+                    summary.nextIncomplete != null -> "请继续推进下一步：${summary.nextIncomplete.title}"
+                    else -> "请继续推进后续任务。"
+                }
+                true to "$header\n状态：$newStatus\n当前步骤：$newStepsJson\n$guidance"
             }
             "clear_active", "clear" -> {
                 agentContextDao.deletePlanBySession(sessionId)
